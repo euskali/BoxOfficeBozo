@@ -25,6 +25,9 @@ __pycache__/
 # node
 node_modules/
 site/dist/
+site/dist-worker/
+.wrangler/
+site/.dev.vars
 
 # os/editor
 .DS_Store

@@ -6,6 +6,10 @@ that manifest, downloads each table it lists, checks each file's size and SHA-25
 and writes them with the manifest. It fetches only from the site (``BOFFO_SITE_URL`` points it at
 another deployment), never from a data source. The files stay gitignored, like built data.
 
+The members-only site (docs/ACCESS_PLAN.md) lets this past its login with
+``BOFFO_PULL_TOKEN``: the Worker's ``PULL_TOKEN`` secret, sent as a bearer token to the site
+only (redirects are never followed).
+
 Run with ``python -m boffo_etl.pull_data``.
 """
 
@@ -23,6 +27,7 @@ from . import paths
 from .fetch import DENYLIST, USER_AGENT
 
 SITE_URL_FLAG = "BOFFO_SITE_URL"
+PULL_TOKEN_FLAG = "BOFFO_PULL_TOKEN"
 DEFAULT_SITE = "https://boxofficebozo.com/"
 
 
@@ -41,7 +46,11 @@ def _site() -> str:
 
 
 def _get(client: httpx.Client, url: str) -> bytes:
-    res = client.get(url)
+    token = os.environ.get(PULL_TOKEN_FLAG, "").strip()
+    res = client.get(url, headers={"Authorization": f"Bearer {token}"} if token else None)
+    if res.status_code == 401:
+        hint = "is the token right?" if token else f"set {PULL_TOKEN_FLAG} to the site's PULL_TOKEN"
+        raise PullError(f"{url}: HTTP 401, the site is members-only ({hint})")
     if res.status_code != 200:
         raise PullError(f"{url}: HTTP {res.status_code}")
     return res.content

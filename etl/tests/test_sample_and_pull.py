@@ -77,7 +77,7 @@ def test_checks_fail_on_sample_data(repo):
 
 # --- pull-data ---------------------------------------------------------------------------
 
-def _site(files: dict[str, bytes], manifest: dict | None = None):
+def _site(files: dict[str, bytes], manifest: dict | None = None, token: str | None = None):
     seen = []
     tables = [{"name": n.removesuffix(".parquet"), "file": n, "rows": 1, "bytes": len(b),
                "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()]
@@ -85,6 +85,8 @@ def _site(files: dict[str, bytes], manifest: dict | None = None):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(str(request.url))
+        if token is not None and request.headers.get("Authorization") != f"Bearer {token}":
+            return httpx.Response(401)
         name = request.url.path.rsplit("/", 1)[-1]
         if name == "manifest.json":
             return httpx.Response(200, content=body)
@@ -122,3 +124,13 @@ def test_pull_data_refuses_odd_file_names_and_denied_hosts(repo, monkeypatch):
     monkeypatch.setenv(pull_data.SITE_URL_FLAG, "https://www.boxofficemojo.com/")
     with pytest.raises(pull_data.PullError, match="denylist"):
         pull_data.pull(client)
+
+
+def test_pull_data_sends_the_token_to_a_members_only_site(repo, monkeypatch):
+    monkeypatch.setenv(pull_data.SITE_URL_FLAG, "https://beta.boxofficebozo.com/")
+    monkeypatch.delenv(pull_data.PULL_TOKEN_FLAG, raising=False)
+    client, _ = _site({"titles.parquet": b"PAR1 titles"}, token="pull-token-for-tests")
+    with pytest.raises(pull_data.PullError, match="members-only.*BOFFO_PULL_TOKEN"):
+        pull_data.pull(client)
+    monkeypatch.setenv(pull_data.PULL_TOKEN_FLAG, "pull-token-for-tests")
+    assert [t["file"] for t in pull_data.pull(client)] == ["titles.parquet"]

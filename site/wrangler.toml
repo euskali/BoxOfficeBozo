@@ -1,0 +1,35 @@
+# The members-only site on Cloudflare (docs/ACCESS_PLAN.md): a Worker that checks the Discord
+# login before every request, in front of the built site in dist-worker/ (scripts/package-worker.ts).
+# Deployed by build-data.yml. DISCORD_CLIENT_SECRET, DISCORD_GUILD_ID, DISCORD_ROLE_ID (optional),
+# SESSION_KEY and PULL_TOKEN are Worker secrets, set in the Cloudflare dashboard and never in this
+# repo; they survive deploys. Until the required ones are set, every page answers "not open yet".
+name = "boxofficebozo"
+main = "worker/index.ts"
+compatibility_date = "2026-11-30"
+
+# The custom domain below is the only way in: no workers.dev address, no preview URLs.
+# (Set here, not in the dashboard: a deploy resets what the dashboard changed.)
+workers_dev = false
+preview_urls = false
+
+# The test domain while GitHub Pages still serves the public site (step 2 of the plan).
+routes = [
+  { pattern = "beta.boxofficebozo.com", custom_domain = true },
+]
+
+[assets]
+directory = "./dist-worker"
+binding = "ASSETS"
+# Any path that isn't a file gets the app's page, which routes it in the browser.
+not_found_handling = "single-page-application"
+# Every request, files included, goes through the login check first.
+run_worker_first = true
+
+[vars]
+# The Discord application's ID. Not a secret: it's in every login link.
+DISCORD_CLIENT_ID = "1577836955042062436"
+SESSION_DAYS = "7"
+
+# No request logs: the site keeps nothing about who visits.
+[observability]
+enabled = false

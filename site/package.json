@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/duckdb-extensions.mjs && vite",
     "build": "tsc -b && node scripts/duckdb-extensions.mjs && vite build && node scripts/spa-fallback.mjs",
+    "package-worker": "node scripts/package-worker.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run"
