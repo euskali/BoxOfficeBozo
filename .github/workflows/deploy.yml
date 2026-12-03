@@ -38,6 +38,7 @@ jobs:
   pass-1:
     name: Data pass 1
     uses: ./.github/workflows/build-data.yml
+    secrets: inherit  # the Cloudflare deploy token
     with:
       pass: 1
       # A cold-start rehearsal keeps its downloads under a prefix of its own, so it starts empty,
@@ -51,6 +52,7 @@ jobs:
     needs: pass-1
     if: needs.pass-1.outputs.complete != 'true'
     uses: ./.github/workflows/build-data.yml
+    secrets: inherit  # the Cloudflare deploy token
     with:
       pass: 2
       cache_prefix: ${{ inputs.cold_start && format('raw-cold-{0}-', github.run_id) || 'raw-v1-' }}
@@ -61,6 +63,7 @@ jobs:
     needs: pass-2
     if: needs.pass-2.outputs.complete != 'true'
     uses: ./.github/workflows/build-data.yml
+    secrets: inherit  # the Cloudflare deploy token
     with:
       pass: 3
       last: true  # tests and builds the site even if something is still unfetched

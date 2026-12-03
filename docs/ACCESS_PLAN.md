@@ -2,7 +2,7 @@
 
 **Goal:** only members of one Discord server (optionally, only those with one role) can load any part of boxofficebozo.com: pages, data tables, and the database engine. Everyone else gets a "members only" page with a **Log in with Discord** button. The site stores nothing about who logs in, and it costs nothing to run.
 
-Status: planned, not started. Work through the steps in order; each ends in something checkable.
+Status: step 2 (PR 1) in progress. Work through the steps in order; each ends in something checkable.
 
 ## Why the hosting has to change
 - **GitHub Pages can't restrict access.** Privately published Pages sites need GitHub Enterprise Cloud, and even then they only admit members of the GitHub organization, not Discord members.
@@ -27,10 +27,12 @@ So the site moves to Cloudflare: a **Worker with static assets** serves the same
    - Treats any answer other than 200 as "not a member", because Discord doesn't document its answer for non-members. It also treats `pending: true` the same way: a member who hasn't passed the server's membership screening yet.
    - Revokes the Discord token, since nothing else needs it.
    - Sends members back to `next` (same-site paths only) with a session cookie. Non-members get the "members only" page, with a note that their Discord account isn't in the server.
-7. **Session cookie:** `bozo_session`, an expiry time and key version signed with HMAC-SHA256 (Web Crypto). It is `HttpOnly; Secure; SameSite=Lax; Path=/`. No user ID, name, or anything else about the person is kept, in the cookie or anywhere else. Changing the signing key logs everyone out.
+7. **Session cookie:** `bozo_session`, an expiry time signed with HMAC-SHA256 (Web Crypto). It is `HttpOnly; Secure; SameSite=Lax; Path=/`. No user ID, name, or anything else about the person is kept, in the cookie or anywhere else. Changing the signing key logs everyone out.
+   - The cookie stays in the browser after the login inside it runs out, for up to 400 days, the longest a browser keeps one. That's how the Worker tells a returning member from a new visitor, and sends the member through Discord without the consent screen.
 8. **`/auth/logout`:** clears the cookie.
+9. **Not set up yet:** until the client ID, client secret, server ID and signing key are all set, every path except `robots.txt` answers 503 "not open yet". The first deploy can come before the secrets without opening anything.
 
-The login and "members only" pages follow `docs/DESIGN.md` (navy header bar, Verdana, square corners) and are served by the Worker itself, so they work without the gated assets.
+The pages are `/auth/login` (the "members only" page) and `/auth/start` (sets the login cookie and goes to Discord). They follow `docs/DESIGN.md` (navy header bar, Verdana, square corners) and are served by the Worker itself, so they work without the gated assets.
 
 ## The free plan's request limit, and caching
 - **The limit:** because the Worker runs before every file, every request counts against the Workers free plan's 100,000 requests a day, which reset at midnight UTC. Past that, visitors get `429` errors until the reset. Nothing is charged; the free plan has no overage billing.
@@ -48,7 +50,8 @@ The login and "members only" pages follow `docs/DESIGN.md` (navy header bar, Ver
 
 ## Deploy changes
 - **Deploy from the build job itself.** The pass that finishes (or the last pass) deploys as its final step, with Cloudflare's documented action `cloudflare/wrangler-action@v4`, instead of uploading an artifact for a separate deploy job. No Actions artifact holds the built site any more.
-- `wrangler` is pinned in `site/package.json`, so the deploy uses a known version.
+- The deploy step pins wrangler's version (4.170.0), so each deploy uses a known one without adding it to `npm ci`.
+- Until the `CLOUDFLARE_ACCOUNT_ID` repository variable exists, the step is skipped, so merging PR 1 changes nothing live.
 - The Cloudflare API token reaches only the deploy step. It sits in a `production` environment limited to `main`, and it has only the "Edit Cloudflare Workers" permission on this one account.
 - Deploys still happen only on push to `main`, the Monday schedule, and by hand; PR CI never deploys.
 - The `deploy` job and its Pages permissions are removed from `deploy.yml`.
@@ -60,7 +63,8 @@ It copies the live tables, so it needs a way past the login. The Worker accepts 
 ## Configuration and secrets
 | Name | Where | Secret | Set by |
 |---|---|---|---|
-| `DISCORD_CLIENT_ID` | `wrangler.toml` vars | no | committed once the app exists |
+| `DISCORD_CLIENT_ID` | `wrangler.toml` vars (`1577836955042062436`) | no: it's in every login link | committed |
+| `SESSION_DAYS` | `wrangler.toml` vars (`7`) | no | committed |
 | `DISCORD_GUILD_ID` | Worker secret | kept out of the repo, so the public repo doesn't name the server | you, in the Cloudflare dashboard |
 | `DISCORD_ROLE_ID` (optional) | Worker secret | same | you |
 | `DISCORD_CLIENT_SECRET` | Worker secret | yes | you |
@@ -79,7 +83,7 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
 
 ## Steps
 1. **Your setup (no code).**
-   - Create a Discord application in the Discord Developer Portal, with redirect URIs `https://boxofficebozo.com/auth/callback` and `https://beta.boxofficebozo.com/auth/callback`.
+   - Create a Discord application in the Discord Developer Portal (done 2026-12-02: "BoxOfficeBozo"). Under OAuth2, add the redirect URIs `https://boxofficebozo.com/auth/callback` and `https://beta.boxofficebozo.com/auth/callback`, and leave "Public Client" off. No bot is needed.
    - Create the Cloudflare API token and note the account ID.
    - Decide the open questions below.
 2. **PR 1: the Worker and the build, on a test domain.**
@@ -108,6 +112,15 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
    - Every path refuses a visitor without a session.
    - GitHub's Pages servers no longer answer for the domain.
    - The next Monday run deploys by itself.
+
+## Learned
+- **PR 1, checked locally with `wrangler dev` (4.170.0) and the real built site (Dec 2026):**
+  - **Main module exports:** the Workers runtime refuses a main module that exports anything besides handlers. Unit tests in Node can't catch that, so `worker/index.ts` re-exports only the default from `worker/gate.ts`, and a test checks it.
+  - **Files and sizes:** the packaged site is 30 files and 27.3 MB.
+  - **Engine files:** the gzipped engines are 7.7 MB (`duckdb-eh`, from 34.3 MB) and 8.8 MB (`duckdb-mvp`, from 39.4 MB). Served through the Worker with `Content-Encoding: gzip`, the eh engine unpacks to exactly its 35,913,747 bytes.
+  - **Without a session:** page loads redirect to the login page, and files get 401.
+  - **With a test session:** the Jaws page and the leaderboard run with no console errors.
+  - **Repeat visits:** the browser reuses every hashed file and table without a request. Only `manifest.json` is checked again, with a 304.
 
 ## Accept
 - Without a valid session, every path on boxofficebozo.com redirects to the login page or returns 401, including the data tables and the engine files. Worker tests check it, and so does curl against the live site.
