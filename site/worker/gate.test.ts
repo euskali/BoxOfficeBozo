@@ -7,6 +7,7 @@ import worker, {
   SESSION_COOKIE,
   TOKEN_URL,
   cacheFor,
+  canonical,
   memberUrl,
   safeNext,
   sign,
@@ -128,13 +129,23 @@ describe('without a session', () => {
     },
   )
 
-  it('sends www to the bare domain first, for every path, before anything else', async () => {
-    for (const path of ['/', '/film/tt0073195?d=1999-01-03', '/auth/login?next=%2Fpeople', '/data/titles.parquet']) {
-      const res = await worker.fetch(new Request(`https://www.boxofficebozo.com${path}`), env(), ctx)
-      expect(res.status).toBe(301)
-      expect(res.headers.get('Location')).toBe(`https://boxofficebozo.com${path}`)
-      expect(await res.text()).toBe('')
+  it('sends http and www to https://<bare domain> first, in one hop, for every path', async () => {
+    const paths = ['/', '/film/tt0073195?d=1999-01-03', '/auth/login?next=%2Fpeople', '/auth/callback?code=x', '/data/titles.parquet', '/robots.txt']
+    for (const from of ['https://www.boxofficebozo.com', 'http://www.boxofficebozo.com', 'http://boxofficebozo.com']) {
+      for (const path of paths) {
+        const res = await worker.fetch(new Request(`${from}${path}`), env(), ctx)
+        expect(res.status, `${from}${path}`).toBe(301)
+        expect(res.headers.get('Location')).toBe(`https://boxofficebozo.com${path}`)
+        expect(await res.text()).toBe('')
+      }
     }
+  })
+
+  it('leaves https on the bare domain, and wrangler dev on localhost, where they are', () => {
+    expect(canonical(new URL('https://boxofficebozo.com/film/x?d=1'))).toBeNull()
+    expect(canonical(new URL('http://localhost:8787/auth/login'))).toBeNull()
+    expect(canonical(new URL('http://127.0.0.1:8787/'))).toBeNull()
+    expect(canonical(new URL('http://[::1]:8787/'))).toBeNull()
   })
 
   it('falls back to the Accept header when the browser sends no Sec-Fetch-Mode', async () => {

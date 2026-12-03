@@ -2,7 +2,7 @@
 
 **Goal:** only members of one Discord server (optionally, only those with one role) can load any part of boxofficebozo.com: pages, data tables, and the database engine. Everyone else gets a "members only" page with a **Log in with Discord** button. The site stores nothing about who logs in, and it costs nothing to run.
 
-Status: steps 1 to 3 done (PR 1, checked on beta.boxofficebozo.com in December 2026); step 4 (PR 2, the cutover) is this change, and step 5 checks it live. Work through the steps in order; each ends in something checkable.
+Status: steps 1 to 4 done; the cutover (PR 2) went live on December 3, 2026. Step 5 is checked except for a member's login on the bare domain and the first unattended Monday run (December 7). Work through the steps in order; each ends in something checkable.
 
 ## Why the hosting has to change
 - **GitHub Pages can't restrict access.** Privately published Pages sites need GitHub Enterprise Cloud, and even then they only admit members of the GitHub organization, not Discord members.
@@ -77,7 +77,7 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
 
 ## Domain and DNS
 - Today the apex records point at GitHub Pages, DNS only, and the CLAUDE.md rule says Cloudflare records are never proxied.
-- After the move, `boxofficebozo.com` (and `www`, which the Worker redirects to the apex before anything else, so logins happen on the one address Discord knows) are **Worker custom domains**. Cloudflare creates their records itself, pointing at the Worker, so their traffic goes through Cloudflare. The GitHub Pages records for those names are deleted first: Cloudflare refuses a custom domain on a name with a CNAME record, and its docs don't cover A records. Other records stay DNS only, and so does the rule for them.
+- After the move, `boxofficebozo.com` and `www` are **Worker custom domains**. Before anything else the Worker sends `www` and plain http to `https://boxofficebozo.com`, in one hop, so logins happen on the one address Discord knows and the `Secure` cookies stick. Cloudflare creates their records itself, pointing at the Worker, so their traffic goes through Cloudflare. The GitHub Pages records for those names are deleted first: Cloudflare refuses a custom domain on a name with a CNAME record, and its docs don't cover A records. Other records stay DNS only, and so does the rule for them.
 - GitHub Pages is turned off in the repository settings. The GitHub domain-verification TXT record stays, so nobody else can claim the domain on GitHub Pages.
 - The Wayback Machine holds one capture of the site, the home page on 2026-11-06, from before any data shipped. No data file is archived there.
 
@@ -130,6 +130,20 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
   - **A third-party script:** the zone had Cloudflare's Real User Monitoring (Web Analytics) on, which injects `beacon.min.js` from `static.cloudflareinsights.com` into every proxied HTML page. That breaks the rule that visitors' browsers never call a third-party server, so it's turned off (Speed > Real user monitoring > Disable). Check it stays off after the cutover.
   - **HTML caching:** Cloudflare's edge sends HTML with `Cache-Control: no-cache, no-store, must-revalidate` and no ETag, whatever the Worker set. Pages are small, so it only costs a re-download.
   - **A flaky test:** a tampered-cookie test failed one run in 16, because a base64url signature's last character has two unused bits. The Worker now accepts only the exact spelling it wrote (PR #26).
+
+- **Steps 4 and 5, the cutover (Dec 3 2026):**
+  - **Order:**
+    1. Deleted the nine GitHub Pages records (four A, four AAAA, the `www` CNAME). The TXT verification record stays.
+    2. Attached the apex and `www` to the Worker in the dashboard (Workers > boxofficebozo > Domains). The site was down for the minute or two in between.
+    3. Merged PR #28. Its `wrangler deploy` took over both domains from `wrangler.toml` and dropped `beta`, which now has no DNS records.
+    4. Unpublished GitHub Pages and removed its custom domain.
+  - **Stale DNS:** for a while after, a local DNS cache still handed out GitHub's addresses, which answered with GitHub's 404. Cloudflare's and Google's resolvers had the new records at once.
+  - **Refusals, with curl against the live site:** without a session, page loads of `/`, `/film/<id>`, `/leaderboard?date=...`, `/data/*` and `/assets/*` redirect to `/auth/login?next=...`; the same paths fetched as files get 401. `robots.txt` (`Disallow: /`) and the login page answer 200.
+  - **www:** every path gets a 301 to the same path and query on the bare domain.
+  - **GitHub:** asked directly (`curl --resolve boxofficebozo.com:443:185.199.108.153`), GitHub's Pages servers return 404 for the domain, and `euskali.github.io/BoxOfficeBozo/` is 404 too.
+  - **RUM:** no `beacon.min.js` on the live pages. Real User Monitoring stayed off.
+  - **Plain http:** the zone doesn't force https ("Always Use HTTPS" is off), so `http://` requests reached the Worker. An http login would have sent Discord an `http://` callback, which isn't registered, and the `Secure` cookies don't stick on http. The Worker now redirects http to https itself, with `www` in the same hop (PR #29). `wrangler dev` on localhost keeps http.
+  - **Login on the bare domain:** "Log in with Discord" reaches Discord's authorize screen, which shows Discord accepts `https://boxofficebozo.com/auth/callback`. Discord asks a member to authorize again on the new address, even after authorizing on beta.
 
 ## Accept
 - Without a valid session, every path on boxofficebozo.com redirects to the login page or returns 401, including the data tables and the engine files. Worker tests check it, and so does curl against the live site.
