@@ -11,8 +11,9 @@
  *                    and sets the session cookie
  *   /auth/logout     clears the session cookie
  *
- * www.<domain> redirects to the bare domain first, so a login always happens on the one origin
- * Discord knows (cookies and the OAuth redirect address belong to a single host).
+ * http and www.<domain> redirect to https://<domain> first, so a login always happens on the one
+ * origin Discord knows (cookies and the OAuth redirect address belong to a single host, and the
+ * cookies are Secure).
  */
 
 export interface Env {
@@ -66,14 +67,23 @@ export default {
   },
 }
 
+/** `wrangler dev` serves these over plain http; they keep it. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** Where to send a request that isn't on https://<bare domain>, or null if it already is. */
+export function canonical(url: URL): string | null {
+  const to = new URL(url)
+  if (to.hostname.startsWith('www.')) to.hostname = to.hostname.slice(4)
+  if (to.protocol === 'http:' && !LOCAL_HOSTS.has(to.hostname)) to.protocol = 'https:'
+  return to.href === url.href ? null : to.href
+}
+
 async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname
 
-  if (url.hostname.startsWith('www.')) {
-    url.hostname = url.hostname.slice(4)
-    return new Response(null, { status: 301, headers: { Location: url.toString(), 'Cache-Control': NO_STORE } })
-  }
+  const home = canonical(url)
+  if (home) return new Response(null, { status: 301, headers: { Location: home, 'Cache-Control': NO_STORE } })
   if (path === '/robots.txt') {
     return new Response('User-agent: *\nDisallow: /\n', { headers: plain('text/plain; charset=utf-8', NO_STORE) })
   }
