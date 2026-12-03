@@ -23,28 +23,22 @@ function site(files: Record<string, string | Buffer>): { src: string; dest: stri
 }
 
 describe('packageSite', () => {
-  it('leaves out what only GitHub Pages needs and gzips the engine', () => {
+  it('copies the site and gzips the engine', () => {
     const wasm = Buffer.alloc(100_000, 7)
     const { src, dest } = site({
       'index.html': '<html>',
-      '404.html': '<html>',
-      '.nojekyll': '',
-      'about.html': '<html>',
-      'film/tt0073195.html': '<html>',
-      'person/Q8877.html': '<html>',
+      'favicon.svg': '<svg/>',
       'assets/index-abc.js': 'js',
       'assets/duckdb-eh-abc.wasm': wasm,
       'duckdb-extensions/v1/wasm_eh/parquet.duckdb_extension.wasm': wasm,
       'data/titles.parquet': 'PAR1',
-      'img/film/poster.svg': '<svg/>', // only top-level film/ is left out
+      'img/badge-duckdb.svg': '<svg/>',
     })
     const r = packageSite(src, dest)
-    for (const kept of ['index.html', 'about.html', 'assets/index-abc.js', 'data/titles.parquet', 'img/film/poster.svg']) {
+    for (const kept of ['index.html', 'favicon.svg', 'assets/index-abc.js', 'data/titles.parquet', 'img/badge-duckdb.svg']) {
       expect(existsSync(join(dest, kept)), kept).toBe(true)
     }
-    for (const gone of ['404.html', '.nojekyll', 'film', 'person', 'assets/duckdb-eh-abc.wasm']) {
-      expect(existsSync(join(dest, gone)), gone).toBe(false)
-    }
+    expect(existsSync(join(dest, 'assets/duckdb-eh-abc.wasm'))).toBe(false)
     expect(gunzipSync(readFileSync(join(dest, 'assets/duckdb-eh-abc.wasm.gz')))).toEqual(wasm)
     expect(r.gzipped.map((g) => g.path).sort()).toEqual([
       'assets/duckdb-eh-abc.wasm.gz',

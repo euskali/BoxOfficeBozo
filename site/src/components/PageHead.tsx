@@ -11,7 +11,7 @@ const SITE = 'BoxOfficeBozo'
 
 /**
  * Sets the browser tab's title. While `pending` (the page's name is still loading) it leaves the
- * title alone: a film or person page file already carries the right one (boffo_etl/route_pages.py).
+ * title as it is until the name arrives.
  */
 export function useTitle(title: string | null, pending = false): void {
   useEffect(() => {

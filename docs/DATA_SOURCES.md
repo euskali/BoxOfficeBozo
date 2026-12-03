@@ -2,7 +2,7 @@
 
 Status key: ✅ use in MVP · 🔜 later phase · 📚 reference/manual · ⛔ not used (terms)
 
-BoxOfficeBozo is a **non-commercial hobby project** with a **public repo**. The repo holds code, docs, and cited manual CSVs only. Everything fetched or derived is built in CI and published only in the GitHub Pages artifact. If any of that changes, revisit this file and `DATA_NOTICE.md` first.
+BoxOfficeBozo is a **non-commercial hobby project** with a **public repo**. The repo holds code, docs, and cited manual CSVs only. Everything fetched or derived is built in CI and published only inside the deployed site, which is members-only (a Discord login, `docs/ACCESS_PLAN.md`). If any of that changes, revisit this file and `DATA_NOTICE.md` first.
 
 ## Core (MVP)
 

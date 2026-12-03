@@ -2,9 +2,10 @@
 # runs. A pass restores the raw-download cache, builds the data (fetching only what the cache
 # lacks, each step within its time budget), saves the cache, and asks boffo_etl.fetch_status
 # whether anything is left to fetch. If nothing is, or this is the last pass, it runs the
-# tests and checks, builds the site and uploads the Pages artifact. If something is, it stops
+# tests and checks, builds the site and deploys it to Cloudflare. If something is, it stops
 # there, and deploy.yml starts the next pass, which picks up from the saved cache.
-# Built Parquet is never committed; it ships only inside the Pages artifact.
+# Built Parquet is never committed and never uploaded as an Actions artifact; it ships only
+# inside the deployed site.
 name: Build data (one pass)
 
 on:
@@ -23,7 +24,7 @@ on:
         type: string
         required: true
       base_path:
-        description: The site's base path, "/" for a custom domain or "/<repo>/" for a project site
+        description: The site's base path, "/" at the domain's root
         type: string
         required: true
     outputs:
@@ -125,13 +126,7 @@ jobs:
           BASE_PATH: ${{ inputs.base_path }}
         run: make site-build
 
-      - name: Upload Pages artifact
-        if: steps.status.outputs.complete == 'true' || inputs.last
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site/dist
-
-      # The members-only copy on Cloudflare (docs/ACCESS_PLAN.md), deployed from this job so that
+      # The members-only site on Cloudflare (docs/ACCESS_PLAN.md), deployed from this job so that
       # no Actions artifact has to carry it. Skipped until the Cloudflare account is set up (the
       # CLOUDFLARE_ACCOUNT_ID variable) and on any branch but main.
       - name: Deploy to Cloudflare

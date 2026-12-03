@@ -48,6 +48,12 @@ A: A free, non-commercial hobby site of domestic box
    office history. Pick any date since 1982 and see
    the all-time lists as they stood that day.
 
+Q: Why do I log in with Discord?
+A: The site is open to the members of one Discord
+   server. Logging in asks Discord one thing: whether
+   you're in that server. The site stores nothing
+   about you.
+
 Q: What does "domestic" mean?
 A: The United States and Canada together, as the
    weekend charts count it. Worldwide grosses aren't

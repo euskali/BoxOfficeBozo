@@ -1,6 +1,6 @@
 # Data Notice
 
-BoxOfficeBozo is a free, non-commercial hobby project. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
+BoxOfficeBozo is a free, non-commercial hobby project, open to the members of one Discord server. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
 
 ## Not affiliated
 BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation or Wikidata, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, or any film studio or distributor.
@@ -10,7 +10,7 @@ Box Office Mojo and IMDb are trademarks of IMDb.com, Inc. Other trademarks belon
 ## What this repository contains
 - Code (GPL-3.0) and documentation.
 - `data/manual/*.csv`: hand-curated facts. Each row cites a published source.
-- **No scraped or derived data.** Raw downloads and built data files are produced in GitHub Actions and published only as part of the website build. CI fails if such files are ever committed.
+- **No scraped or derived data.** Raw downloads and built data files are produced in GitHub Actions and published only as part of the website, behind its members-only login. CI fails if such files are ever committed.
 
 ## Sources and their terms
 These are all the sources the data build uses. The site's About page and footer list the same ones, and a test (`etl/tests/test_sources.py`) checks that this notice, the site and the build agree.
