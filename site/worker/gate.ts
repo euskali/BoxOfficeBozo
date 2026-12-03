@@ -414,12 +414,16 @@ async function verify(env: Env, purpose: string, signed: string | null): Promise
   const dot = signed.lastIndexOf('.')
   if (dot <= 0) return null
   const value = signed.slice(0, dot)
+  const encoded = signed.slice(dot + 1)
   let sig: Uint8Array
   try {
-    sig = fromB64url(signed.slice(dot + 1))
+    sig = fromB64url(encoded)
   } catch {
     return null
   }
+  // Only the exact text sign() writes. Base64 has spare bits in its last character, so other
+  // spellings can decode to the same bytes; refusing them keeps each signature to one form.
+  if (b64url(sig) !== encoded) return null
   const key = await hmacKey(env.SESSION_KEY)
   const ok = await crypto.subtle.verify('HMAC', key, sig as BufferSource, utf8(`${purpose}|${value}`) as BufferSource)
   return ok ? value : null
