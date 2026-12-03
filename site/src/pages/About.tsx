@@ -1,10 +1,9 @@
 import PageHead from '../components/PageHead'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
+import { REPO_URL } from '../lib/links'
 import { TOP_BILLED } from '../queries'
 import { SOURCES } from '../sources'
-
-const REPO_URL = 'https://github.com/euskali/BoxOfficeBozo'
 
 export const MILESTONES = [
   { id: 'M0', name: 'Scaffold', status: 'Done' },

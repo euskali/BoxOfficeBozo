@@ -26,7 +26,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 - Credits from Wikidata (CC0) → director and actor rollups.
 - Three measures: nominal $, CPI-adjusted $, and estimated admissions (ticket-price-adjusted, old-Mojo style).
 - Static site: film page with a rank-over-time chart and a date picker, an all-time leaderboard as of any date, person pages, and a weekend chart for any weekend.
-- Look and feel: late-90s movie fan site (old GameFAQs / eeggs / Movie Mistakes era) built with Tailwind v4. Dense tables, navy header bars, Verdana, square corners, but fast, responsive and accessible. See `docs/DESIGN.md`.
+- Look and feel: late-90s movie fan site (old GameFAQs / eeggs / Movie Mistakes era) built with Tailwind v4. Dense tables, a sign out front, royal blue bars and pill buttons (the Midway look), Verdana, but fast, responsive and accessible. See `docs/DESIGN.md`.
 - Built and deployed to GitHub Pages by GitHub Actions.
 
 ## Phase 2 — Keep it current
