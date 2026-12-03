@@ -13,7 +13,7 @@ import worker, {
   type Env,
 } from './gate'
 
-const ORIGIN = 'https://beta.boxofficebozo.com'
+const ORIGIN = 'https://boxofficebozo.com'
 const GUILD = '111111111111111111'
 const ROLE = '222222222222222222'
 
@@ -127,6 +127,15 @@ describe('without a session', () => {
       expect(await res.text()).not.toContain('PAR1')
     },
   )
+
+  it('sends www to the bare domain first, for every path, before anything else', async () => {
+    for (const path of ['/', '/film/tt0073195?d=1999-01-03', '/auth/login?next=%2Fpeople', '/data/titles.parquet']) {
+      const res = await worker.fetch(new Request(`https://www.boxofficebozo.com${path}`), env(), ctx)
+      expect(res.status).toBe(301)
+      expect(res.headers.get('Location')).toBe(`https://boxofficebozo.com${path}`)
+      expect(await res.text()).toBe('')
+    }
+  })
 
   it('falls back to the Accept header when the browser sends no Sec-Fetch-Mode', async () => {
     const page = new Request(`${ORIGIN}/people`, { headers: { Accept: 'text/html,*/*' } })

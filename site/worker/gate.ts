@@ -10,6 +10,9 @@
  *   /auth/callback   checks the answer, asks Discord whether the visitor is in the server,
  *                    and sets the session cookie
  *   /auth/logout     clears the session cookie
+ *
+ * www.<domain> redirects to the bare domain first, so a login always happens on the one origin
+ * Discord knows (cookies and the OAuth redirect address belong to a single host).
  */
 
 export interface Env {
@@ -67,6 +70,10 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname
 
+  if (url.hostname.startsWith('www.')) {
+    url.hostname = url.hostname.slice(4)
+    return new Response(null, { status: 301, headers: { Location: url.toString(), 'Cache-Control': NO_STORE } })
+  }
   if (path === '/robots.txt') {
     return new Response('User-agent: *\nDisallow: /\n', { headers: plain('text/plain; charset=utf-8', NO_STORE) })
   }

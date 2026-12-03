@@ -1,6 +1,7 @@
 # Push to main, every Monday, or by hand: build the data in CI (the only place network
-# fetching runs), then the site, and deploy it to GitHub Pages. Built Parquet is never
-# committed; it ships only inside the Pages artifact.
+# fetching runs), then the site, and deploy it to the members-only Cloudflare Worker
+# (docs/ACCESS_PLAN.md). Built Parquet is never committed and no Actions artifact carries it:
+# the pass that builds the site deploys it itself.
 #
 # The data is built in passes (build-data.yml). Usually the raw-download cache holds nearly
 # everything and pass 1 finishes. From an empty cache (GitHub deletes caches unused for 7 days)
@@ -31,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: false
 
 jobs:
@@ -44,8 +45,8 @@ jobs:
       # A cold-start rehearsal keeps its downloads under a prefix of its own, so it starts empty,
       # its later passes (and re-runs) continue from it, and later runs never restore it.
       cache_prefix: ${{ inputs.cold_start && format('raw-cold-{0}-', github.run_id) || 'raw-v1-' }}
-      # Project site: /<repo>/. Set the SITE_BASE_PATH repo variable to "/" for a custom domain.
-      base_path: ${{ vars.SITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
+      # The site lives at the domain's root unless the SITE_BASE_PATH repo variable says otherwise.
+      base_path: ${{ vars.SITE_BASE_PATH || '/' }}
 
   pass-2:
     name: Data pass 2
@@ -56,7 +57,7 @@ jobs:
     with:
       pass: 2
       cache_prefix: ${{ inputs.cold_start && format('raw-cold-{0}-', github.run_id) || 'raw-v1-' }}
-      base_path: ${{ vars.SITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
+      base_path: ${{ vars.SITE_BASE_PATH || '/' }}
 
   pass-3:
     name: Data pass 3
@@ -68,25 +69,4 @@ jobs:
       pass: 3
       last: true  # tests and builds the site even if something is still unfetched
       cache_prefix: ${{ inputs.cold_start && format('raw-cold-{0}-', github.run_id) || 'raw-v1-' }}
-      base_path: ${{ vars.SITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
-
-  deploy:
-    name: Deploy to GitHub Pages
-    needs: [pass-1, pass-2, pass-3]
-    # The pass that finished the fetch (or the last pass) passed its tests and checks and
-    # uploaded the site. Passes that weren't needed are skipped.
-    if: >-
-      !cancelled() && !contains(needs.*.result, 'failure')
-      && (needs.pass-1.outputs.complete == 'true' || needs.pass-2.outputs.complete == 'true'
-          || needs.pass-3.result == 'success')
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v5
+      base_path: ${{ vars.SITE_BASE_PATH || '/' }}

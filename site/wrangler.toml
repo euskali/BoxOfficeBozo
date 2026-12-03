@@ -7,14 +7,16 @@ name = "boxofficebozo"
 main = "worker/index.ts"
 compatibility_date = "2026-11-30"
 
-# The custom domain below is the only way in: no workers.dev address, no preview URLs.
+# The custom domains below are the only way in: no workers.dev address, no preview URLs.
 # (Set here, not in the dashboard: a deploy resets what the dashboard changed.)
 workers_dev = false
 preview_urls = false
 
-# The test domain while GitHub Pages still serves the public site (step 2 of the plan).
+# The site's own domain; www redirects to it (worker/gate.ts). Cloudflare makes their DNS records,
+# pointing at the Worker. A custom domain can't be added over an existing record for the name.
 routes = [
-  { pattern = "beta.boxofficebozo.com", custom_domain = true },
+  { pattern = "boxofficebozo.com", custom_domain = true },
+  { pattern = "www.boxofficebozo.com", custom_domain = true },
 ]
 
 [assets]

@@ -2,7 +2,7 @@
 
 **Goal:** only members of one Discord server (optionally, only those with one role) can load any part of boxofficebozo.com: pages, data tables, and the database engine. Everyone else gets a "members only" page with a **Log in with Discord** button. The site stores nothing about who logs in, and it costs nothing to run.
 
-Status: step 2 (PR 1) in progress. Work through the steps in order; each ends in something checkable.
+Status: steps 1 to 3 done (PR 1, checked on beta.boxofficebozo.com in December 2026); step 4 (PR 2, the cutover) is this change, and step 5 checks it live. Work through the steps in order; each ends in something checkable.
 
 ## Why the hosting has to change
 - **GitHub Pages can't restrict access.** Privately published Pages sites need GitHub Enterprise Cloud, and even then they only admit members of the GitHub organization, not Discord members.
@@ -32,7 +32,7 @@ So the site moves to Cloudflare: a **Worker with static assets** serves the same
 8. **`/auth/logout`:** clears the cookie.
 9. **Not set up yet:** until the client ID, client secret, server ID and signing key are all set, every path except `robots.txt` answers 503 "not open yet". The first deploy can come before the secrets without opening anything.
 
-The pages are `/auth/login` (the "members only" page) and `/auth/start` (sets the login cookie and goes to Discord). They follow `docs/DESIGN.md` (navy header bar, Verdana, square corners) and are served by the Worker itself, so they work without the gated assets.
+The pages are `/auth/login` (the "members only" page) and `/auth/start` (sets the login cookie and goes to Discord). They follow `docs/DESIGN.md` (the Midway sign and box, Verdana, a yellow pill button) and are served by the Worker itself, so they work without the gated assets.
 
 ## The free plan's request limit, and caching
 - **The limit:** because the Worker runs before every file, every request counts against the Workers free plan's 100,000 requests a day, which reset at midnight UTC. Past that, visitors get `429` errors until the reset. Nothing is charged; the free plan has no overage billing.
@@ -77,7 +77,7 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
 
 ## Domain and DNS
 - Today the apex records point at GitHub Pages, DNS only, and the CLAUDE.md rule says Cloudflare records are never proxied.
-- After the move, `boxofficebozo.com` (and `www`, redirecting to the apex) are **Worker custom domains**. Cloudflare creates their records itself, pointing at the Worker, so their traffic goes through Cloudflare. The GitHub Pages records for those names are deleted first: Cloudflare refuses a custom domain on a name with a CNAME record, and its docs don't cover A records. Other records stay DNS only, and so does the rule for them.
+- After the move, `boxofficebozo.com` (and `www`, which the Worker redirects to the apex before anything else, so logins happen on the one address Discord knows) are **Worker custom domains**. Cloudflare creates their records itself, pointing at the Worker, so their traffic goes through Cloudflare. The GitHub Pages records for those names are deleted first: Cloudflare refuses a custom domain on a name with a CNAME record, and its docs don't cover A records. Other records stay DNS only, and so does the rule for them.
 - GitHub Pages is turned off in the repository settings. The GitHub domain-verification TXT record stays, so nobody else can claim the domain on GitHub Pages.
 - The Wayback Machine holds one capture of the site, the home page on 2026-11-06, from before any data shipped. No data file is archived there.
 
@@ -121,6 +121,15 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
   - **Without a session:** page loads redirect to the login page, and files get 401.
   - **With a test session:** the Jaws page and the leaderboard run with no console errors.
   - **Repeat visits:** the browser reuses every hashed file and table without a request. Only `manifest.json` is checked again, with a 304.
+
+- **Step 3, checked on beta.boxofficebozo.com (Dec 2026):**
+  - **Refusals:** without a session, page loads go to the login page and every file (tables, engine, extension, scripts) gets 401.
+  - **Login:** works end to end with a real member account. Discord accepts PKCE (S256) together with the client secret.
+  - **With a session:** the pages run with no console errors; the engine arrives as `application/wasm` with `Content-Encoding: gzip`, and a repeat visit loads the hashed files from the browser cache.
+  - **CPU time:** Cloudflare's metrics show a P99 of about 1.3 ms per request, far under the free plan's 10 ms.
+  - **A third-party script:** the zone had Cloudflare's Real User Monitoring (Web Analytics) on, which injects `beacon.min.js` from `static.cloudflareinsights.com` into every proxied HTML page. That breaks the rule that visitors' browsers never call a third-party server, so it's turned off (Speed > Real user monitoring > Disable). Check it stays off after the cutover.
+  - **HTML caching:** Cloudflare's edge sends HTML with `Cache-Control: no-cache, no-store, must-revalidate` and no ETag, whatever the Worker set. Pages are small, so it only costs a re-download.
+  - **A flaky test:** a tampered-cookie test failed one run in 16, because a base64url signature's last character has two unused bits. The Worker now accepts only the exact spelling it wrote (PR #26).
 
 ## Accept
 - Without a valid session, every path on boxofficebozo.com redirects to the login page or returns 401, including the data tables and the engine files. Worker tests check it, and so does curl against the live site.

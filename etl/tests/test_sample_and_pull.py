@@ -127,7 +127,7 @@ def test_pull_data_refuses_odd_file_names_and_denied_hosts(repo, monkeypatch):
 
 
 def test_pull_data_sends_the_token_to_a_members_only_site(repo, monkeypatch):
-    monkeypatch.setenv(pull_data.SITE_URL_FLAG, "https://beta.boxofficebozo.com/")
+    monkeypatch.setenv(pull_data.SITE_URL_FLAG, "https://boxofficebozo.com/")
     monkeypatch.delenv(pull_data.PULL_TOKEN_FLAG, raising=False)
     client, _ = _site({"titles.parquet": b"PAR1 titles"}, token="pull-token-for-tests")
     with pytest.raises(pull_data.PullError, match="members-only.*BOFFO_PULL_TOKEN"):

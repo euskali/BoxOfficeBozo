@@ -6,7 +6,7 @@ A free hobby site that brings back the old Box Office Mojo charts, plus a "time 
 
 Looks like 1999. Works like 2026.
 
-🌐 **Live:** https://boxofficebozo.com
+🌐 **Live:** https://boxofficebozo.com (members only: log in with Discord)
 
 - 🗺️ [Roadmap](ROADMAP.md)
 - 🛠️ [MVP plan](docs/MVP_PLAN.md)
@@ -27,12 +27,12 @@ Looks like 1999. Works like 2026.
 
 ## Working on the site
 The data is built only in CI, so a fresh clone has none. Fill `site/public/data/` (gitignored) with either:
-- `make pull-data`: the real tables the live site publishes (checksums verified), or
+- `make pull-data`: the real tables the live site publishes (checksums verified; set `BOFFO_PULL_TOKEN` to the Worker's `PULL_TOKEN` first), or
 - `make sample-data`: fictional films with made-up numbers (the site shows a SAMPLE DATA banner).
 
 Then `make site-dev`. On Windows without `make`, run `uv --directory etl run python -m boffo_etl.pull_data` and `cd site && npm run dev`.
 
-`make site-build` is `npm run build` followed by `python -m boffo_etl.route_pages`, which writes a page file for every route (about 78,000 with the real data) so GitHub Pages serves deep links with status 200 rather than 404.
+`make site-build` is `npm run build` followed by `npm run package-worker`, which copies the build to `site/dist-worker/` for the Cloudflare Worker that serves the site behind a Discord login ([access plan](docs/ACCESS_PLAN.md)).
 
 ## Credits
 Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), and the U.S. Bureau of Labor Statistics. Non-commercial. Not affiliated with IMDb, Box Office Mojo, or The Numbers. See [DATA_NOTICE.md](DATA_NOTICE.md).

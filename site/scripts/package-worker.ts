@@ -1,11 +1,9 @@
 /**
  * Makes site/dist-worker from site/dist: the files the Cloudflare Worker serves behind the
  * members-only gate (docs/ACCESS_PLAN.md). Run after `make site-build`'s other steps.
+ * Cloudflare's single-page-application mode serves the app for any path that isn't a file, so
+ * the build needs no page file per route.
  *
- * - Leaves out what only GitHub Pages needs: 404.html, .nojekyll, and the copy of the app's page
- *   for every film and person (film/, person/; boffo_etl.route_pages). Cloudflare's
- *   single-page-application mode serves the app for any path, and those 78,000-odd copies would
- *   pass its limit on files.
  * - Gzips every .wasm file and leaves out the original: DuckDB's engine files are bigger than
  *   Cloudflare's 25 MiB limit for one file. The Worker sends them back labelled as gzip.
  * - Fails if a file is still over that limit, or there are more files than the free plan allows.
@@ -18,9 +16,6 @@ import { constants, gzipSync } from 'node:zlib'
 /** Cloudflare Workers static assets, Free plan (developers.cloudflare.com/workers/platform/limits/). */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_FILES = 20_000
-
-/** Top-level names only GitHub Pages needs. */
-const LEAVE_OUT = new Set(['404.html', '.nojekyll', 'film', 'person'])
 
 export interface PackageResult {
   files: number
@@ -41,7 +36,6 @@ export function packageSite(
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const from = join(dir, entry.name)
       const rel = relative(src, from).split(sep).join('/')
-      if (dir === src && LEAVE_OUT.has(entry.name)) continue
       if (entry.isDirectory()) {
         walk(from)
         continue

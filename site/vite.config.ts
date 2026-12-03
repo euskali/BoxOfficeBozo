@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
-  // GitHub Pages project sites live under /<repo>/, so CI sets BASE_PATH.
+  // The site lives at the domain's root; BASE_PATH can move it under a path.
   base: process.env.BASE_PATH ?? '/',
   plugins: [react(), tailwindcss()],
   define: {

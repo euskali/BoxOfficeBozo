@@ -7,8 +7,8 @@
 Inspired by the Blank Check with Griffin & David crowd who miss the old Mojo charts.
 
 **Ground rules**
-- Hobby, no revenue, public repo. Only sources whose terms allow a public site: archives, Wikidata (CC0), and public-domain BLS data. The IMDb datasets are out because their terms forbid republishing them as a database. See `docs/DATA_SOURCES.md` and `DATA_NOTICE.md`.
-- Static site: there's no server to pay for or maintain. Data ships as Parquet files and is queried in the browser with DuckDB-WASM.
+- Hobby, no revenue, public repo. The site itself is members-only: a Discord login (`docs/ACCESS_PLAN.md`). Only sources whose terms allow a public site: archives, Wikidata (CC0), and public-domain BLS data. The IMDb datasets are out because their terms forbid republishing them as a database. See `docs/DATA_SOURCES.md` and `DATA_NOTICE.md`.
+- Static site behind a small login Worker on Cloudflare's free plan: no server or database to pay for or maintain. Data ships as Parquet files and is queried in the browser with DuckDB-WASM. No accounts are created or stored; Discord does the login.
 - Data is fetched and built in GitHub Actions, never committed, and published only with the site.
 - Every number carries its source and quality flag (actual / estimate / rental / baseline).
 
@@ -27,7 +27,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 - Three measures: nominal $, CPI-adjusted $, and estimated admissions (ticket-price-adjusted, old-Mojo style).
 - Static site: film page with a rank-over-time chart and a date picker, an all-time leaderboard as of any date, person pages, and a weekend chart for any weekend.
 - Look and feel: late-90s movie fan site (old GameFAQs / eeggs / Movie Mistakes era) built with Tailwind v4. Dense tables, a sign out front, royal blue bars and pill buttons (the Midway look), Verdana, but fast, responsive and accessible. See `docs/DESIGN.md`.
-- Built and deployed to GitHub Pages by GitHub Actions.
+- Built by GitHub Actions and deployed to Cloudflare (GitHub Pages until December 2026).
 
 ## Phase 2 — Keep it current
 - Weekly scheduled run of the deploy workflow (Monday) picks up the latest archived weekend, rebuilds Parquet, and redeploys. In place since M3, early, because it also keeps the Actions download cache from expiring.
