@@ -65,6 +65,24 @@ async function sessionCookie(e: Env, expiresIn = 3600): Promise<string> {
   return `${SESSION_COOKIE}=${await sign(e, 'session', String(nowSec() + expiresIn))}`
 }
 
+const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+/** Changes the first character of a cookie's signature, which always changes its bytes. */
+function changeSignature(cookie: string): string {
+  const at = cookie.lastIndexOf('.') + 1
+  const i = B64URL.indexOf(cookie[at]!)
+  return cookie.slice(0, at) + B64URL[(i + 1) % 64] + cookie.slice(at + 1)
+}
+
+/**
+ * Rewrites the signature's last character so it decodes to the same bytes: a 32-byte signature
+ * leaves the last character's two lowest bits unused.
+ */
+function respellSignature(cookie: string): string {
+  const i = B64URL.indexOf(cookie.at(-1)!)
+  return cookie.slice(0, -1) + B64URL[i ^ 1]
+}
+
 /** Runs /auth/start and returns the login cookie and the state Discord would send back. */
 async function startLogin(e: Env, query = 'next=%2Fleaderboard') {
   const res = await worker.fetch(req(`/auth/start?${query}`), e, ctx)
@@ -135,7 +153,9 @@ describe('without a session', () => {
     const tampered = good.replace(/=(\d+)\./, (_m, n: string) => `=${Number(n) + 99999}.`)
     const foreign = await sessionCookie(env({ SESSION_KEY: 'some-other-key' }))
     const forged = `${SESSION_COOKIE}=${await sign(e, 'login', String(nowSec() + 3600))}` // wrong purpose
-    for (const cookie of [tampered, foreign, forged, `${SESSION_COOKIE}=garbage`, `${SESSION_COOKIE}=`]) {
+    const resigned = changeSignature(good)
+    const respelled = respellSignature(good) // same signature bytes, written differently
+    for (const cookie of [tampered, resigned, respelled, foreign, forged, `${SESSION_COOKIE}=garbage`, `${SESSION_COOKIE}=`]) {
       const res = await worker.fetch(req('/data/titles.parquet', { cookie, navigate: false }), e, ctx)
       expect(res.status, cookie).toBe(401)
     }
@@ -301,7 +321,7 @@ describe('logging in', () => {
   it('starts over when the login cookie is missing or tampered with', async () => {
     const e = env()
     const { cookie, state } = await startLogin(e)
-    for (const c of [undefined, cookie.replace(/.$/, (x) => (x === 'A' ? 'B' : 'A'))]) {
+    for (const c of [undefined, changeSignature(cookie), respellSignature(cookie)]) {
       const res = await worker.fetch(req(`/auth/callback?code=abc&state=${state}`, { cookie: c }), e, ctx)
       expect(res.headers.get('Location')).toBe('/auth/login')
     }
