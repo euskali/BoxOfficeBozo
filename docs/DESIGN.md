@@ -9,58 +9,79 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 ---
 
 ## Stack
-- **Tailwind CSS v4** with a custom theme (tokens below). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
+- **Tailwind CSS v4** with a custom theme (tokens below, in `site/src/index.css`). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
 - System fonts only (no webfont loading).
-- Small hand-made pixel icons/GIF-style badges as SVG or PNG in `site/public/img/`.
+- Small hand-made pixel icons and 88×31 badges as SVG: the badges in `site/public/img/`, the 16px nav icons in `site/src/assets/icons/`.
+
+## The look: Midway
+The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is only a shape: the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No mascot, no face, no logo.
+
+Midway is light only for now; it has no dark mode yet. The earlier look (navy bars, grey bevels, a dark mode) was called Classic.
 
 ## Design tokens (Tailwind theme)
 | Token | Value | Use |
 |---|---|---|
-| `--color-page` | `#FFFFFF` (light) / `#000033` (dark) | page background |
-| `--color-ink` | `#000000` / `#E6E6E6` | body text |
+| `--color-page` | `#FFFFFF` | page background, box and field grounds |
+| `--color-ink` | `#000000` | body text, focus ring, labels on the yellow pills and buttons |
+| `--color-muted` | `#555555` | help lines, steps that can't be taken |
 | `--color-link` | `#0000CC` | links, always underlined |
 | `--color-visited` | `#551A8B` | visited links (yes, really) |
-| `--color-bar` | `#003366` | section header bars (white bold text) |
-| `--color-bar-alt` | `#336699` | sub-headers |
-| `--color-row` | `#FFFFFF` / `#EEEEEE` | zebra rows |
-| `--color-hl` | `#FFFFCC` | highlighted row ("you are here" film in a leaderboard) |
-| `--color-new` | `#CC0000` | "NEW!" / "UP" badges |
-| `--color-down` | `#006600` | — (pick a clear up/down pair; never rely on color alone, use ▲▼ arrows too) |
-| font body | `Verdana, Tahoma, Geneva, sans-serif` at 13px | everything |
-| font small | 11px | table meta, footers |
-| font mono | `"Courier New", Courier, monospace` | FAQ-style text blocks, "data notes" |
-| radius | `0` everywhere | no rounded corners |
-| borders | 1px solid `#999`, or `outset`/`inset` 2px bevels for buttons | |
+| `--color-bar` | `#0033CC` | section bars, box headers, the current nav pill and letter, the loading meter |
+| `--color-bar-alt` | `#008833` | table header rows, sub-bars, the ribbon |
+| `--color-bar-ink` | `#FFFFFF` | text on both bars |
+| `--color-row` / `--color-row-alt` | `#FFFFFF` / `#F2F2F2` | zebra rows: a neutral grey, so the primaries stay out of the data |
+| `--color-hl` | `#FFFF99` | the highlighted row (this page's film), the current choice in a switch |
+| `--color-new` | `#DD0000` | NEW badges, the up arrow, the nose, the dotted rule, the awning |
+| `--color-down` | `#006600` | the down arrow (never colour alone: ▲▼ carry the meaning) |
+| `--color-edge` | `#0033CC` | every border and every hard shadow |
+| `--color-face` | `#FFDD00` | button face, the awning's other stripe, the counter's digits |
+| `--color-plate` / `--color-plate-ink` | `#FFFFFF` / `#0033CC` | the sign and its name; also the h1 |
+| `--color-tile-1` … `-6` | red, yellow, blue, green, yellow, red | one per section, in nav order (Home, Films, Leaderboard, People, Weekend Charts, About): nav pills, directory balls, list dots. White labels on red, blue and green; black on yellow |
+| `--color-promo` / `--color-promo-head` | `#FFFFCC` / `#DD0000` | promo boxes: pale yellow under a red strip |
+| `--shadow-lift` | `3px 3px 0 #0033CC` | under boxes, pills, promo boxes and the sign; buttons and balls take 2px. Never blurred |
+| font body | `Verdana, Tahoma, Geneva, sans-serif` at 13px/1.45 | everything |
+| font small | 11px | legends, breadcrumbs, help lines, news, the ribbon, the footer |
+| font mono | `"Courier New", Courier, monospace` at 11px | data notes, the counter |
+| font display | `"Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif` | only the sign's name (38px) and the h1 (22px), both bold in royal blue |
+| radius | `0`; `--radius-pill` 999px | boxes, bars, tables and fields are square; pills, buttons, balls, dots and the nose are round |
+| borders | 2px solid `--color-edge` outlines; 1px for table cells and the notes box | |
 
-Dark mode is optional but fun: navy background, light text, cyan links, like a late-90s "dark theme" fan page.
+Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutter; the sidebar is 190px. Anything you can tap is at least 24px tall (nav pills 28px).
 
 ## Layout patterns
-- **Fixed-width feel, fluid in reality.** Center a container with a max width of about 980px. On mobile, collapse the sidebar under the content. Never horizontal-scroll the page, only wide tables inside their own scroll box.
-- **Top banner:** the "BoxOfficeBozo" wordmark in bold Verdana or Georgia, a tagline ("Box office history, as it happened"), and a thin nav bar of text links separated by `|`.
-- **Left sidebar boxes** (desktop): each box has a navy header bar ("SEARCH", "THIS WEEKEND IN 1993", "TOP DIRECTORS", "SITE NEWS"), with bulleted text links inside.
-- **Section header bars:** full-width navy bar, white bold small-caps text, with an optional `»` prefix.
-- **Tables are the star:** dense zebra rows, a sticky header, right-aligned numbers in tabular-nums, sortable headers with ▲▼, and the current film highlighted in pale yellow.
+- **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
+- **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
+- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" centred in Comic Sans, the tagline "Box office history, as it happened" under it, and a tilted "ANY DATE!" burst at the right (hidden on phones). Nothing on it moves.
+- **Nav pills:** a centred row of six pills, each in its section's colour with a 16px pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
+- **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
+- **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.
+- **Section bars:** full-width royal blue bars, white bold small caps, with a `»` prefix. Sub-bars are green, bold, no small caps.
+- **Tables are the star:** dense zebra rows in neutral grey, a sticky green header, blue grid lines, right-aligned numbers in tabular-nums, the sorted column marked ▼, and the current film highlighted in pale yellow. Tables carry no other decoration: no shadow, no outline, nothing round.
+- **Home directory:** under the big search, a web-guide index of the six sections: an icon on a coloured ball, a bold link, and a line of small links straight into it. Every link goes to a real view.
 - **"Data notes" blocks:** monospace text in a bordered box, like a GameFAQs FAQ excerpt, explaining methodology and caveats.
-- **Footer:** "Last updated: Mon Nov 9 2026", a static joke hit counter, a "Best viewed in any browser" badge, a source credits line, and a link to the GitHub repo.
+- **Footer:** the four 88×31 badges, "Last updated: Wed Dec 2 2026", the static joke hit counter drawn as an odometer (yellow digits in blue cells) with "(static joke counter, nobody is tracked)", the source credits line, and links to the Data Notice and the GitHub repo.
+- **Voice:** a 1999 host. "Welcome, traveler!", bracketed button labels like `[ Go ]`, separators ` | `, ` · `, `»` and `>`, dates like `Sun Apr 5 1998`, and the measures always named `Nominal $`, `CPI-adjusted $` and `Est. tickets`. No emoji.
 
 ## Signature details (use sparingly; charm, not clutter)
-- 88×31 badge buttons in the footer, all made for this site ("Powered by DuckDB", "Made w/ Notepad", "Data: Wikidata").
+- One sign, one nose, one ribbon, one burst per page.
 - `NEW!` badge on newly released films in weekend charts.
-- Beveled `[ Go ]` buttons with outset borders that turn inset on press.
-- A `<hr>` styled as a 3D groove.
-- A "What's New" changelog box in the sidebar, dated entries.
+- Yellow pill buttons on a hard shadow that sink into it while pressed.
+- A `<hr>` drawn as a row of red dots.
 - Breadcrumbs like `Home > Films > T > Titanic (1997)`.
-- An A–Z letter bar for browsing films and people.
-- Optional "webring" footer link to other movie data hobby sites.
+- An A–Z letter bar for browsing films.
+- The Worker's own pages (login, errors) wear the same sign and box.
 
 ## Things NOT to do
-- No blinking/marquee text (accessibility). A static "marquee-looking" ticker strip is fine if it doesn't move or respects `prefers-reduced-motion`.
+- No blinking, spinning or moving anything; honour `prefers-reduced-motion`.
+- No clown, face or mascot, and no logo: the name is set in type.
+- No Comic Sans outside the sign's name and the h1.
+- No colours outside the four primaries, black, white, the neutral greys and the two pale yellows (`--color-hl`, `--color-promo`). The chart keeps its own fixed colours.
 - No auto-playing audio, no splash page, no frames.
-- No low-contrast "retro" color combos. All text must meet WCAG AA.
+- No low-contrast "retro" colour combos. All text must meet WCAG AA.
 - No fake popups.
 
 ## Charts
-- Line charts (rank over time, cumulative gross) in a deliberately plain style: white background, gray 1px grid, a single strong line color, square markers, and an axis in Verdana 11px. They should look like a 2002 Excel chart exported as a GIF, but stay interactive (hover tooltips styled as a yellow `title`-style box).
+- Line charts (rank over time, cumulative gross) in a deliberately plain style: white background, `#CCCCCC` 1px grid, a single 2px `#003366` stepped line, square markers, a dashed `#CC0000` line for the chosen date, and an axis in Verdana 11px. They should look like a 2002 Excel chart exported as a GIF, but stay interactive (hover tooltips in a yellow `#FFFFCC` box). Midway doesn't restyle the chart: these colours are fixed in the chart code, not tokens.
 - Use uPlot or Observable Plot for a small bundle; style the chart, not the library chrome.
 
 ## Key screens (MVP)

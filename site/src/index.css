@@ -1,56 +1,78 @@
 @import 'tailwindcss';
 
-/* Design tokens: docs/DESIGN.md. Light values here, dark overrides below. */
+/* Design tokens: docs/DESIGN.md. The look is Midway: a white page, four primaries, square boxes,
+   round things you click, everything outlined and lifted in royal blue. Light only for now: Midway
+   has no dark mode yet. */
 @theme static {
   --color-page: #ffffff;
   --color-ink: #000000;
   --color-muted: #555555;
   --color-link: #0000cc;
   --color-visited: #551a8b;
-  --color-bar: #003366;
-  --color-bar-alt: #336699;
+  --color-bar: #0033cc;
+  --color-bar-alt: #008833;
   --color-bar-ink: #ffffff;
   --color-row: #ffffff;
-  --color-row-alt: #eeeeee;
-  --color-hl: #ffffcc;
-  --color-new: #cc0000;
+  --color-row-alt: #f2f2f2;
+  --color-hl: #ffff99;
+  --color-new: #dd0000;
   --color-new-ink: #ffffff;
   --color-down: #006600;
-  --color-edge: #999999;
-  --color-face: #d4d0c8;
+  --color-edge: #0033cc;
+  --color-face: #ffdd00;
+  --color-plate: #ffffff;
+  --color-plate-ink: #0033cc;
+  /* One fill per section, in nav order: Home, Films, Leaderboard, People, Weekend Charts, About. */
+  --color-tile-1: #dd0000;
+  --color-tile-2: #ffdd00;
+  --color-tile-3: #0033cc;
+  --color-tile-4: #008833;
+  --color-tile-5: #ffdd00;
+  --color-tile-6: #dd0000;
+  --color-tile-ink: #ffffff;
+  --color-promo: #ffffcc;
+  --color-promo-head: #dd0000;
+  --color-promo-head-ink: #ffffff;
 
   --font-body: Verdana, Tahoma, Geneva, sans-serif;
   --font-mono: 'Courier New', Courier, monospace;
+  --font-display-comic: 'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', sans-serif;
 
   --text-body: 13px;
   --text-small: 11px;
 
   --radius-*: initial;
   --radius: 0;
+  --radius-pill: 999px;
+
+  --shadow-lift: 3px 3px 0 #0033cc;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-page: #000033;
-    --color-ink: #e6e6e6;
-    --color-muted: #aaaaaa;
-    --color-link: #66ffff;
-    /* #551a8b fails AA on navy; this one is 11:1 on the page and 5.2:1 on the highlight row. */
-    --color-visited: #e0b0ff;
-    --color-row: #000033;
-    --color-row-alt: #12124a;
-    --color-hl: #4a4a00;
-    --color-new: #ff8080;
-    --color-new-ink: #000000;
-    --color-down: #66ff66;
-    --color-face: #2a2a66;
-  }
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --bar-pad-y: 2px;
+  --bar-pad-x: 6px;
+  --cell-pad-y: 3px;
+  --cell-pad-x: 6px;
+  --border-hairline: 1px;
+  --border-bevel: 2px;
+  --border-double: 3px;
+  --border-accent: 4px;
+  --page-max: 980px;
+  --sidebar-width: 190px;
+  --touch-min: 24px;
+  /* the small hard shadow under buttons, balls and dots */
+  --shadow-press: 2px 2px 0 var(--color-edge);
 }
 
 @layer base {
   html {
     background: var(--color-page);
-    color-scheme: light dark;
+    color-scheme: light;
   }
   body {
     margin: 0;
@@ -78,25 +100,30 @@
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--color-page);
   }
+  /* The page title is the only Comic Sans besides the sign. */
   h1 {
-    font-size: 20px;
+    font-family: var(--font-display-comic);
+    font-size: 22px;
     font-weight: bold;
+    line-height: 1.25;
+    color: var(--color-plate-ink);
     margin: 12px 0 8px;
   }
   p {
     margin: 0 0 10px;
   }
+  /* The rule between blocks: a row of red dots. */
   hr {
     border: 0;
     height: 0;
-    border-top: 2px groove var(--color-edge);
+    border-top: 6px dotted var(--color-new);
     margin: 14px 0;
   }
   input[type='text'] {
     font: inherit;
     color: var(--color-ink);
     background: var(--color-page);
-    border: 2px inset var(--color-edge);
+    border: var(--border-bevel) solid var(--color-edge);
     padding: 2px 4px;
     min-width: 0;
   }
@@ -113,38 +140,47 @@
 }
 
 @layer components {
-  /* Beveled Win98-style button: outset, inset while pressed. */
+  /* The one button: a yellow pill on a hard shadow that it sinks into while pressed. */
   .btn-bevel {
     font: inherit;
     font-weight: bold;
     color: var(--color-ink);
     background: var(--color-face);
-    border: 2px outset var(--color-edge);
+    border: var(--border-bevel) solid var(--color-edge);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-press);
     padding: 1px 10px;
     cursor: pointer;
   }
   .btn-bevel:active {
-    border-style: inset;
     padding: 2px 9px 0 11px;
+    box-shadow: none;
+    transform: translate(2px, 2px);
   }
-  /* Navy header bars: section headers and sidebar boxes. */
+  /* Section bars and box headers: royal blue, small caps. */
   .bar {
     background: var(--color-bar);
     color: var(--color-bar-ink);
     font-weight: bold;
     font-variant: small-caps;
     letter-spacing: 0.04em;
-    padding: 2px 6px;
+    padding: var(--bar-pad-y) var(--bar-pad-x);
+    border: var(--border-bevel) solid var(--color-edge);
+  }
+  /* a bar that heads a box shares the box's outline: only its lower edge is drawn */
+  .box > .bar {
+    border-width: 0 0 var(--border-bevel);
   }
   .box {
-    border: 1px solid var(--color-edge);
+    border: var(--border-bevel) solid var(--color-edge);
     background: var(--color-page);
+    box-shadow: var(--shadow-lift);
   }
   .grid-table th,
   .grid-table td {
-    border: 1px solid var(--color-edge);
+    border: var(--border-hairline) solid var(--color-edge);
     /* 3px keeps rows >= 24px apart, so each row's link is a big enough touch target */
-    padding: 3px 6px;
+    padding: var(--cell-pad-y) var(--cell-pad-x);
     text-align: left;
   }
   .grid-table thead th {
@@ -177,7 +213,8 @@
     font-size: var(--text-body);
     font-weight: bold;
     margin: 0 0 6px;
-    padding: 2px 6px;
+    padding: var(--bar-pad-y) var(--bar-pad-x);
+    border: var(--border-bevel) solid var(--color-edge);
   }
   .grid-table .num {
     text-align: right;
@@ -234,7 +271,7 @@
     font: inherit;
     color: var(--color-ink);
     background: var(--color-page);
-    border: 2px inset var(--color-edge);
+    border: var(--border-bevel) solid var(--color-edge);
     padding: 1px 4px;
   }
   .current-choice {
@@ -254,23 +291,24 @@
   .letter-bar a,
   .letter-bar b {
     display: inline-block;
-    min-width: 24px;
-    min-height: 24px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
     text-align: center;
   }
   .letter-bar b {
     background: var(--color-bar);
     color: var(--color-bar-ink);
   }
-  /* Touch targets: every nav link is at least 24px tall. */
-  .top-nav a,
-  .side-list a {
+  /* Touch targets: every list link is at least 24px tall. */
+  .side-list a,
+  .dot-list a,
+  .dir-sub a {
     display: inline-block;
     padding: 3px 0;
   }
   .progress {
     height: 18px;
-    border: 2px inset var(--color-edge);
+    border: var(--border-bevel) inset var(--color-edge);
     background: var(--color-page);
     padding: 1px;
   }
@@ -281,7 +319,7 @@
   .notes {
     margin: 0 0 12px;
     overflow-x: auto;
-    border: 1px solid var(--color-edge);
+    border: var(--border-hairline) solid var(--color-edge);
     background: var(--color-row-alt);
     padding: 10px 12px;
     font-family: var(--font-mono);
@@ -323,7 +361,7 @@
     color: var(--color-down);
   }
   .summary {
-    border-left: 4px solid var(--color-bar);
+    border-left: var(--border-accent) solid var(--color-bar);
     background: var(--color-row-alt);
     padding: 6px 8px;
   }
@@ -341,19 +379,19 @@
     padding: 0;
     list-style: none;
     background: var(--color-page);
-    border: 1px solid var(--color-ink);
-    box-shadow: 2px 2px 0 var(--color-edge);
+    border: var(--border-hairline) solid var(--color-ink);
+    box-shadow: var(--shadow-press);
     max-height: 22rem;
     overflow-y: auto;
   }
   .search-hit,
   .search-note {
     padding: 4px 6px;
-    min-height: 24px;
+    min-height: var(--touch-min);
   }
   .search-hit {
     cursor: pointer;
-    border-bottom: 1px solid var(--color-row-alt);
+    border-bottom: var(--border-hairline) solid var(--color-row-alt);
   }
   .search-hit.active {
     background: var(--color-bar);
@@ -375,10 +413,11 @@
   .hit-list li {
     padding: 2px 0;
   }
+  /* Charts stay a 2002 spreadsheet chart: white ground, black ink, their own fixed colours. */
   .chart-box {
     position: relative;
     background: #ffffff;
-    border: 1px solid var(--color-edge);
+    border: var(--border-hairline) solid var(--color-edge);
     padding: 4px;
     color: #000000;
   }
@@ -394,7 +433,7 @@
     white-space: nowrap;
   }
   .sample-banner {
-    border: 3px double var(--color-new);
+    border: var(--border-double) double var(--color-new);
     background: var(--color-hl);
     color: var(--color-ink);
     padding: 6px 8px;
@@ -403,6 +442,401 @@
     cursor: pointer;
     color: var(--color-link);
     text-decoration: underline;
+  }
+}
+
+/* The page frame (Layout.tsx): sign, nav pills, ribbon, content beside the sidebar, footer. */
+@layer components {
+  .page {
+    margin: 0 auto;
+    max-width: var(--page-max);
+    padding: 0 var(--space-2) var(--space-6);
+  }
+
+  /* The sign: a white tent under a red and yellow awning with a scalloped edge, a row of blue and
+     green bulbs along the bottom, the name centred in Comic Sans. */
+  .marquee {
+    margin-top: var(--space-2);
+    text-align: center;
+  }
+  .marquee-plate {
+    position: relative;
+    background:
+      repeating-linear-gradient(90deg, var(--color-new) 0 16px, var(--color-face) 16px 32px) 0 0 / 100% 18px no-repeat,
+      radial-gradient(circle at 8px 0, var(--color-new) 0 8px, transparent 8.5px) 0 18px / 32px 9px repeat-x,
+      radial-gradient(circle at 24px 0, var(--color-face) 0 8px, transparent 8.5px) 0 18px / 32px 9px repeat-x,
+      radial-gradient(circle at 8px 50%, var(--color-bar) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
+      radial-gradient(circle at 24px 50%, var(--color-bar-alt) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
+      var(--color-plate);
+    color: var(--color-plate-ink);
+    border: var(--border-bevel) solid var(--color-edge);
+    box-shadow: var(--shadow-lift);
+    padding: 38px var(--space-4) 22px;
+  }
+  .marquee-name {
+    font-family: var(--font-display-comic);
+    font-size: 38px;
+    font-weight: bold;
+    line-height: 1.1;
+  }
+  .marquee-tag {
+    font-size: var(--text-small);
+    font-weight: bold;
+    color: var(--color-ink);
+    margin-top: 2px;
+  }
+  .marquee-stamp {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    margin-top: -18px;
+    --burst-size: 64px;
+  }
+  /* no room beside the name on a phone */
+  @media (max-width: 640px) {
+    .burst.marquee-stamp {
+      display: none;
+    }
+  }
+  @media (max-width: 380px) {
+    .marquee-name {
+      font-size: 30px;
+    }
+  }
+  /* The first o of Bozo is a red nose: the letter stays in the text, unseen, under a disc that sits
+     on the baseline. Shapes only: no clown, no face. */
+  .nose {
+    display: inline-block;
+    margin: 0 0.04em;
+    width: 0.6em;
+    height: 0.6em;
+    overflow: hidden;
+    border: var(--border-bevel) solid var(--color-edge);
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, var(--color-page) 0 0.07em, transparent 0.08em), var(--color-new);
+    color: transparent;
+  }
+
+  /* Nav pills: one per section, each its own colour. White labels, except on the two yellow pills. */
+  .tile-nav {
+    margin-top: var(--space-3);
+  }
+  .tile-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tile,
+  .tile:visited {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 3px 12px;
+    background: var(--tile-bg);
+    color: var(--tile-fg);
+    border: var(--border-bevel) solid var(--color-edge);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-lift);
+    font-weight: bold;
+    text-decoration: none;
+  }
+  .tile:hover {
+    text-decoration: underline;
+  }
+  .tile[aria-current='page'] {
+    background: var(--color-bar);
+    color: var(--color-bar-ink);
+    box-shadow: none;
+  }
+  .t1 {
+    --tile-bg: var(--color-tile-1);
+    --tile-fg: var(--color-tile-ink);
+  }
+  .t2 {
+    --tile-bg: var(--color-tile-2);
+    --tile-fg: var(--color-ink);
+  }
+  .t3 {
+    --tile-bg: var(--color-tile-3);
+    --tile-fg: var(--color-tile-ink);
+  }
+  .t4 {
+    --tile-bg: var(--color-tile-4);
+    --tile-fg: var(--color-tile-ink);
+  }
+  .t5 {
+    --tile-bg: var(--color-tile-5);
+    --tile-fg: var(--color-ink);
+  }
+  .t6 {
+    --tile-bg: var(--color-tile-6);
+    --tile-fg: var(--color-tile-ink);
+  }
+
+  /* Pixel icons: 16px (or 32px), drawn on the pixel grid. Decoration beside a text label. */
+  .ico {
+    display: inline-block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: center / 16px 16px no-repeat;
+    image-rendering: pixelated;
+  }
+  .ico-home {
+    background-image: url('./assets/icons/home.svg');
+  }
+  .ico-film {
+    background-image: url('./assets/icons/film.svg');
+  }
+  .ico-trophy {
+    background-image: url('./assets/icons/trophy.svg');
+  }
+  .ico-people {
+    background-image: url('./assets/icons/people.svg');
+  }
+  .ico-calendar {
+    background-image: url('./assets/icons/calendar.svg');
+  }
+  .ico-about {
+    background-image: url('./assets/icons/about.svg');
+  }
+  .ico-clock {
+    background-image: url('./assets/icons/clock.svg');
+  }
+  .ico-ticket {
+    background-image: url('./assets/icons/ticket.svg');
+  }
+  .ico-search {
+    background-image: url('./assets/icons/search.svg');
+  }
+  .ico-star {
+    background-image: url('./assets/icons/star.svg');
+  }
+
+  /* The ribbon: a string of green pennants under the nav, one line of spaced capitals. */
+  .ribbon {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    align-items: center;
+    gap: 0 var(--space-3);
+    background: var(--color-bar-alt);
+    color: var(--color-bar-ink);
+    font-size: var(--text-small);
+    font-weight: bold;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 0 var(--space-2) 6px;
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+    mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+  }
+  .ribbon > * {
+    padding: 4px 0;
+  }
+  .ribbon a,
+  .ribbon a:visited {
+    display: inline-block;
+    color: var(--color-bar-ink);
+  }
+  .ribbon a:focus-visible {
+    outline-color: var(--color-bar-ink);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  /* Content beside the sidebar from 768px up; below that the sidebar drops under the content. */
+  .cols {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .cols > main {
+    min-width: 0;
+    flex: 1;
+    min-height: 85vh;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  @media (min-width: 768px) {
+    .cols {
+      flex-direction: row;
+    }
+    .side {
+      width: var(--sidebar-width);
+      flex-shrink: 0;
+    }
+  }
+  .side-list {
+    margin: 0;
+    list-style: disc;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
+  }
+  .side-news {
+    margin: 0;
+    list-style: disc;
+    padding: 0 0 0 16px;
+    font-size: var(--text-small);
+  }
+  .side-news li + li {
+    margin-top: var(--space-1);
+  }
+
+  /* Promo box: a pale yellow box under a red strip. The sidebar's two boxes; at most two a page. */
+  .promo {
+    background: var(--color-promo);
+    border: var(--border-bevel) solid var(--color-edge);
+    box-shadow: var(--shadow-lift);
+  }
+  .promo-head {
+    margin: 0;
+    background: var(--color-promo-head);
+    color: var(--color-promo-head-ink);
+    font-size: var(--text-body);
+    font-weight: bold;
+    padding: var(--bar-pad-y) var(--bar-pad-x);
+  }
+  .promo-body {
+    padding: var(--space-2);
+  }
+  .promo-body > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* Dot list: a coloured dot per row, cycling through the section colours. Decoration only. */
+  .dot-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .dot-list li {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .dot-list li::before {
+    content: '';
+    flex: none;
+    width: 10px;
+    height: 10px;
+    background: var(--color-tile-1);
+    border: var(--border-hairline) solid var(--color-edge);
+    border-radius: var(--radius-pill);
+  }
+  .dot-list li:nth-child(6n + 2)::before {
+    background: var(--color-tile-2);
+  }
+  .dot-list li:nth-child(6n + 3)::before {
+    background: var(--color-tile-3);
+  }
+  .dot-list li:nth-child(6n + 4)::before {
+    background: var(--color-tile-4);
+  }
+  .dot-list li:nth-child(6n + 5)::before {
+    background: var(--color-tile-5);
+  }
+  .dot-list li:nth-child(6n + 6)::before {
+    background: var(--color-tile-6);
+  }
+
+  /* Directory: an icon on a coloured ball, a bold link to a section, a line of links into it. */
+  .directory {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px var(--space-4);
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+  .directory li {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+  }
+  .disc {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--tile-bg);
+    border: var(--border-bevel) solid var(--color-edge);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-press);
+  }
+  .dir-main {
+    font-weight: bold;
+    font-size: 15px;
+  }
+  .dir-sub {
+    display: block;
+    font-size: var(--text-small);
+  }
+
+  /* Burst: a static sticker for the one thing that is new. It never moves. */
+  .burst {
+    display: inline-grid;
+    place-items: center;
+    text-align: center;
+    width: var(--burst-size, 48px);
+    aspect-ratio: 1;
+    background: var(--color-new);
+    color: var(--color-new-ink);
+    font-size: var(--text-small);
+    font-weight: bold;
+    line-height: 1.05;
+    clip-path: polygon(
+      50% 0%, 60.1% 12.3%, 75% 6.7%, 77.6% 22.4%, 93.3% 25%, 87.7% 39.9%, 100% 50%, 87.7% 60.1%,
+      93.3% 75%, 77.6% 77.6%, 75% 93.3%, 60.1% 87.7%, 50% 100%, 39.9% 87.7%, 25% 93.3%, 22.4% 77.6%,
+      6.7% 75%, 12.3% 60.1%, 0% 50%, 12.3% 39.9%, 6.7% 25%, 22.4% 22.4%, 25% 6.7%, 39.9% 12.3%
+    );
+    transform: rotate(10deg);
+  }
+
+  /* Footer */
+  .footer {
+    margin-top: var(--space-4);
+    border-top: var(--border-bevel) solid var(--color-edge);
+    padding-top: var(--space-3);
+    font-size: var(--text-small);
+  }
+  .footer p {
+    margin: 0 0 var(--space-1);
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+  /* The footer's joke hit counter as an odometer: yellow digits in blue cells. */
+  .counter {
+    display: inline-flex;
+    gap: 1px;
+    vertical-align: middle;
+    background: var(--color-muted);
+    border: var(--border-bevel) inset var(--color-edge);
+  }
+  .counter span {
+    min-width: 12px;
+    background: var(--color-bar);
+    color: var(--color-face);
+    font-family: var(--font-mono);
+    font-size: var(--text-body);
+    font-weight: bold;
+    line-height: 16px;
+    text-align: center;
   }
 }
 

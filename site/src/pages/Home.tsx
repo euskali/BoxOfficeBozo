@@ -9,8 +9,9 @@ import SearchBox from '../components/SearchBox'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
 import { useQuery } from '../db/useQuery'
-import { addYears, today } from '../lib/dates'
+import { addYears, sundayOnOrBefore, today } from '../lib/dates'
 import { longDay, money } from '../lib/format'
+import { NOTICE_URL, REPO_URL } from '../lib/links'
 import { useLatestDate, useView } from '../lib/view'
 import { leaderboard, weekendChart } from '../queries'
 
@@ -152,6 +153,135 @@ function ThisWeekend() {
   )
 }
 
+interface DirLink {
+  label: string
+  /** A view on this site... */
+  to?: string
+  /** ...or a page elsewhere. */
+  href?: string
+  /** Words for screen readers after the label. */
+  more?: string
+}
+
+function DirAnchor({ link, className }: { link: DirLink; className?: string }) {
+  const text = (
+    <>
+      {link.label}
+      {link.more && <span className="sr-only"> {link.more}</span>}
+    </>
+  )
+  return link.to ? (
+    <Link to={link.to} className={className}>
+      {text}
+    </Link>
+  ) : (
+    <a href={link.href} className={className}>
+      {text}
+    </a>
+  )
+}
+
+/**
+ * A web-guide index of the site: an icon on its section's coloured ball, a bold link to the
+ * section and a line of links straight into it. Every link goes to a real view.
+ */
+function Directory() {
+  const now = today()
+  const ago = (years: number) => sundayOnOrBefore(addYears(now, -years))
+  const entries: { tile: string; icon: string; main: DirLink; sub: DirLink[] }[] = [
+    {
+      tile: 't3',
+      icon: 'trophy',
+      main: { to: '/leaderboard', label: 'All-time leaderboard' },
+      sub: [
+        { to: '/leaderboard', label: 'Nominal $' },
+        { to: '/leaderboard?m=cpi', label: 'CPI-adjusted $' },
+        { to: '/leaderboard?m=admissions', label: 'Est. tickets' },
+      ],
+    },
+    {
+      tile: 't2',
+      icon: 'film',
+      main: { to: '/films', label: 'Films A to Z' },
+      sub: ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G'].map((l) => ({
+        to: `/films?letter=${encodeURIComponent(l)}`,
+        label: l,
+        more: l === '#' ? '(numbers and symbols)' : undefined,
+      })),
+    },
+    {
+      tile: 't4',
+      icon: 'people',
+      main: { to: '/people', label: 'People' },
+      sub: [
+        { to: '/people', label: 'Top directors' },
+        { to: '/people?role=actor', label: 'Top actors' },
+      ],
+    },
+    {
+      tile: 't5',
+      icon: 'calendar',
+      main: { to: '/weekend', label: 'Weekend charts' },
+      sub: [
+        { to: '/weekend', label: 'Latest' },
+        { to: `/weekend?date=${ago(10)}`, label: '10 years ago' },
+        { to: `/weekend?date=${ago(30)}`, label: '30 years ago' },
+      ],
+    },
+    {
+      tile: 't1',
+      icon: 'clock',
+      main: { to: `/leaderboard?date=${ago(40)}`, label: 'The time machine' },
+      sub: [40, 30, 20, 10].map((y) => ({
+        to: `/leaderboard?date=${ago(y)}`,
+        label: ago(y).slice(0, 4),
+        more: '(the leaderboard then)',
+      })),
+    },
+    {
+      tile: 't6',
+      icon: 'about',
+      main: { to: '/about', label: 'About the data' },
+      sub: [
+        { to: '/about', label: 'Data notes' },
+        { href: NOTICE_URL, label: 'Data Notice' },
+        { href: REPO_URL, label: 'GitHub repo' },
+      ],
+    },
+  ]
+  return (
+    <nav aria-label="Directory">
+      <ul className="directory">
+        {entries.map((e) => (
+          <li key={e.main.label}>
+            <span className={`disc ${e.tile}`} aria-hidden="true">
+              <span className={`ico ico-${e.icon}`} />
+            </span>
+            <div>
+              <DirAnchor link={e.main} className="dir-main" />
+              <span className="dir-sub">
+                {e.sub.map((s, i) =>
+                  i < e.sub.length - 1 ? (
+                    <Fragment key={s.label}>
+                      <DirAnchor link={s} />
+                      {', '}
+                    </Fragment>
+                  ) : (
+                    <span key={s.label} className="whitespace-nowrap">
+                      <DirAnchor link={s} />
+                      &hellip;
+                    </span>
+                  ),
+                )}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
 export default function Home() {
   useTitle(null)
   return (
@@ -164,9 +294,11 @@ export default function Home() {
         by gross adjusted for inflation, or by estimated tickets sold. Look up any film to watch it climb
         the charts, or any director or actor to see their career total on any date.
       </p>
+      <hr />
       <div className="box mb-3 p-2">
         <SearchBox size="big" />
       </div>
+      <Directory />
 
       <SectionBar>The all-time top 10 today</SectionBar>
       <TopTen />

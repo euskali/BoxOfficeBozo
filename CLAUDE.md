@@ -1,6 +1,6 @@
 # CLAUDE.md — BoxOfficeBozo
 
-Hobby, non-commercial site: historical domestic box office rankings **as of any date**, with a late-90s fan-site look built with modern Tailwind.
+Hobby, non-commercial site: historical domestic box office rankings **as of any date**, with a late-90s fan-site look (Midway: a sign out front and four primaries) built with modern Tailwind.
 
 ## Read first
 - `ROADMAP.md`: phases
@@ -33,7 +33,7 @@ Hobby, non-commercial site: historical domestic box office rankings **as of any 
 - Ranking SQL lives in `site/src/queries/*.sql` and is executed by both the browser and the Python tests. One source of truth.
 - Golden tests in M6 must cite where the expected fact comes from.
 - No made-up numbers anywhere on the site, including placeholder or demo tables.
-- Follow `docs/DESIGN.md`: square corners, Verdana, navy header bars, dense zebra tables, underlined blue links, WCAG AA contrast, no blinking or auto-motion.
+- Follow `docs/DESIGN.md` (the Midway look, light only): square boxes and round pills, Verdana, royal blue outlines and hard shadows, dense zebra tables, underlined blue links, Comic Sans only on the sign and the h1, WCAG AA contrast, no blinking or auto-motion.
 - Adding a new data source means updating `docs/DATA_SOURCES.md`, `DATA_NOTICE.md`, the fetch allowlist, and the site credits together.
 
 ## Commands

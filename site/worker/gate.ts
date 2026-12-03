@@ -175,7 +175,7 @@ function loginPage(url: URL): Response {
     200,
     'Members only',
     `<p>BoxOfficeBozo is open to the members of our Discord server.</p>
-<p><a class="button" href="/auth/start?next=${enc(next)}">Log in with Discord</a></p>
+<p><a class="button" href="/auth/start?next=${enc(next)}">[ Log in with Discord ]</a></p>
 <p class="small">The site asks Discord one thing: whether you're in the server. It doesn't get your
 email or your other servers, and it keeps nothing about you. Your login lasts a few days, then
 Discord is asked again.</p>`,
@@ -510,25 +510,37 @@ function page(status: number, title: string, body: string): Response {
 <title>${title} - BoxOfficeBozo</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-:root { --page: #ffffff; --ink: #000000; --muted: #555555; --link: #0000cc; --bar: #003366; --edge: #999999; --alt: #eeeeee; }
-@media (prefers-color-scheme: dark) {
-  :root { --page: #000033; --ink: #e6e6e6; --muted: #aaaaaa; --link: #66ffff; --edge: #999999; --alt: #12124a; }
-}
-html { background: var(--page); color: var(--ink); }
+:root { --ink: #000000; --muted: #555555; --link: #0000cc; --visited: #551a8b; --red: #dd0000; --yellow: #ffdd00; --blue: #0033cc; --green: #008833; }
+html { background: #ffffff; color: var(--ink); color-scheme: light; }
 body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Verdana, Tahoma, Geneva, sans-serif; }
-header { margin-top: 8px; border: 1px solid var(--edge); background: var(--alt); padding: 8px 12px; }
-.mark { font: bold 28px/1.2 Georgia, serif; }
-.tag, .small { font-size: 11px; color: var(--muted); }
-.box { margin-top: 12px; border: 1px solid var(--edge); max-width: 560px; }
-h1 { margin: 0; background: var(--bar); color: #ffffff; font-size: 13px; padding: 3px 8px; font-variant: small-caps; }
+*, *::before, *::after { box-sizing: border-box; }
+.sign { margin-top: 8px; text-align: center; color: var(--blue); border: 2px solid var(--blue); box-shadow: 3px 3px 0 var(--blue); padding: 38px 16px 22px;
+  background:
+    repeating-linear-gradient(90deg, var(--red) 0 16px, var(--yellow) 16px 32px) 0 0 / 100% 18px no-repeat,
+    radial-gradient(circle at 8px 0, var(--red) 0 8px, transparent 8.5px) 0 18px / 32px 9px repeat-x,
+    radial-gradient(circle at 24px 0, var(--yellow) 0 8px, transparent 8.5px) 0 18px / 32px 9px repeat-x,
+    radial-gradient(circle at 8px 50%, var(--blue) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
+    radial-gradient(circle at 24px 50%, var(--green) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
+    #ffffff; }
+.mark { font: bold 38px/1.1 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif; }
+.nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 0.07em, transparent 0.08em), var(--red); }
+.tag { font-size: 11px; font-weight: bold; color: var(--ink); margin-top: 2px; }
+.small { font-size: 11px; color: var(--muted); }
+.box { margin: 16px auto 0; border: 2px solid var(--blue); box-shadow: 3px 3px 0 var(--blue); max-width: 560px; text-align: left; }
+h1 { margin: 0; background: var(--blue); color: #ffffff; font-size: 13px; padding: 2px 6px; font-variant: small-caps; letter-spacing: 0.04em; border-bottom: 2px solid var(--blue); }
 .box > div { padding: 4px 12px; }
 a { color: var(--link); text-decoration: underline; }
-a.button { display: inline-block; border: 2px outset var(--edge); background: var(--alt); padding: 4px 12px; font-weight: bold; }
-a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+a:visited { color: var(--visited); }
+a.button, a.button:visited { display: inline-block; color: var(--ink); background: var(--yellow); border: 2px solid var(--blue); border-radius: 999px; box-shadow: 2px 2px 0 var(--blue); padding: 3px 14px; font-weight: bold; text-decoration: none; }
+a.button:hover { text-decoration: underline; }
+a.button:active { box-shadow: none; transform: translate(2px, 2px); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 380px) { .mark { font-size: 30px; } }
 </style>
 </head>
 <body>
-<header><div class="mark">BoxOfficeBozo</div><div class="tag">Box office history, as it happened</div></header>
+<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><div class="tag">Box office history, as it happened</div></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>
