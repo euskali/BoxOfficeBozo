@@ -16,12 +16,15 @@ delta is the first charted total. A total that goes down gives a negative delta,
 
 Late runs (M3): Box Office Mojo lists some films' later runs under the original release, with
 the lifetime total (Shrek 2's run on the 2024-12-29 chart starts at $441.6M, its 2004 run
-again). Such a release's total before its first chart here is money it earned earlier, and the
-title's other releases (and baseline) may already hold it. So on the first weekend only that
-weekend's gross counts, plus any of the earlier money that the title's other releases and baseline
-don't account for (``excess``), dated to the run's opening (its weeks counter) or 1982-01-01 for
-older films, and priced at that month. The same applies to a release a baseline title was
-already showing in 1982 (a *carry-in*): its 1981 earnings are in the baseline.
+again). A release is one when its weeks counter puts its opening over a year before its first
+chart here, or, with no counter, when its release date does (Psycho's run on that chart is dated
+1960-06-16 and starts at $32,181,230: its 1960 $32M and that weekend's $181,230). Such a
+release's total before its first chart here is money it earned earlier, and the title's other
+releases (and baseline) may already hold it. So on the first weekend only that weekend's gross
+counts, plus any of the earlier money that the title's other releases and baseline don't account
+for (``excess``), dated to the run's opening or 1982-01-01 for older films, and priced at that
+month. The same applies to a release a baseline title was already showing in 1982 (a
+*carry-in*): its 1981 earnings are in the baseline.
 
 Baselines (pre-1982 lifetime totals as of 1981-12-31, ``data/manual/pre1982_baseline.csv``)
 get a row at 1982-01-01, priced at the release year's average CPI and ticket price (an
@@ -118,6 +121,22 @@ def _baselines(titles: pl.DataFrame) -> dict[str, tuple[int, bool, int | None]]:
     b = titles.filter(pl.col("pre1982_baseline_gross").is_not_null())
     return {t: (round(g), bool(r), y) for t, g, r, y in
             zip(b["title_id"], b["pre1982_baseline_gross"], b["baseline_is_rental"], b["year"])}
+
+
+def late_runs(snapshots: pl.DataFrame, releases: pl.DataFrame | None = None) -> dict[str, date]:
+    """Release -> its opening, for releases first charted over ``match.LATE_RUN`` after it: by the
+    weeks counter (``match.late_runs``), else by the release date. Matching uses the weeks counter
+    alone; only the counting here needs the dated ones."""
+    late = match.late_runs(snapshots)
+    if releases is None or "release_date" not in releases.columns:
+        return late
+    first = (snapshots.filter(pl.col("total_gross").is_not_null())
+             .group_by("release_id").agg(pl.col("weekend_end").min().alias("first")))
+    dated = releases.select("release_id", "release_date").join(first, on="release_id")
+    for rid, opened, w1 in dated.iter_rows():
+        if rid not in late and opened is not None and w1 - opened > match.LATE_RUN:
+            late[rid] = opened
+    return late
 
 
 def deltas(snapshots: pl.DataFrame, titles: pl.DataFrame, late: dict[str, date] | None = None) -> Deltas:
@@ -316,7 +335,7 @@ class Built:
 
 def build(snapshots: pl.DataFrame, releases: pl.DataFrame, titles: pl.DataFrame, cpi: pl.DataFrame,
           ticket_rows: list[dict], estimates: list[dict] | None = None) -> Built:
-    d = deltas(snapshots, titles)
+    d = deltas(snapshots, titles, late_runs(snapshots, releases))
     through = max([y.year for y in d.table["priced_on"].to_list()] + [cpi["month"].max().year if cpi.height else 0])
     tickets = ticket_prices(ticket_rows, through)
     p = price(d.table, cpi, tickets)
