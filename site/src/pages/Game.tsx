@@ -10,7 +10,7 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { FEED_NAMES, type Episode, type Feed } from '../lib/blankCheck'
 import { FIRST_DAY, parseDay, today } from '../lib/dates'
-import { count, longDay, money, shortDay } from '../lib/format'
+import { count, longDay, money, pctChange, shortDay } from '../lib/format'
 import { afterFirstSentence, BLANK, blankTitle, firstSentence } from '../lib/sentence'
 import { blankCheckMarks, film, game, GAME_TOP } from '../queries'
 
@@ -83,7 +83,7 @@ function hintValues(r: Row, hide: Hide): Record<Hint, ReactNode | null> {
 }
 
 /** One place on the chart: its numbers, then the hints, in a box. */
-function Place({ r, play }: { r: Row; play: boolean }) {
+function Place({ r, play, lastWeek }: { r: Row; play: boolean; lastWeek: boolean }) {
   const [shown, setShown] = useState(false)
   const [hints, setHints] = useState(1)
   const title = str(r.title) ?? str(r.charted_title) ?? '?'
@@ -99,6 +99,9 @@ function Place({ r, play }: { r: Row; play: boolean }) {
   const theaters = num(r.theaters)
   const total = num(r.total_gross)
   const gross = num(r.weekend_gross)
+  const lastRank = num(r.last_rank)
+  const lastGross = num(r.last_weekend_gross)
+  const change = pctChange(gross, lastGross)
   const isFilm = r.is_film === true
   return (
     <section className={`box mb-3${isFilm && !hidden ? ' game-film' : ''}`} aria-label={`Number ${rank ?? '?'}`}>
@@ -128,11 +131,24 @@ function Place({ r, play }: { r: Row; play: boolean }) {
             <td>
               {gross === null ? '–' : money(gross)}
               <EstimateMark estimate={r.is_estimate} />
+              {change && ` (${change})`}
               {theaters !== null && ` at ${count(theaters)} theaters`}
               {weeks !== null && weeks > 1 && `, week ${weeks}`}
               {weeks !== null && weeks > 1 && total !== null && `, ${money(total)} so far`}
             </td>
           </tr>
+          {weeks !== null && weeks > 1 && (
+            <tr>
+              <th scope="row">Last week</th>
+              <td>
+                {lastRank !== null
+                  ? `#${lastRank}${lastGross !== null ? ` with ${money(lastGross)}` : ''}`
+                  : lastWeek
+                    ? 'not on the chart'
+                    : 'no chart that week'}
+              </td>
+            </tr>
+          )}
           {visible.map((h) => (
             <tr key={h}>
               <th scope="row">{h}</th>
@@ -164,6 +180,11 @@ function Place({ r, play }: { r: Row; play: boolean }) {
       {isFilm && !hidden && <p className="m-0 px-2 py-1 text-small font-bold">The film this game is for.</p>}
     </section>
   )
+}
+
+/** Days since 1970 of a 'YYYY-MM-DD' day. */
+function dayNumber(day: string): number {
+  return Date.parse(`${day}T00:00:00Z`) / 86_400_000
 }
 
 function episodeOf(r: Row): Episode {
@@ -202,6 +223,8 @@ export default function Game() {
   const error = filmQ.error ?? gameQ.error
   const notFound = titleId !== null && filmQ.rows !== undefined && !f
   const isOpening = weekend !== null && weekend === opening
+  // the chart before is "last week" when it ended within 10 days (as on the weekend chart page)
+  const lastWeek = weekend !== null && prev !== null && dayNumber(weekend) - dayNumber(prev) <= 10
   const ready = rows !== undefined && (titleId === null || f !== undefined)
   const base = titleId ? `/game/${encodeURIComponent(titleId)}` : '/game'
 
@@ -254,8 +277,8 @@ export default function Game() {
       >
         <p>
           {titleId
-            ? 'The top five films on the weekend this one opened, with hints for each. Name them in order.'
-            : 'The top five films on any weekend since 1982, with hints for each. Name them in order.'}{' '}
+            ? 'The top ten films on the weekend this one opened, with hints for each. Name them in order.'
+            : 'The top ten films on any weekend since 1982, with hints for each. Name them in order.'}{' '}
           Hide the titles to play along, then ask for hints one at a time.
         </p>
       </PageHead>
@@ -345,13 +368,13 @@ export default function Game() {
             {gameQ.stale && <span className="font-normal"> (updating…)</span>}
           </h2>
           {top.map((r) => (
-            <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} />
+            <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} lastWeek={lastWeek} />
           ))}
           {below.length > 0 && (
             <>
               <h2 className="sub-bar">And where it placed</h2>
               {below.map((r) => (
-                <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} />
+                <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} lastWeek={lastWeek} />
               ))}
             </>
           )}

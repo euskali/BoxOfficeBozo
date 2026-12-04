@@ -372,9 +372,9 @@ describe('Blank Check mode and the Box Office Game', () => {
     expect(run(game({ titleId: 'test_delta' }))).toEqual([])
     expect(run(game({ titleId: null }))).toEqual([])
     const any = run(game({ titleId: null, onDate: '1991-01-13' }))
-    expect(pick(any, 'title_id', 'is_film', 'opening_weekend')).toEqual([
-      ['test_charlie', false, null],
-      ['test_bravo', false, null],
+    expect(pick(any, 'title_id', 'is_film', 'opening_weekend', 'last_rank', 'last_weekend_gross')).toEqual([
+      ['test_charlie', false, null, 2, 50],
+      ['test_bravo', false, null, 1, 200],
     ])
   })
 })

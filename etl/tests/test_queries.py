@@ -382,6 +382,7 @@ def test_game_plays_the_opening_weekend_with_hints(con):
     bravo, charlie = rows
     assert bravo["weekend_end"] == date(1991, 1, 6) and bravo["opening_weekend"] == date(1991, 1, 6)
     assert (bravo["prev_weekend_end"], bravo["next_weekend_end"]) == (date(1990, 1, 14), date(1991, 1, 13))
+    assert bravo["last_rank"] is None  # the chart before ended a year earlier, not last week
     assert bravo["starring"] == "Test Actor Eleven"  # billed 5th, Test Actor Ten isn't top 4
     assert bravo["directors"] == "Test Director Two"
     assert (bravo["genres"], bravo["distributor"]) == ("Drama", "Imaginary Films")  # Mojo's genre first
@@ -411,3 +412,5 @@ def test_game_without_a_film_plays_the_weekend_asked_for(con):
     rows = queries.game(con, None, "1991-01-13")
     assert [(r["title_id"], r["is_film"], r["opening_weekend"]) for r in rows] == [
         ("test_charlie", False, None), ("test_bravo", False, None)]
+    # last week's chart (Jan 6 1991) ended 7 days before
+    assert [(r["last_rank"], r["last_weekend_gross"]) for r in rows] == [(2, 50), (1, 200)]

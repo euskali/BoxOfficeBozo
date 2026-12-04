@@ -165,7 +165,7 @@ A: Blank Check with Griffin & David is a podcast that
    a mark with its episode: red for the main feed, blue
    for Patreon. The list of episodes comes from the
    Blank Check wiki. Each covered film also gets a Box
-   Office Game page: the top five on the weekend it
+   Office Game page: the top ten on the weekend it
    opened, with hints for each film.
 
 Q: I found a mistake, or want something removed.

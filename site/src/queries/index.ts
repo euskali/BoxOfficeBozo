@@ -246,5 +246,5 @@ export function game(o: { titleId: string | null; onDate?: Day | null; topN?: nu
   }
 }
 
-/** The game names the top five. */
-export const GAME_TOP = 5
+/** The game names the top ten. */
+export const GAME_TOP = 10

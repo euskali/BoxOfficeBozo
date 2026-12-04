@@ -204,7 +204,10 @@ describe('Box Office Game', () => {
   it('plays any weekend without a film, and says when a film has no opening', async () => {
     renderAt('/game?date=1991-01-16')
     expect(await screen.findByRole('heading', { level: 1, name: 'Box Office Game: Jan 13 1991' }, TIMEOUT)).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Test Film Charlie' }, TIMEOUT)).toBeInTheDocument()
+    const first = await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
+    expect(within(first).getByRole('link', { name: 'Test Film Charlie' })).toBeInTheDocument()
+    expect(within(first).getByRole('row', { name: /^Weekend/ })).toHaveTextContent('$250 (+400.0%) at 25 theaters, week 2, $300 so far')
+    expect(within(first).getByRole('row', { name: /^Last week/ })).toHaveTextContent('#2 with $50')
   })
 })
 

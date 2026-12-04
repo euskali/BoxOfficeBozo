@@ -122,7 +122,7 @@ export default function BlankCheck() {
       >
         <p>
           Every film on the <a href={`${WIKI}${LIST_PAGE}`}>Blank Check wiki&rsquo;s list</a>, newest episode first,
-          with how it opened and what it made. Each film that opened in our charts has a Box Office Game: the top five
+          with how it opened and what it made. Each film that opened in our charts has a Box Office Game: the top ten
           of its opening weekend.
         </p>
         <p>

@@ -45,7 +45,7 @@ These are all the sources the data build uses. The site's About page and footer 
 - **Our use:** we publish the episode facts (numbers, feeds, series names) with links to the wiki, not the wiki's text.
 
 ### Box Office Game hints: TMDB
-- **What:** for the films in each Box Office Game (the top five of a covered film's opening weekend), their tagline and any other English taglines, plot summary, production companies, and genres, from TMDB (The Movie Database, https://www.themoviedb.org). We find each film's TMDB ID through Wikidata (property P4947) or, failing that, TMDB's lookup by IMDb ID.
+- **What:** for the films in each Box Office Game (the top ten of a covered film's opening weekend), their tagline and any other English taglines, plot summary, production companies, and genres, from TMDB (The Movie Database, https://www.themoviedb.org). We find each film's TMDB ID through Wikidata (property P4947) or, failing that, TMDB's lookup by IMDb ID.
 - **How:** we read the TMDB API (https://api.themoviedb.org) with the project's own API key, at most one request every 5 seconds. Each answer is fetched again after five months and deleted after six, since TMDB's terms allow caching for no longer than 6 months.
 - **Terms:** TMDB API Terms of Use (https://www.themoviedb.org/api-terms-of-use): non-commercial use, with TMDB's logo and its notice. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 - **Our use:** the taglines, summaries and studios appear only as hints in the Box Office Game, credited to TMDB.

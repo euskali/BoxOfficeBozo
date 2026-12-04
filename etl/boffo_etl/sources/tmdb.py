@@ -4,9 +4,9 @@ TMDB (The Movie Database, themoviedb.org) is read through its API (api.themovied
 the API Read Access Token in ``TMDB_API_TOKEN``, sent as a Bearer header and kept out of the
 URL and the cache. Without a token nothing is fetched, and the build uses what's cached.
 
-**Which films:** the top five of the opening weekend of every film Blank Check covered
-(``blank_check.parquet``), and the covered films themselves wherever they placed: the rows
-``game.sql`` gives for each. Newest episodes first, so a part-done run covers the latest games.
+**Which films:** the top ten (``queries.GAME_TOP``) of the opening weekend of every film
+Blank Check covered (``blank_check.parquet``), and the covered films themselves wherever they
+placed: the rows ``game.sql`` gives for each. Newest episodes first, so a part-done run covers the latest games.
 
 **TMDB ids:** Wikidata's TMDB movie ID (P4947), from QLever, ``ID_BATCH`` films a query. Those
 answers are CC0 and kept, a query for each new set of films. A film Wikidata gives no TMDB id is
@@ -50,7 +50,6 @@ TOKEN_ENV = "TMDB_API_TOKEN"
 ENV_MINUTES = "BOFFO_TMDB_MINUTES"
 DEFAULT_MINUTES = 60.0
 REPORT = "tmdb_report.json"
-TOP = 5  # the game names the top five
 ID_BATCH = 200
 REFRESH_DAYS = 150
 MAX_DAYS = 180  # TMDB's API terms: cache nothing longer than six months
@@ -250,7 +249,7 @@ def game_films(site_dir: Path, build_dir: Path) -> list[Film]:
                    key=lambda r: -(r["episode_share"] or 0))
     wanted: list[str] = []
     for r in order:
-        wanted += [g["title_id"] for g in queries.game(con, r["title_id"]) if g["title_id"]]
+        wanted += [g["title_id"] for g in queries.game(con, r["title_id"], top_n=queries.GAME_TOP) if g["title_id"]]
     wanted = list(dict.fromkeys(wanted))
     titles = {r["title_id"]: r["wikidata_qid"] for r in
               pl.read_parquet(site_dir / "titles.parquet", columns=["title_id", "wikidata_qid"]).to_dicts()}

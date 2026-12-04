@@ -5,12 +5,14 @@
 --   $1 title_id   the film the game is for, or NULL for any weekend's game (then $2 is needed)
 --   $2 on_date    DATE ('YYYY-MM-DD') or NULL. NULL plays the film's opening weekend, as
 --                 blank_check_films.sql finds it; a date plays the weekend ending on or before it
---   $3 top_n      how many places the game names (5)
+--   $3 top_n      how many places the game names (10)
 --
 -- Rows: places 1 to top_n of that chart, then the film itself if it placed lower (is_film marks
 -- its row wherever it is). No rows when the film has no opening weekend in our charts and no
 -- date is given. opening_weekend is the film's opening weekend (NULL if it has none), and
 -- prev_weekend_end / next_weekend_end the charts either side of this one, for paging.
+-- last_rank and last_weekend_gross are each release's rank and weekend gross on the chart
+-- before, when that chart ended within 10 days (as in weekend_chart.sql), else NULL.
 --
 -- The hints: starring is the top 4 billed actors, directors the film's directors, distributor
 -- the release's as charted, genres Box Office Mojo's (from the 1982-2016 charts) else TMDB's,
@@ -37,6 +39,12 @@ previous AS (
 following AS (
     SELECT min(s.weekend_end) AS w FROM snapshots AS s, chosen AS c WHERE s.weekend_end > c.w
 ),
+last_week AS (
+    SELECT s.release_id, min(s.rank) AS rank, max(s.weekend_gross) AS weekend_gross
+    FROM snapshots AS s, chosen AS c, previous AS p
+    WHERE s.weekend_end = p.w AND p.w >= c.w - INTERVAL 10 DAY
+    GROUP BY s.release_id
+),
 chart AS (
     SELECT s.*
     FROM snapshots AS s
@@ -58,8 +66,9 @@ directors AS (
     WHERE c.role = 'director' AND p.name IS NOT NULL AND c.title_id IN (SELECT title_id FROM chart)
     GROUP BY c.title_id
 )
-SELECT s.weekend_end, s.rank, s.release_id, s.title_id, t.title, r.title AS charted_title, t.year,
-       r.distributor, s.weekend_gross, s.theaters, s.total_gross, s.weeks, s.is_estimate,
+SELECT s.weekend_end, s.rank, l.rank AS last_rank, s.release_id, s.title_id, t.title,
+       r.title AS charted_title, t.year, r.distributor, s.weekend_gross,
+       l.weekend_gross AS last_weekend_gross, s.theaters, s.total_gross, s.weeks, s.is_estimate,
        coalesce(t.genres, i.genres) AS genres, i.studios, i.tagline, i.other_taglines, i.overview,
        i.tmdb_id, st.starring, d.directors,
        coalesce(s.title_id = CAST($1 AS VARCHAR), false) AS is_film,
@@ -68,6 +77,7 @@ SELECT s.weekend_end, s.rank, s.release_id, s.title_id, t.title, r.title AS char
 FROM chart AS s
 CROSS JOIN previous AS p
 CROSS JOIN following AS f
+LEFT JOIN last_week AS l USING (release_id)
 LEFT JOIN releases AS r USING (release_id)
 LEFT JOIN titles AS t ON t.title_id = s.title_id
 LEFT JOIN film_info AS i ON i.title_id = s.title_id

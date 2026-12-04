@@ -171,5 +171,8 @@ def blank_check_marks(con) -> list[dict]:
     return run(con, "blank_check_marks", [])
 
 
-def game(con, title_id: str | None, on_date: date | str | None = None, top_n: int = 5) -> list[dict]:
+GAME_TOP = 10  # the Box Office Game names the top ten (site/src/queries/index.ts GAME_TOP)
+
+
+def game(con, title_id: str | None, on_date: date | str | None = None, top_n: int = GAME_TOP) -> list[dict]:
     return run(con, "game", [title_id, _maybe_day(on_date), top_n])
