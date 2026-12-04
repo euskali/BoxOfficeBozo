@@ -472,14 +472,15 @@
     box-shadow: var(--shadow-lift);
     padding: 38px var(--space-4) 22px;
   }
-  /* The clown (a Print Shop picture from a 90s clipart disc, coloured in Paint) stands left of the
-     name; on a narrow phone it sits above it. */
+  /* The clown (a Print Shop picture from a 90s clipart disc, coloured in Paint) stands right of the
+     name with some room between; on a phone the room shrinks, and if it still won't fit the clown
+     drops under the name. */
   .marquee-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: var(--space-1) var(--space-3);
+    gap: var(--space-1) 32px;
   }
   .marquee-clown {
     flex: none;
@@ -494,6 +495,9 @@
   @media (max-width: 380px) {
     .marquee-name {
       font-size: 30px;
+    }
+    .marquee-row {
+      column-gap: var(--space-3);
     }
   }
   /* The first o of Bozo is a red nose: the letter stays in the text, unseen, under a disc that sits
