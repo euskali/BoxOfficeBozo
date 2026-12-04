@@ -112,6 +112,7 @@ Credits and titles come from **Wikidata (CC0)**, not the IMDb datasets. IMDb's n
 - `admissions_estimates.csv` (`title,title_id,admissions,as_of,source,source_url,notes`): a published estimate of a baseline film's lifetime domestic admissions as of a date (Box Office Mojo's chart of estimated tickets, archived). It prices the baseline of a film whose pre-1982 money came from decades of re-issues, which release-year pricing would get badly wrong (Gone with the Wind at 1939's CPI: $4.6B in 2026 dollars, over twice the $2.06B its tickets give; and no ticket price before 1948 to count its admissions). Copy the figure as published; the build does the subtraction.
 - `id_overrides.csv` (`source_key,title_id,wikidata_qid,release_label,source,source_url,notes`): `source_key` → `title_id` for matches the matcher gets wrong or can't make. `source` is the evidence (e.g. the Wikidata item and the archived chart page).
 - `title_groups.csv` (`source_key,title_id,release_label,source,source_url,notes`): explicit re-release groupings where automatic grouping fails.
+- `trade_alltime_lists.csv` (`publication,list_date,list_title,rank,title,company,year,amount_usd,is_rental,source,source_url,notes`): Phase 3. The trade papers' all-time lists as printed (Variety's All-Time Top Grossers of 5 Jan 1955 so far), one row per film per list, with `is_rental` (they're almost all rentals). Each list must run from rank 1 with no gaps and no figure bigger than the one above it. Validated, not yet used by the build. See `docs/DATA_SOURCES.md`.
 
 ---
 

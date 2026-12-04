@@ -121,6 +121,69 @@ def test_id_override_and_groups(repo):
     assert errors(validate_manual_dir(repo / "data" / "manual"))
 
 
+LIST = "Variety,1955-01-05,All-Time Top Grossers"
+
+
+def alltime(rank: int, amount: int, year: str = "1950", rental: str = "true", title: str = "") -> str:
+    return f"{LIST},{rank},{title or f'Film {rank}'},M-G,{year},{amount},{rental},Cite,https://example.org,"
+
+
+def test_alltime_list_rules(repo):
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9000000), alltime(3, 4000000, year=""))
+    assert validate_manual_dir(repo / "data" / "manual") == []
+    rows = load_manual("trade_alltime_lists.csv", repo / "data" / "manual")
+    assert [(r["rank"], r["amount_usd"], r["year"], r["is_rental"]) for r in rows] == [
+        (1, 9000000, 1950, True), (2, 9000000, 1950, True), (3, 4000000, None, True)]
+    assert str(rows[0]["list_date"]) == "1955-01-05"
+    for bad in [
+        alltime(1, 0),
+        alltime(1, 4500000).replace(",4500000,", ",4.5e6,"),
+        alltime(0, 9000000),
+        alltime(1, 9000000, year="1956"),  # a year after the list's date
+        alltime(1, 9000000, rental="maybe"),
+        alltime(1, 9000000).replace("1955-01-05", "Jan 5 1955"),
+        alltime(1, 9000000).replace(",Cite,", ",TODO,"),
+        alltime(1, 9000000).replace(",https://example.org,", ",,"),  # source_url is required
+    ]:
+        write(repo, "trade_alltime_lists.csv", bad)
+        assert errors(validate_manual_dir(repo / "data" / "manual")), bad
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(1, 8000000))
+    assert any("duplicate" in e.message for e in errors(validate_manual_dir(repo / "data" / "manual")))
+
+
+def test_alltime_list_runs_from_rank_1_biggest_first(repo):
+    path = repo / "data" / "manual"
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(3, 8000000))
+    assert [(e.line, "rank 3 where rank 2 should be" in e.message) for e in errors(validate_manual_dir(path))] == [(3, True)]
+    write(repo, "trade_alltime_lists.csv", alltime(2, 9000000))
+    assert errors(validate_manual_dir(path))
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9500000))
+    es = errors(validate_manual_dir(path))
+    assert len(es) == 1 and es[0].line == 3 and "bigger than the rank above it (9000000)" in es[0].message
+    # Two lists in one file are checked apart.
+    other = alltime(1, 2000000).replace("1955-01-05", "1956-01-04")
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 8000000), other)
+    assert validate_manual_dir(path) == []
+
+
+def test_committed_alltime_lists_are_complete():
+    """The pilot's list: Variety, 5 Jan 1955, All-Time Top Grossers, pp. 59 and 63.
+
+    124 films, $4,000,000 and over in domestic rentals, from Gone With the Wind's $33,500,000
+    (rank 1, p. 59) down to Sabrina's $4,000,000 (rank 124, p. 63).
+    """
+    rows = load_manual("trade_alltime_lists.csv", REAL_REPO_ROOT / "data" / "manual")
+    variety = [r for r in rows if (r["publication"], str(r["list_date"])) == ("Variety", "1955-01-05")]
+    assert [r["rank"] for r in variety] == list(range(1, 125))
+    assert all(r["is_rental"] and r["amount_usd"] >= 4000000 for r in variety)
+    assert (variety[0]["title"], variety[0]["amount_usd"]) == ("Gone With the Wind", 33500000)
+    assert (variety[-1]["title"], variety[-1]["amount_usd"]) == ("Sabrina", 4000000)
+    assert {r["source_url"] for r in variety if r["rank"] <= 61} == {
+        "https://lantern.mediahist.org/catalog/variety197-1955-01-05_0058"}
+    assert {r["source_url"] for r in variety if r["rank"] > 61} == {
+        "https://lantern.mediahist.org/catalog/variety197-1955-01-05_0062"}
+
+
 def test_unknown_csv_is_warning(repo):
     (repo / "data" / "manual" / "extra.csv").write_text("a,b\n", encoding="utf-8")
     issues = validate_manual_dir(repo / "data" / "manual")

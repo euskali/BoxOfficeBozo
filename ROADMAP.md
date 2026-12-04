@@ -36,6 +36,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 3 — Deep history (pre-1982)
 - Transcribe Variety / Boxoffice annual "all-time champs" and year-end lists from the Media History Digital Library (Lantern), Boxoffice back issues on the Internet Archive, and Variety anniversary issues.
+  - Pilot done (Dec 2026): MHDL's terms allow it, and Variety's All-Time Top Grossers of 5 Jan 1955 (124 films, rentals) is in `data/manual/trade_alltime_lists.csv`, checked against the scan and validated by `manual.py`. MHDL has Variety's anniversary issues through January 1964, so up to 16 lists (1949–1964). Not on the site yet: matching the lists' titles to Wikidata films and showing rentals beside grosses come next.
 - Clearly separate **rentals** from **grosses**, with a toggle and an explainer.
 - Re-release history for the classics (Gone with the Wind, Snow White, Star Wars SE, E.T. 1985/2002) so their totals step up on the right dates.
 - Variety National Boxoffice Survey #1s (pre-1982) as "weekly #1" history.
