@@ -16,6 +16,13 @@ BoxOfficeBozo is a **non-commercial hobby project** with a **public repo**. The 
 | **BLS CPI-U** (`CUUR0000SA0`) | Monthly CPI, U.S. city average, not seasonally adjusted | 1913 → present | Public domain; cite BLS. Read from the **BLS Public Data API v1** (`api.bls.gov`, no key; up to 10 years a request, POST only, 25 requests a day): twelve ten-year windows the first time, then the current window once a week | ✅ |
 | **Average ticket price history** | Annual US average ticket price | 1948, 1954, 1958, 1963, 1967, 1969, 1971, 1974–2019 and 2022 sourced (Nov 2026); other years interpolated or carried forward at build time, flagged | Facts with citations, in a manual CSV (sources below) | ✅ (manual CSV) |
 
+## Blank Check mode
+
+| Source | What | Coverage | Terms | Status |
+|---|---|---|---|---|
+| **Blank Check wiki** (Fandom, CC BY-SA) | The "List of Films Covered on the Podcast" page: film title and year, episode number, feed (main or Patreon), series, rating and runtime. Matched to our films by title and year (Wikidata labels and aliases too), within a year; TV ratings and runtimes under 40 minutes are left unmatched. Feeds Blank Check mode's marks and the list at `/blankcheck` | 854 episodes (575 main feed, 278 Patreon, 1 other) in Dec 2026 | Community content CC BY-SA (`https://www.fandom.com/licensing`, as the wiki's own `siteinfo` states); Fandom Terms of Use. Read through the wiki's **MediaWiki API** (`blank-check.fandom.com/api.php`, `action=parse`, the rendered page), one request a week, with our User-Agent; a week whose page can't be read keeps the last copy. `boffo_etl/sources/blank_check.py` | ✅ |
+| **TMDB API** (`api.themoviedb.org`, v3) | Hints for the Box Office Game: tagline, other English taglines (from `translations`), overview, production companies (first three) and genres, for each film in each game's top five (up to five a covered film). TMDB IDs from Wikidata P4947 through QLever, else TMDB's `/find` by IMDb ID | The films of every game, newest episodes first, within a time budget a build (`BOFFO_TMDB_MINUTES`, 60 by default) | API Terms of Use (checked Dec 2026): non-commercial only; the TMDB logo, less prominent than ours, and the notice "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."; no caching past 6 months, so answers are refetched after 150 days and deleted after 180. Needs the API Read Access Token in the `TMDB_API_TOKEN` secret, sent as a Bearer header and never cached; without it the build skips TMDB. ≥5 s between requests. `boffo_etl/sources/tmdb.py` | ✅ |
+
 ## Not used, and why
 
 | Source | Why not | Status |
@@ -42,7 +49,7 @@ Cite each row to one of these, with the table and page. Don't transcribe Box Off
 | **heike/classdata `mojo`** (R pkg, GitHub) | Mojo weekend charts scraped Sep 2018 | 2013–2018, about 31.7k rows. Could cross-check 2017–2018. Check its license first | 🔜 |
 | **Wayback Machine, old Mojo** | `boxofficemojo.com/people/…`, `/alltime/adjusted.htm`, `/movies/?id=…` (archived) | Cited by hand for pre-1982 baselines and admissions estimates (see below). Person rollups could be validated against `/people/` pages later | ✅ (manual CSV) |
 | **R `boxoffice` package** (CRAN) | Daily scraper for Mojo / The Numbers | Reference implementation only. Its live-scraping approach is not allowed here | 📚 |
-| **TMDB API** | Lifetime worldwide revenue, budget, posters | Free non-commercial with attribution; 6-month cache limit. Re-check the terms for a public site | 🔜 |
+| **TMDB API** | Lifetime worldwide revenue, budget, posters | Used for Box Office Game hints (above). Revenue and budget would need the same terms: non-commercial, logo and notice, 6-month cache limit | 🔜 |
 | **Wikidata** (P2142 box office) | Lifetime grosses with qualifiers | CC0, inconsistent coverage | 🔜 |
 | **Wikipedia "box office number-one films in the US" lists** | Weekly #1 film, 1948→present (pre-1982 = Variety National Boxoffice Survey) | CC BY-SA text; facts free. Great for pre-1982 #1 history | 🔜 |
 

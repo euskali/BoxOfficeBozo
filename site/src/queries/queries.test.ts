@@ -11,6 +11,8 @@ import { toRows, type Row } from '../db/rows'
 import engine from './engine.json'
 import pkg from '../../package.json'
 import {
+  blankCheckFilms,
+  blankCheckMarks,
   browseFilms,
   checksMissingWeekends,
   checksSummary,
@@ -24,6 +26,7 @@ import {
   filmRankTimeline,
   filmReleases,
   filmWeekends,
+  game,
   latestDate,
   leaderboard,
   MEASURES,
@@ -322,5 +325,56 @@ describe('data checks', () => {
       ['bb_india', 'Unmatched India Picture', '1990-01-07', 2, 55],
     ])
     expect(run(checksUnmatched({ limit: 0 }))).toEqual([])
+  })
+})
+
+describe('Blank Check mode and the Box Office Game', () => {
+  it('lists every episode with its film and opening weekend', () => {
+    const rows = run(blankCheckFilms())
+    expect(pick(rows, 'episode', 'title_id')).toEqual([
+      ['101', 'test_alpha'],
+      ['102', 'test_charlie'],
+      ['103', 'test_delta'],
+      ['SF025', null],
+      ['SF050', 'test_charlie'],
+    ])
+    expect(pick(rows, 'opening_weekend', 'opening_rank', 'opening_gross', 'cume_nominal')[0]).toEqual(['1990-01-07', 1, 100, 300])
+    expect(rows[2]?.opening_weekend).toBeNull() // a re-release only
+    expect(pick(rows, 'episode_share').flat()).toEqual([101 / 103, 102 / 103, 1, 0.5, 1])
+  })
+
+  it('marks matched episodes, the main feed first', () => {
+    expect(pick(run(blankCheckMarks()), 'title_id', 'episode', 'feed')).toEqual([
+      ['test_alpha', '101', 'main'],
+      ['test_charlie', '102', 'main'],
+      ['test_charlie', 'SF050', 'patreon'],
+      ['test_delta', '103', 'main'],
+    ])
+  })
+
+  it('plays a film’s opening weekend with hints, taglines as a list', () => {
+    const rows = run(game({ titleId: 'test_charlie' }))
+    expect(pick(rows, 'rank', 'title_id', 'is_film', 'weekend_end', 'opening_weekend')).toEqual([
+      [1, 'test_bravo', false, '1991-01-06', '1991-01-06'],
+      [2, 'test_charlie', true, '1991-01-06', '1991-01-06'],
+    ])
+    expect(pick(rows, 'tagline', 'other_taglines', 'studios', 'genres', 'starring')).toEqual([
+      ['A test tagline.', ['Another test tagline.'], 'Test Studio One, Test Studio Two', 'Drama', 'Test Actor Eleven'],
+      [null, [], null, 'Comedy', 'Test Actor Twelve'],
+    ])
+    expect(pick(run(game({ titleId: 'test_charlie', topN: 1 })), 'rank', 'is_film')).toEqual([
+      [1, false],
+      [2, true],
+    ])
+  })
+
+  it('needs an opening or a date, and plays any weekend without a film', () => {
+    expect(run(game({ titleId: 'test_delta' }))).toEqual([])
+    expect(run(game({ titleId: null }))).toEqual([])
+    const any = run(game({ titleId: null, onDate: '1991-01-13' }))
+    expect(pick(any, 'title_id', 'is_film', 'opening_weekend')).toEqual([
+      ['test_charlie', false, null],
+      ['test_bravo', false, null],
+    ])
   })
 })

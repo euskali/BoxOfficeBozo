@@ -14,6 +14,8 @@ import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordin
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { film, filmCredits, filmRankTimeline, filmReleases, filmWeekends, leaderboard, type Day } from '../queries'
 import { LETTERS } from '../components/LetterBar'
+import { EpisodeMark } from '../components/BcMark'
+import { FEED_NAMES, useEpisodes } from '../lib/blankCheck'
 
 const RankChart = lazy(() => import('../components/RankChart'))
 
@@ -30,6 +32,7 @@ function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; c
   const cast = credits?.filter((c) => c.role === 'actor').slice(0, STARRING) ?? []
   const qid = str(f.wikidata_qid)
   const tt = str(f.title_id)?.startsWith('tt') ? str(f.title_id) : null
+  const episodes = useEpisodes(f.title_id)
   const rows: [string, ReactNode][] = [
     ['Released', str(f.release_date) ? longDay(str(f.release_date)!) : num(f.year)],
     ['Distributor', str(f.distributor) ?? '–'],
@@ -76,6 +79,23 @@ function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; c
       </>,
     ],
   ]
+  if (episodes) {
+    rows.push([
+      'Blank Check',
+      <>
+        {episodes.map((e) => (
+          <span key={`${e.feed}${e.episode}`} className="block">
+            <EpisodeMark e={e} />
+            {e.series && ` ${e.series}`} ({FEED_NAMES[e.feed]})
+          </span>
+        ))}
+        <span className="block">
+          <Link to={`/game/${encodeURIComponent(String(f.title_id))}`}>Play the Box Office Game</Link> for its opening
+          weekend
+        </span>
+      </>,
+    ])
+  }
   return (
     <>
       <TableBox label="Film facts">

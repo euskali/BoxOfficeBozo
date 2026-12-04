@@ -1,6 +1,8 @@
 // The site's SQL lives in plain .sql files so the browser (DuckDB-WASM) and the Python tests
 // (etl/boffo_etl/queries.py) run the same text. Parameters are positional ($1, $2, ...), in the
 // order each file's header documents; these builders and the Python wrappers keep that order.
+import blankCheckFilmsSql from './blank_check_films.sql?raw'
+import blankCheckMarksSql from './blank_check_marks.sql?raw'
 import browseFilmsSql from './browse_films.sql?raw'
 import checksMissingWeekendsSql from './checks_missing_weekends.sql?raw'
 import checksSummarySql from './checks_summary.sql?raw'
@@ -13,6 +15,7 @@ import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
 import filmWeekendsSql from './film_weekends.sql?raw'
 import filmographySql from './filmography.sql?raw'
+import gameSql from './game.sql?raw'
 import latestDateSql from './latest_date.sql?raw'
 import leaderboardSql from './leaderboard.sql?raw'
 import personSql from './person.sql?raw'
@@ -20,14 +23,31 @@ import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
+import optionalTables from './optional_tables.json'
 
 export type Measure = 'nominal' | 'cpi' | 'admissions'
 export type Role = 'director' | 'actor'
 export type Param = string | number | null
 
 /** The Parquet tables the site loads (public/data/<name>.parquet), under these names. */
-export const TABLES = ['titles', 'releases', 'snapshots', 'title_cume', 'credits', 'people', 'cpi'] as const
+export const TABLES = [
+  'titles',
+  'releases',
+  'snapshots',
+  'title_cume',
+  'credits',
+  'people',
+  'cpi',
+  'blank_check',
+  'film_info',
+] as const
 export type TableName = (typeof TABLES)[number]
+
+/**
+ * Tables a build may not have published (the Blank Check wiki or TMDB couldn't be read yet): when
+ * the manifest doesn't list one, it's created empty with these columns (optional_tables.json).
+ */
+export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
 
 /** Tables built in the browser from loaded ones, by running a .sql file once. */
 export const DERIVED = {
@@ -195,3 +215,36 @@ export function checksUnmatched(o: { limit?: number } = {}): Query {
     tables: ['releases', 'snapshots'],
   }
 }
+
+// Blank Check mode and the Box Office Game.
+
+/** Every episode on the Blank Check wiki's list, with the film it matched and its opening weekend. */
+export function blankCheckFilms(): Query {
+  return {
+    name: 'blank_check_films',
+    sql: blankCheckFilmsSql,
+    params: [],
+    tables: ['blank_check', 'titles', 'releases', 'snapshots', 'title_cume'],
+  }
+}
+
+/** The covered films' episodes, for marking them in Blank Check mode. */
+export function blankCheckMarks(): Query {
+  return { name: 'blank_check_marks', sql: blankCheckMarksSql, params: [], tables: ['blank_check'] }
+}
+
+/**
+ * The Box Office Game: the top of a film's opening weekend chart (or of the weekend on or before
+ * onDate). With no film, the weekend on or before onDate.
+ */
+export function game(o: { titleId: string | null; onDate?: Day | null; topN?: number }): Query {
+  return {
+    name: 'game',
+    sql: gameSql,
+    params: [o.titleId, o.onDate ?? null, o.topN ?? GAME_TOP],
+    tables: ['snapshots', 'releases', 'titles', 'credits', 'people', 'film_info'],
+  }
+}
+
+/** The game names the top five. */
+export const GAME_TOP = 5

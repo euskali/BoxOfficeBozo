@@ -17,7 +17,8 @@ import duckdb
 
 # The code checkout's queries, not BOFFO_REPO_ROOT's: that may point at a data-only directory.
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
-TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi")
+TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
+          "film_info")
 MEASURES = ("nominal", "cpi", "admissions")
 TOP_BILLED = 4  # the default actor rollup rule (MVP_PLAN: top 4 billed)
 
@@ -31,11 +32,22 @@ def engine() -> dict:
     return json.loads((SQL_DIR / "engine.json").read_text(encoding="utf-8"))
 
 
+def optional_tables() -> dict[str, str]:
+    """Tables a build may not have published yet: name -> the CREATE TABLE for an empty one."""
+    return json.loads((SQL_DIR / "optional_tables.json").read_text(encoding="utf-8"))["tables"]
+
+
 def connect(data_dir: Path, tables: tuple[str, ...] = TABLES) -> duckdb.DuckDBPyConnection:
-    """An in-memory connection with a view per Parquet table, named as the queries expect."""
+    """An in-memory connection with a view per Parquet table, named as the queries expect. An
+    optional table (optional_tables.json) that isn't there is created empty, as the site does."""
     con = duckdb.connect()
+    optional = optional_tables()
     for name in tables:
-        path = (Path(data_dir) / f"{name}.parquet").as_posix().replace("'", "''")
+        file = Path(data_dir) / f"{name}.parquet"
+        if name in optional and not file.is_file():
+            con.execute(optional[name])
+            continue
+        path = file.as_posix().replace("'", "''")
         con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{path}')")
     return con
 
@@ -147,3 +159,17 @@ def checks_totals_backward(con) -> list[dict]:
 
 def checks_unmatched(con, limit: int = 100) -> list[dict]:
     return run(con, "checks_unmatched", [limit])
+
+
+# --- Blank Check mode and the Box Office Game -----------------------------------------------
+
+def blank_check_films(con) -> list[dict]:
+    return run(con, "blank_check_films", [])
+
+
+def blank_check_marks(con) -> list[dict]:
+    return run(con, "blank_check_marks", [])
+
+
+def game(con, title_id: str | None, on_date: date | str | None = None, top_n: int = 5) -> list[dict]:
+    return run(con, "game", [title_id, _maybe_day(on_date), top_n])

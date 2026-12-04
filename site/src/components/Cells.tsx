@@ -2,10 +2,19 @@ import { Link } from 'react-router'
 import type { Row } from '../db/rows'
 import { MEASURE_NAMES } from '../lib/format'
 import type { Measure } from '../queries'
+import BcMark from './BcMark'
 
-/** A film link: "Titanic" (the year goes in its own column or after it). */
-export function FilmLink({ id, title }: { id: unknown; title: unknown }) {
-  return <Link to={`/film/${encodeURIComponent(String(id))}`}>{String(title ?? id)}</Link>
+/**
+ * A film link: "Titanic" (the year goes in its own column or after it). In Blank Check mode a film
+ * the podcast covered gets its episode marks after the link, unless `marks` is false.
+ */
+export function FilmLink({ id, title, marks = true }: { id: unknown; title: unknown; marks?: boolean }) {
+  return (
+    <>
+      <Link to={`/film/${encodeURIComponent(String(id))}`}>{String(title ?? id)}</Link>
+      {marks && <BcMark titleId={id} />}
+    </>
+  )
 }
 
 export function PersonLink({ id, name }: { id: unknown; name: unknown }) {

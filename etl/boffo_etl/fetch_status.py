@@ -10,6 +10,9 @@ anything is left that another pass could fetch:
 * weekend charts still pending, or whose archive lookup failed or couldn't be checked;
 * a Wikidata snapshot or credits month that couldn't be fetched in full (an older one stood in);
 * BLS CPI windows that couldn't be refreshed;
+* the Blank Check wiki's film list, if this week's couldn't be fetched;
+* TMDB hints for the Box Office Game not all fetched yet (only with a TMDB token: without one
+  there's nothing another pass could fetch);
 * a missing report (the step didn't run).
 
 Archived release pages aren't on the list: they are fetched a batch per run by design, so
@@ -32,7 +35,8 @@ from . import paths
 from .sources import bom_weekend
 
 WEEKENDS_CSV = "bom_weekend_weekends.csv"
-REPORTS = ("bom_weekend_report.json", "wikidata_report.json", "cpi_report.json", "credits_report.json")
+REPORTS = ("bom_weekend_report.json", "wikidata_report.json", "cpi_report.json", "credits_report.json",
+           "blank_check_report.json", "tmdb_report.json")
 # Weekend statuses that another run can still turn into a chart or an explained gap.
 UNFINISHED_WEEKENDS = (bom_weekend.PENDING, bom_weekend.ERROR, bom_weekend.UNCHECKED)
 
@@ -85,6 +89,16 @@ def unfinished(build_dir: Path | None = None) -> list[str]:
         stopped = (cr.get("fetch") or {}).get("stopped") or "not every film fetched"
         reasons.append(f"credits: month {cr.get('month')} has statements for {cr.get('films_with_statements')} "
                        f"of {cr.get('films')} films ({stopped})"[:300])
+
+    bc = _report(build_dir, "blank_check_report.json")
+    if bc and not bc.get("this_week", False):
+        reasons.append(f"blank_check: this week's film list couldn't be fetched, week {bc.get('week')} stood in "
+                       f"({bc.get('stale_reason')})"[:300])
+
+    tm = _report(build_dir, "tmdb_report.json")
+    if tm and tm.get("token") and not tm.get("complete", False):
+        reasons.append(f"tmdb: hints for {tm.get('with_details')} of {tm.get('films')} game films, "
+                       f"{tm.get('details_not_fetched')} not fetched yet ({(tm.get('fetch') or {}).get('stopped')})"[:300])
     return reasons
 
 

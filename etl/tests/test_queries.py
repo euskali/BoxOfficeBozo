@@ -17,7 +17,8 @@ QUERIES = REAL_REPO_ROOT / "site" / "src" / "queries"
 NAMES = ("leaderboard", "film_rank_timeline", "person_totals", "weekend_chart", "cpi_factor",
          "latest_date", "film", "film_credits", "film_releases", "film_weekends", "person",
          "filmography", "browse_films", "search_index", "search", "checks_summary",
-         "checks_missing_weekends", "checks_totals_backward", "checks_unmatched")
+         "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
+         "blank_check_marks", "game")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -340,3 +341,73 @@ def test_checks_unmatched_lists_biggest_first(con):
             for r in rows] == [("rel_india", "bb_india", "Unmatched India Picture", date(1990, 1, 7), 2, 55)]
     assert queries.checks_unmatched(con, limit=0) == []
 
+
+
+# --- Blank Check mode and the Box Office Game ------------------------------------------------
+
+def test_optional_tables_match_the_builds_schemas(con, tmp_path):
+    from boffo_etl.sources import blank_check, tmdb
+    optional = queries.optional_tables()
+    assert set(optional) == {"blank_check", "film_info"}
+    for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA)):
+        empty = queries.connect(tmp_path, (name,))
+        assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
+        assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
+
+
+def test_blank_check_films_lists_every_episode_with_its_opening(con):
+    rows = queries.blank_check_films(con)
+    assert [(r["episode"], r["title_id"]) for r in rows] == [
+        ("101", "test_alpha"), ("102", "test_charlie"), ("103", "test_delta"), ("SF025", None),
+        ("SF050", "test_charlie")]
+    alpha, charlie, delta, tv, sf = rows
+    assert (alpha["opening_weekend"], alpha["opening_rank"], alpha["opening_gross"], alpha["cume_nominal"]) == (
+        date(1990, 1, 7), 1, 100, 300)
+    assert (charlie["opening_weekend"], charlie["opening_rank"]) == (date(1991, 1, 6), 2)
+    assert delta["opening_weekend"] is None and delta["cume_nominal"] == 1000  # a re-release only
+    assert tv["title"] is None and tv["note"] == "Test Anthology"
+    assert (sf["episode_share"], tv["episode_share"], delta["episode_share"]) == (1.0, 0.5, 1.0)
+
+
+def test_blank_check_marks_list_matched_episodes_main_feed_first(con):
+    assert [(r["title_id"], r["episode"], r["feed"]) for r in queries.blank_check_marks(con)] == [
+        ("test_alpha", "101", "main"), ("test_charlie", "102", "main"), ("test_charlie", "SF050", "patreon"),
+        ("test_delta", "103", "main")]
+
+
+def test_game_plays_the_opening_weekend_with_hints(con):
+    rows = queries.game(con, "test_charlie")
+    assert [(r["rank"], r["title_id"], r["is_film"]) for r in rows] == [
+        (1, "test_bravo", False), (2, "test_charlie", True)]
+    bravo, charlie = rows
+    assert bravo["weekend_end"] == date(1991, 1, 6) and bravo["opening_weekend"] == date(1991, 1, 6)
+    assert (bravo["prev_weekend_end"], bravo["next_weekend_end"]) == (date(1990, 1, 14), date(1991, 1, 13))
+    assert bravo["starring"] == "Test Actor Eleven"  # billed 5th, Test Actor Ten isn't top 4
+    assert bravo["directors"] == "Test Director Two"
+    assert (bravo["genres"], bravo["distributor"]) == ("Drama", "Imaginary Films")  # Mojo's genre first
+    assert (bravo["tagline"], bravo["other_taglines"]) == ("A test tagline.", ["Another test tagline."])
+    assert bravo["studios"] == "Test Studio One, Test Studio Two" and bravo["tmdb_id"] == 9001
+    assert (charlie["genres"], charlie["tagline"], charlie["starring"]) == ("Comedy", None, "Test Actor Twelve")
+
+
+def test_game_adds_the_film_below_the_top_places(con):
+    assert [(r["rank"], r["is_film"]) for r in queries.game(con, "test_charlie", top_n=1)] == [(1, False), (2, True)]
+    alpha = queries.game(con, "test_alpha")
+    assert [(r["rank"], r["title_id"], r["title"]) for r in alpha] == [
+        (1, "test_alpha", "Test Film Alpha"), (2, "bb_india", "Unmatched India Picture")]
+
+
+def test_game_needs_an_opening_or_a_date(con):
+    assert queries.game(con, "test_delta") == []
+    assert queries.game(con, "test_echo") == []
+    rows = queries.game(con, "test_delta", "1995-06-10")
+    assert [(r["weekend_end"], r["rank"], r["is_film"], r["opening_weekend"]) for r in rows] == [
+        (date(1995, 6, 4), 1, True, None)]
+    assert [r["title_id"] for r in queries.game(con, "test_alpha", "1991-01-13")] == ["test_charlie", "test_bravo"]
+
+
+def test_game_without_a_film_plays_the_weekend_asked_for(con):
+    assert queries.game(con, None) == []
+    rows = queries.game(con, None, "1991-01-13")
+    assert [(r["title_id"], r["is_film"], r["opening_weekend"]) for r in rows] == [
+        ("test_charlie", False, None), ("test_bravo", False, None)]

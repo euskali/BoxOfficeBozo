@@ -158,6 +158,16 @@ A: * Films released before 1982 without a baseline
      matched to a Wikidata film. They still get a page
      of their own, and the Data checks page lists them.
 
+Q: What is Blank Check mode?
+A: Blank Check with Griffin & David is a podcast that
+   goes through directors' filmographies. Turn the mode
+   on in the sidebar and every film it has covered gets
+   a mark with its episode: red for the main feed, blue
+   for Patreon. The list of episodes comes from the
+   Blank Check wiki. Each covered film also gets a Box
+   Office Game page: the top five on the weekend it
+   opened, with hints for each film.
+
 Q: I found a mistake, or want something removed.
 A: Please open a "Takedown or correction request"
    issue on GitHub (link below), or reach the

@@ -89,6 +89,8 @@ jobs:
         env:
           BOFFO_FETCH: "1"
           PYTHONUNBUFFERED: "1"  # show progress lines as they happen in a multi-hour step
+          # TMDB's API Read Access Token, for the Box Office Game hints. Without it the build skips TMDB.
+          TMDB_API_TOKEN: ${{ secrets.TMDB_API_TOKEN }}
         run: make etl
 
       # Save the cache even if the build failed, so a long fetch is not lost.

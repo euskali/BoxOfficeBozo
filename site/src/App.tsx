@@ -1,9 +1,11 @@
 import { Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import About from './pages/About'
+import BlankCheck from './pages/BlankCheck'
 import Checks from './pages/Checks'
 import Film from './pages/Film'
 import Films from './pages/Films'
+import Game from './pages/Game'
 import Home from './pages/Home'
 import Leaderboard from './pages/Leaderboard'
 import NotFound from './pages/NotFound'
@@ -24,6 +26,9 @@ export default function App() {
         <Route path="person/:personId" element={<Person />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
+        <Route path="blankcheck" element={<BlankCheck />} />
+        <Route path="game" element={<Game />} />
+        <Route path="game/:titleId" element={<Game />} />
         <Route path="about" element={<About />} />
         <Route path="about/checks" element={<Checks />} />
         <Route path="*" element={<NotFound />} />

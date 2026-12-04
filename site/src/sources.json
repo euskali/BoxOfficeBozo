@@ -72,6 +72,31 @@
       "citation_hosts": []
     },
     {
+      "id": "blank-check-wiki",
+      "name": "Blank Check wiki",
+      "label": "Blank Check wiki (Fandom)",
+      "url": "https://blank-check.fandom.com/wiki/Blank_Check_with_Griffin_and_David_Wiki",
+      "terms": "CC BY-SA",
+      "footer_note": "CC BY-SA",
+      "gives": "the films the Blank Check podcast has covered, with each episode's number, feed and series, for Blank Check mode.",
+      "notice": "Blank Check episodes: the Blank Check wiki",
+      "hosts": ["blank-check.fandom.com"],
+      "cited_as": [],
+      "citation_hosts": []
+    },
+    {
+      "id": "tmdb",
+      "name": "TMDB",
+      "label": "TMDB (The Movie Database)",
+      "url": "https://www.themoviedb.org/",
+      "terms": "TMDB API Terms of Use, non-commercial use with credit",
+      "gives": "taglines, plot summaries, studios and some genres for the Box Office Game. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
+      "notice": "Box Office Game hints: TMDB",
+      "hosts": ["api.themoviedb.org"],
+      "cited_as": [],
+      "citation_hosts": []
+    },
+    {
       "id": "bls",
       "name": "Bureau of Labor Statistics",
       "label": "U.S. Bureau of Labor Statistics",

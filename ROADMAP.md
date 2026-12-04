@@ -17,6 +17,7 @@ Inspired by the Blank Check with Griffin & David crowd who miss the old Mojo cha
 ## Next up (December 2026)
 The MVP (Phase 1) is done and live. Next:
 - **Phase 3, Variety lists on the site:** match the titles of Variety's 5 Jan 1955 all-time list (`data/manual/trade_alltime_lists.csv`) to Wikidata films, then show rentals beside grosses with a toggle and an explainer. After that, transcribe the other anniversary-issue lists on MHDL (1949–1964).
+- **Blank Check mode (Dec 2026):** marks for every film the podcast covered (the Blank Check wiki's list), a list at `/blankcheck`, and a Box Office Game page for each covered film's opening weekend (`/game/:titleId`, or any weekend at `/game`). Its taglines, plot summaries and studios come from TMDB once the `TMDB_API_TOKEN` secret is set; the TMDB logo still has to go on the About page before then.
 - **`PULL_TOKEN`:** set the Worker secret so `make pull-data` can copy the live tables for local work.
 - **Look:** keep it plain and real (`docs/DESIGN.md`). New pictures come only from real period clipart, with the source noted in `site/src/assets/icons/README.md`.
 
