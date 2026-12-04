@@ -539,7 +539,7 @@
     width: 0.6em;
     height: 0.6em;
     overflow: hidden;
-    border: var(--border-bevel) solid var(--color-edge);
+    border: var(--border-bevel) solid var(--color-ink);
     border-radius: 50%;
     background: radial-gradient(circle at 34% 30%, var(--color-page) 0 0.07em, transparent 0.08em), var(--color-new);
     color: transparent;

@@ -551,7 +551,7 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
 .mark [class^="s-"] { text-shadow: -1px -1px 0 var(--ink), 0 -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 0 0 var(--ink), 1px 0 0 var(--ink), -1px 1px 0 var(--ink), 0 1px 0 var(--ink), 1px 1px 0 var(--ink), 2px 2px 0 var(--ink); }
 .s-blue { color: var(--blue); } .s-yellow { color: var(--yellow); } .s-red { color: var(--red); } .s-green { color: var(--green); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
+.nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--ink); border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #ffffff 0 0.07em, transparent 0.08em), var(--red); }
 .small { font-size: 11px; color: var(--muted); }
 .box { margin: 16px auto 0; border: 2px solid var(--blue); box-shadow: 3px 3px 0 var(--blue); max-width: 560px; text-align: left; }

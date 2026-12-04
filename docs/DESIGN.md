@@ -33,7 +33,7 @@ Midway is light only for now; it has no dark mode yet. The earlier look (navy ba
 | `--color-hl` | `#FFFF99` | the highlighted row (this page's film), the current choice in a switch |
 | `--color-new` | `#DD0000` | NEW badges, the up arrow, the nose, the dotted rule, the awning |
 | `--color-down` | `#006600` | the down arrow (never colour alone: ▲▼ carry the meaning) |
-| `--color-edge` | `#0033CC` | every border and every hard shadow, except the black edge on the sign's letters |
+| `--color-edge` | `#0033CC` | every border and every hard shadow, except the black edge on the sign's letters and nose |
 | `--color-face` | `#FFDD00` | button face, the awning's other stripe, the counter's digits |
 | `--color-plate` / `--color-plate-ink` | `#FFFFFF` / `#0033CC` | the sign and its name; also the h1 |
 | `--color-tile-1` … `-6` | red, yellow, blue, green, yellow, red | one per section, in nav order (Home, Films, Leaderboard, People, Weekend Charts, About): nav pills, directory balls, list dots. White labels on red, blue and green; black on yellow |
