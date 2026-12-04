@@ -518,6 +518,13 @@
   .game-film > .bar {
     background: var(--color-new);
   }
+  /* TMDB's logo beside its notice: small, on the text's baseline */
+  .tmdb-credit img {
+    display: inline-block;
+    height: 12px;
+    width: auto;
+    vertical-align: -1px;
+  }
   /* a mark on a coloured bar gets a white ring, so a red or blue pill still shows */
   .bar .bc-mark {
     box-shadow: 0 0 0 1px var(--color-bar-ink);

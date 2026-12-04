@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import PageHead from '../components/PageHead'
+import TmdbCredit from '../components/TmdbCredit'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
 import { REPO_URL } from '../lib/links'
@@ -193,6 +194,7 @@ export default function About() {
         <a href={`${REPO_URL}/blob/main/docs/DATA_SOURCES.md`}>data sources</a>, or{' '}
         <a href={`${REPO_URL}/issues/new?template=takedown.md`}>report a problem</a>.
       </p>
+      <TmdbCredit />
 
       <SectionBar>Construction progress</SectionBar>
       <TableBox label="Construction progress">
