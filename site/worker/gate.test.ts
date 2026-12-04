@@ -168,6 +168,10 @@ describe('without a session', () => {
     expect(html).toContain('href="/auth/start?next=%2Fpeople"')
     expect(html).toContain('Log in with Discord')
     expect(html).toContain('src="/img/clown.gif"')
+    // The sign: the name for screen readers, then the letters in turn, the nose's neighbours not red.
+    expect(html).toContain('<span class="sr">BoxOfficeBozo</span>')
+    expect(html).toContain('<span class="s-blue">B</span><span class="s-yellow">o</span><span class="s-red">x</span>')
+    expect(html).toContain('<span class="s-yellow">B</span><span class="nose">o</span><span class="s-green">z</span>')
     expect(login.headers.get('Content-Security-Policy')).toContain("default-src 'none'")
   })
 

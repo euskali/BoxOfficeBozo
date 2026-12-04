@@ -516,6 +516,12 @@ function plain(type: string, cache: string): Headers {
   return new Headers({ 'Content-Type': type, 'Cache-Control': cache, 'X-Robots-Tag': 'noindex, nofollow' })
 }
 
+/** The sign's letters in blue, yellow, red and green in turn, the nose on a red turn (as in Layout.tsx). */
+const SIGN_COLOURS = ['blue', 'yellow', 'red', 'green']
+const SIGN_NAME = [...'BoxOfficeB', 'nose', ...'zo']
+  .map((ch, i) => (ch === 'nose' ? '<span class="nose">o</span>' : `<span class="s-${SIGN_COLOURS[i % 4]}">${ch}</span>`))
+  .join('')
+
 /** The gate's own pages, in the site's look (docs/DESIGN.md), with nothing loaded from elsewhere. */
 function page(status: number, title: string, body: string): Response {
   const html = `<!doctype html>
@@ -541,8 +547,11 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
     #ffffff; }
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 32px; }
 .clown { flex: none; image-rendering: pixelated; }
-.mark { font: bold 38px/1.1 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif; }
-.nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
+.mark { font: bold 40px/1.1 "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, Georgia, serif; letter-spacing: 1px; font-variant-ligatures: none; }
+.mark [class^="s-"] { text-shadow: -1px -1px 0 var(--ink), 0 -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 0 0 var(--ink), 1px 0 0 var(--ink), -1px 1px 0 var(--ink), 0 1px 0 var(--ink), 1px 1px 0 var(--ink), 2px 2px 0 var(--ink); }
+.s-blue { color: var(--blue); } .s-yellow { color: var(--yellow); } .s-red { color: var(--red); } .s-green { color: var(--green); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--ink); border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #ffffff 0 0.07em, transparent 0.08em), var(--red); }
 .small { font-size: 11px; color: var(--muted); }
 .box { margin: 16px auto 0; border: 2px solid var(--blue); box-shadow: 3px 3px 0 var(--blue); max-width: 560px; text-align: left; }
@@ -554,11 +563,11 @@ a.button, a.button:visited { display: inline-block; color: var(--ink); backgroun
 a.button:hover { text-decoration: underline; }
 a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (max-width: 380px) { .mark { font-size: 30px; } .row { column-gap: 12px; } }
+@media (max-width: 380px) { .mark { font-size: 32px; } .row { column-gap: 12px; } }
 </style>
 </head>
 <body>
-<header class="sign row"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><img class="clown" src="/img/clown.gif" alt="" width="57" height="49"></header>
+<header class="sign row"><div class="mark"><span class="sr">BoxOfficeBozo</span><span aria-hidden="true">${SIGN_NAME}</span></div><img class="clown" src="/img/clown.gif" alt="" width="57" height="49"></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>
