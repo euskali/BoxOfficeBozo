@@ -11,10 +11,10 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 ## Stack
 - **Tailwind CSS v4** with a custom theme (tokens below, in `site/src/index.css`). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
 - System fonts only (no webfont loading).
-- Small pixel icons, real 90s clipart and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The clown on the sign and the home directory's pictures are one-bit Print Shop-size (88×52) pictures from the same discs, shown at their own size. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
+- Small pixel icons, real 90s clipart and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The home directory's pictures are one-bit Print Shop-size (88×52) pictures from the same discs, shown at their own size. The clown on the sign is one of them too, coloured in MS Paint in the four primaries. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
 
 ## The look: Midway
-The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a grinning one-bit clipart clown beside the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
+The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a clipart clown in a yellow hat beside the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
 
 Midway is light only for now; it has no dark mode yet. The earlier look (navy bars, grey bevels, a dark mode) was called Classic.
 
