@@ -11,10 +11,10 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 ## Stack
 - **Tailwind CSS v4** with a custom theme (tokens below, in `site/src/index.css`). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
 - System fonts only (no webfont loading).
-- Small pixel icons and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav and directory icons in `site/src/assets/icons/` are real early-web icons where one fits (the public-domain NCSA Mosaic / Apache set, 20×22 GIFs) and our own 16px SVGs where none does. Prefer a real 90s icon with clear terms over drawing one. That folder's README says where each came from.
+- Small pixel icons, real 90s clipart and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The clown on the sign and the home directory's pictures are one-bit Print Shop-size (88×52) pictures from the same discs, shown at their own size. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
 
 ## The look: Midway
-The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is only a shape: the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No mascot, no face, no logo.
+The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a grinning one-bit clipart clown beside the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
 
 Midway is light only for now; it has no dark mode yet. The earlier look (navy bars, grey bevels, a dark mode) was called Classic.
 
@@ -51,13 +51,13 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 ## Layout patterns
 - **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
 - **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
-- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" centred in Comic Sans, and nothing else: no tagline, no sticker. Nothing on it moves.
+- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. The clown and "BoxOfficeBozo" in Comic Sans, centred side by side (the clown goes above the name if a phone is too narrow), and nothing else: no tagline, no sticker. Nothing on it moves.
 - **Nav pills:** a centred row of six pills, each in its section's colour with a small pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
 - **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
 - **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.
 - **Section bars:** full-width royal blue bars, white bold small caps, with a `»` prefix. Sub-bars are green, bold, no small caps.
 - **Tables are the star:** dense zebra rows in neutral grey, a sticky green header, blue grid lines, right-aligned numbers in tabular-nums, the sorted column marked ▼, and the current film highlighted in pale yellow. Tables carry no other decoration: no shadow, no outline, nothing round.
-- **Home directory:** under the big search, a web-guide index of the six sections: an icon on a coloured ball, a bold link, and a line of small links straight into it. Every link goes to a real view.
+- **Home directory:** under the big search, a web-guide index of the six sections: a black and white clipart picture (trophy, clapperboard, director's chair, projector, alarm clock, info sign), a bold link, and a line of small links straight into it. Every link goes to a real view.
 - **"Data notes" blocks:** monospace text in a bordered box, like a GameFAQs FAQ excerpt, explaining methodology and caveats.
 - **Footer:** the four 88×31 badges, "Last updated: Wed Dec 2 2026", the static joke hit counter drawn as an odometer (yellow digits in blue cells) with "(static joke counter, nobody is tracked)", the source credits line, and links to the Data Notice and the GitHub repo.
 - **Voice:** plain, like a person's own fan site in 1999, not ad copy. Short sentences that say what a page shows. No taglines, no "as it happened" or "time machine" flourishes, no colon-and-three-things lists, no semicolons or dashes in prose, few exclamation marks. Bracketed button labels like `[ Go ]`, separators ` | `, ` · `, `»` and `>`, dates like `Sun Apr 5 1998`, and the measures always named `Nominal $`, `CPI-adjusted $` and `Est. tickets`. No emoji.
@@ -73,7 +73,8 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 
 ## Things NOT to do
 - No blinking, spinning or moving anything; honour `prefers-reduced-motion`.
-- No clown, face or mascot, and no logo: the name is set in type.
+- No logo: the name is set in type. One clown, on the sign only.
+- No drawn imitations of 90s art. Use real period clipart or icons, or nothing.
 - No Comic Sans outside the sign's name and the h1.
 - No colours outside the four primaries, black, white, the neutral greys and the two pale yellows (`--color-hl`, `--color-promo`). The chart keeps its own fixed colours.
 - No auto-playing audio, no splash page, no frames.

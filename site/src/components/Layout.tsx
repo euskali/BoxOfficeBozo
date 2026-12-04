@@ -12,7 +12,7 @@ export const NAV = [
   { to: '/films', label: 'Films', tile: 't2', icon: 'film' },
   { to: '/leaderboard', label: 'Leaderboard', tile: 't3', icon: 'trophy' },
   { to: '/people', label: 'People', tile: 't4', icon: 'people' },
-  { to: '/weekend', label: 'Weekend Charts', tile: 't5', icon: 'calendar' },
+  { to: '/weekend', label: 'Weekend Charts', tile: 't5', icon: 'cash' },
   { to: '/about', label: 'About', tile: 't6', icon: 'about' },
 ] as const
 
@@ -37,7 +37,7 @@ const BROWSE = [
 const NEWS = [
   {
     date: 'Dec 4 2026',
-    text: 'Some of the icons are real 90s ones now. The globe, the film strip, the page and the back arrow are the old public domain icons from NCSA Mosaic.',
+    text: 'Real 90s art. The globe, the film strip and the page are the old public domain icons from NCSA Mosaic. The clown on the sign, the trophy, the people, the bag of cash and the pictures on the home page come from two clipart discs from the 90s.',
   },
   {
     date: 'Dec 3 2026',
@@ -144,11 +144,15 @@ function useSlashToSearch(): void {
   }, [])
 }
 
-/** The sign out front: just the name, on a white tent under a striped awning, the first o of Bozo a red nose. */
+/**
+ * The sign out front: a clown and the name, on a white tent under a striped awning, the first o of
+ * Bozo a red nose. The clown is a public file because the login page shows it too.
+ */
 function Marquee() {
   return (
     <header className="marquee">
-      <div className="marquee-plate">
+      <div className="marquee-plate marquee-row">
+        <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={78} height={52} />
         <div className="marquee-name">
           BoxOfficeB<span className="nose">o</span>zo
         </div>
