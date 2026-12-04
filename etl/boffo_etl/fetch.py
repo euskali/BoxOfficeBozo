@@ -55,6 +55,8 @@ ALLOWLIST: tuple[str, ...] = (
     "qlever.dev",
     "download.bls.gov",
     "api.bls.gov",
+    "blank-check.fandom.com",
+    "api.themoviedb.org",
     "github.com",
     "raw.githubusercontent.com",
     "codeload.github.com",
@@ -254,7 +256,7 @@ class Fetcher:
 
     def _download(
         self, url: str, *, headers: dict[str, str], accept: tuple[int, ...], limit: int,
-        post: bytes | None = None,
+        post: bytes | None = None, secret: bool = False,
     ) -> tuple[httpx.Response, bytes, str]:
         client, owned = self._get_client()
         try:
@@ -268,8 +270,11 @@ class Fetcher:
                     location = resp.headers.get("Location")
                     if not location:
                         raise FetchError(f"{current} redirected without a Location header")
-                    current = urljoin(current, location)
-                    check_url_policy(current)  # reject before spending a request
+                    target = urljoin(current, location)
+                    check_url_policy(target)  # reject before spending a request
+                    if secret and _hostname(target) != _hostname(current):  # keep a token on its own host
+                        raise FetchError(f"{current} redirected a request with a token to another host")
+                    current = target
                     continue
                 if resp.status_code not in accept:
                     resp.close()
@@ -323,6 +328,7 @@ class Fetcher:
         reduce: Callable[[bytes], bytes] | None = None,
         post: bytes | None = None,
         content_type: str = "application/json",
+        auth: dict[str, str] | None = None,
     ) -> Path:
         """Return the cached body of ``url``, downloading it first if needed (CI only).
 
@@ -338,6 +344,10 @@ class Fetcher:
         its query as JSON, like BLS's). The body is part of the cache key, and
         so is a ``#fragment`` on the URL, which is never sent: a tag such as
         the week asks the same question again on a schedule.
+
+        ``auth`` holds headers that carry a secret (an API token). They're sent
+        with the request but kept out of the cache key and the meta file, and
+        never follow a redirect to another host.
         """
         check_url_policy(url)  # policy first, even for cached URLs
         key = url if post is None else _post_key(url, post)
@@ -346,8 +356,8 @@ class Fetcher:
             return cached
         self._require_network(key)
         headers = {} if post is None else {"Content-Type": content_type}
-        resp, body, final_url = self._download(url, headers=headers, accept=accept_status, limit=MAX_BODY_BYTES,
-                                               post=post)
+        resp, body, final_url = self._download(url, headers={**headers, **(auth or {})}, accept=accept_status,
+                                               limit=MAX_BODY_BYTES, post=post, secret=bool(auth))
         if validate is not None:
             try:
                 validate(body)

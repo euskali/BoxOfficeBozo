@@ -33,6 +33,9 @@ def done(repo):
     _write(build, "cpi_report.json", {"fetch": {"stopped": None}})
     _write(build, "credits_report.json", {"month": "2026-11", "month_complete": True, "films": 10,
                                           "films_with_statements": 10, "fetch": {"stopped": None}})
+    _write(build, "blank_check_report.json", {"week": "2026-W48", "this_week": True, "stale_reason": None})
+    _write(build, "tmdb_report.json", {"token": True, "complete": True, "films": 10, "with_details": 10,
+                                       "details_not_fetched": 0, "fetch": {"stopped": None}})
     return build
 
 
@@ -62,6 +65,22 @@ def test_stand_ins_and_failed_lookups_are_unfinished(done):
         "wikidata: the IMDb id lookup failed (timed out)",
         "cpi: stopped fetching (error: HTTP 429)",
     ]
+
+
+def test_a_stale_wiki_list_and_unfetched_hints_are_unfinished(done):
+    _write(done, "blank_check_report.json", {"week": "2026-W47", "this_week": False, "stale_reason": "error: HTTP 503"})
+    _write(done, "tmdb_report.json", {"token": True, "complete": False, "films": 10, "with_details": 4,
+                                      "details_not_fetched": 6, "fetch": {"stopped": "time budget"}})
+    assert fetch_status.unfinished() == [
+        "blank_check: this week's film list couldn't be fetched, week 2026-W47 stood in (error: HTTP 503)",
+        "tmdb: hints for 4 of 10 game films, 6 not fetched yet (time budget)",
+    ]
+
+
+def test_hints_without_a_token_leave_nothing_for_another_pass(done):
+    _write(done, "tmdb_report.json", {"token": False, "complete": False, "films": 10, "with_details": 0,
+                                      "details_not_fetched": 10, "fetch": {"stopped": "no TMDB_API_TOKEN"}})
+    assert fetch_status.unfinished() == []
 
 
 def test_a_step_that_didnt_run_is_unfinished(done):

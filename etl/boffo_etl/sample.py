@@ -23,9 +23,11 @@ from . import paths
 from .build import RELEASES_OUT_SCHEMA, _table_entry
 from .cume import CUME_SCHEMA, TICKET_SCHEMA
 from .match import TITLE_SCHEMA
+from .sources.blank_check import SCHEMA as BLANK_CHECK_SCHEMA
 from .sources.cpi import SCHEMA as CPI_SCHEMA
 from .sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
+from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 
 SEED = 1999
 FIRST_SUNDAY = date(1982, 1, 3)
@@ -47,6 +49,8 @@ LAST = ["Lorem", "Ipsum", "Dolor", "Placeholder", "Testcase", "Mockwell", "Stubb
         "Draft", "Example", "Specimen"]
 STUDIOS = ["Sample Pictures", "Fictional Films", "Imaginary Studios", "Placeholder Bros."]
 GENRES = ["Action", "Comedy", "Drama", "Horror", "Family", "Sci-Fi"]
+COVERED = 24  # sample films "covered" by a sample podcast feed, for Blank Check mode
+SERIES = ["Sample Miniseries One", "Sample Miniseries Two", "Sample Commentaries"]
 RATINGS = ["G", "PG", "PG-13", "R"]
 
 
@@ -171,7 +175,27 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                     "baseline")
             .sort("as_of", "title_id"))
 
+    # Blank Check mode: made-up episodes of made-up series, every few films, main feed and Patreon.
+    covered = []
+    for n, i in enumerate(range(3, FILMS, FILMS // COVERED)):
+        t = titles[2 + i]
+        patreon = n % 4 == 3
+        covered.append({"title_id": t["title_id"], "wiki_title": t["title"], "note": None, "year": t["year"],
+                        "episode": f"SF{n + 1:03d}" if patreon else f"{n + 1:03d}", "episode_no": n + 1,
+                        "feed": "patreon" if patreon else "main", "series": SERIES[2 if patreon else n % 2],
+                        "page": t["title"], "rating": t["mpaa"], "runtime_minutes": 100, "match_method": "sample"})
+    covered.append({**covered[1], "episode": "SF099", "episode_no": 99, "feed": "patreon", "series": SERIES[2]})
+    # TMDB hints for every sample film: placeholder lines, some with a second and third tagline.
+    info = [{"title_id": t["title_id"], "tmdb_id": None,
+             "tagline": f"A sample tagline for {t['title'].removeprefix('Sample: ')}.",
+             "other_taglines": [f"Another sample tagline, number {k}." for k in range(1, 1 + (n % 3))] if n % 4 == 0 else [],
+             "overview": "A sample plot line that a real film would have here. A second sentence follows it.",
+             "studios": f"{STUDIOS[n % len(STUDIOS)]}, Sample Studio Two", "genres": None, "fetched": None}
+            for n, t in enumerate(titles) if t["title_id"].startswith("sample_") and n % 7 != 6]
+
     return {
+        "blank_check": pl.DataFrame(covered, schema=BLANK_CHECK_SCHEMA),
+        "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
         "releases": pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA),
         "titles": pl.DataFrame(titles, schema=TITLE_SCHEMA),

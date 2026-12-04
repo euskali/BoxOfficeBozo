@@ -3,7 +3,7 @@
 BoxOfficeBozo is a free, non-commercial hobby project, open to the members of one Discord server. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
 
 ## Not affiliated
-BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, Variety or Penske Media, the Media History Digital Library or the University of Wisconsin–Madison, or any film studio or distributor.
+BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, Variety or Penske Media, the Media History Digital Library or the University of Wisconsin–Madison, TMDB (The Movie Database) or TiVo, Fandom, the Blank Check with Griffin & David podcast, its hosts or its wiki, or any film studio or distributor.
 
 Box Office Mojo and IMDb are trademarks of IMDb.com, Inc. Other trademarks belong to their owners. Film titles and people's names are used only to identify the films and people they refer to.
 
@@ -37,6 +37,18 @@ These are all the sources the data build uses. The site's About page and footer 
 - **How:** we read the articles' lead sections from the Wikipedia API (https://en.wikipedia.org/w/api.php) once a month, one request at a time, with our User-Agent. Only the Starring field is kept.
 - **Terms:** Wikipedia's text is available under the Creative Commons Attribution-ShareAlike 4.0 License (https://creativecommons.org/licenses/by-sa/4.0/), and use of the site is subject to the Wikimedia Foundation's Terms of Use (https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Billing order credit: Wikipedia contributors.
 - **Our use:** we publish only the resulting order (an actor's billing position), not Wikipedia's text.
+
+### Blank Check episodes: the Blank Check wiki
+- **What:** the films covered on the Blank Check with Griffin & David podcast, from the "List of Films Covered on the Podcast" page of the Blank Check wiki (https://blank-check.fandom.com), a fan wiki hosted by Fandom: each film's title and year, and its episode's number, feed (main or Patreon) and series. Blank Check mode marks those films across the site and links each mark to the episode's page on the wiki. The Box Office Game pages are built from our own weekend charts.
+- **How:** we read that one page once a week through the wiki's MediaWiki API (https://blank-check.fandom.com/api.php), with our User-Agent. If it can't be read, the last copy we have stands in.
+- **Terms:** the wiki's community content is available under CC BY-SA (https://www.fandom.com/licensing), and use of Fandom is subject to its Terms of Use (https://www.fandom.com/terms-of-use). Credit: Blank Check wiki contributors.
+- **Our use:** we publish the episode facts (numbers, feeds, series names) with links to the wiki, not the wiki's text.
+
+### Box Office Game hints: TMDB
+- **What:** for the films in each Box Office Game (the top ten of a covered film's opening weekend), their tagline and any other English taglines, plot summary, production companies, and genres, from TMDB (The Movie Database, https://www.themoviedb.org). We find each film's TMDB ID through Wikidata (property P4947) or, failing that, TMDB's lookup by IMDb ID.
+- **How:** we read the TMDB API (https://api.themoviedb.org) with the project's own API key, at most one request every 5 seconds. Each answer is fetched again after five months and deleted after six, since TMDB's terms allow caching for no longer than 6 months.
+- **Terms:** TMDB API Terms of Use (https://www.themoviedb.org/api-terms-of-use): non-commercial use, with TMDB's logo and its notice. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+- **Our use:** the taglines, summaries and studios appear only as hints in the Box Office Game, credited to TMDB.
 
 ### Inflation: U.S. Bureau of Labor Statistics
 - **What:** Consumer Price Index for All Urban Consumers (CPI-U), U.S. city average, all items, not seasonally adjusted (series CUUR0000SA0).

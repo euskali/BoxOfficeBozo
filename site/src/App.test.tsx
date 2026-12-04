@@ -130,6 +130,87 @@ describe('Weekend chart', () => {
   })
 })
 
+describe('Blank Check mode', () => {
+  it('lists the covered films by feed, newest first, with their games', async () => {
+    renderAt('/blankcheck')
+    const main = await screen.findByRole('table', { name: /Blank Check main feed/ }, TIMEOUT)
+    expect(bodyRows(main).map((r) => cells(r).slice(0, 5))).toEqual([
+      ['BC 103', 'Test Film Delta', '1995', 'Test Miniseries', '–'],
+      ['BC 102', 'Test Film Charlie', '1991', 'Test Miniseries', 'Jan 6 1991 at #2'],
+      ['BC 101', 'Test Film Alpha', '1990', 'Test Miniseries', 'Jan 7 1990 at #1'],
+    ])
+    expect(within(main).getAllByRole('link', { name: 'Play' }).map((a) => a.getAttribute('href'))).toEqual([
+      '/game/test_charlie',
+      '/game/test_alpha',
+    ])
+    const patreon = screen.getByRole('table', { name: /Blank Check Patreon/ })
+    expect(bodyRows(patreon).map((r) => cells(r).slice(0, 2))).toEqual([
+      ['SF050', 'Test Film Charlie'],
+      ['SF025', 'A Test TV Episode (Test Anthology)'],
+    ])
+  })
+
+  it('marks covered films everywhere once ?bc=1 turns it on, and remembers it', async () => {
+    const { unmount } = renderAt('/weekend?date=1991-01-13&bc=1')
+    const table = await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
+    const charlie = bodyRows(table)[0]!
+    expect(await within(charlie).findByRole('link', { name: /Blank Check Ep\. 102/ }, TIMEOUT)).toHaveTextContent('BC 102')
+    expect(within(charlie).getByRole('link', { name: /Blank Check SF050/ })).toHaveAttribute(
+      'href',
+      'https://blank-check.fandom.com/wiki/Test_Film_Charlie_Commentary',
+    )
+    unmount()
+    renderAt('/weekend?date=1991-01-13&bc=0')
+    await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
+    expect(screen.queryByRole('link', { name: /Blank Check Ep\. 102/ })).toBeNull()
+  })
+})
+
+describe('Box Office Game', () => {
+  it('shows the opening weekend with hints, one tagline at a time', async () => {
+    const user = userEvent.setup()
+    renderAt('/game/test_charlie')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box Office Game: Test Film Charlie (1991)' }, TIMEOUT)).toBeInTheDocument()
+    const first = await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
+    expect(within(first).getByRole('link', { name: 'Test Film Bravo' })).toHaveAttribute('href', '/film/test_bravo')
+    expect(within(first).getByRole('row', { name: /^Distributor/ })).toHaveTextContent('Imaginary Films')
+    expect(within(first).getByRole('row', { name: /^Starring/ })).toHaveTextContent('Test Actor Eleven')
+    const tagline = within(first).getByRole('row', { name: /^Tagline/ })
+    expect(tagline).toHaveTextContent('A test tagline. 1 of 2 ›')
+    await user.click(within(tagline).getByRole('button', { name: /Tagline 1 of 2/ }))
+    expect(tagline).toHaveTextContent('Another test tagline. 2 of 2 ›')
+    const story = within(first).getByRole('row', { name: /^Story/ })
+    expect(story).toHaveTextContent(/^StoryA fictional overview\. more$/)
+    await user.click(within(story).getByRole('button', { name: 'Show the rest of the story' }))
+    expect(story).toHaveTextContent('A fictional overview. It has two sentences.')
+    const second = screen.getByRole('region', { name: 'Number 2' })
+    expect(within(second).getByText('The film this game is for.')).toBeInTheDocument()
+    expect(within(second).getByRole('row', { name: /^Genre/ })).toHaveTextContent('Comedy')
+  })
+
+  it('hides the titles to play along and gives hints one at a time', async () => {
+    const user = userEvent.setup()
+    renderAt('/game/test_charlie?play=1')
+    const first = await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
+    expect(within(first).queryByRole('link', { name: 'Test Film Bravo' })).toBeNull()
+    expect(within(first).getAllByRole('row').map((r) => r.querySelector('th')?.textContent)).toEqual(['Weekend', 'Genre'])
+    await user.click(within(first).getByRole('button', { name: '[ Another hint ]' }))
+    expect(within(first).getByRole('row', { name: /^Distributor/ })).toHaveTextContent('Imaginary Films')
+    await user.click(within(first).getByRole('button', { name: '[ Show the title ]' }))
+    expect(within(first).getByRole('link', { name: 'Test Film Bravo' })).toBeInTheDocument()
+    expect(within(first).getAllByRole('row')).toHaveLength(8)
+  })
+
+  it('plays any weekend without a film, and says when a film has no opening', async () => {
+    renderAt('/game?date=1991-01-16')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box Office Game: Jan 13 1991' }, TIMEOUT)).toBeInTheDocument()
+    const first = await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
+    expect(within(first).getByRole('link', { name: 'Test Film Charlie' })).toBeInTheDocument()
+    expect(within(first).getByRole('row', { name: /^Weekend/ })).toHaveTextContent('$250 (+400.0%) at 25 theaters, week 2, $300 so far')
+    expect(within(first).getByRole('row', { name: /^Last week/ })).toHaveTextContent('#2 with $50')
+  })
+})
+
 describe('Browse and search', () => {
   it('lists films by letter', async () => {
     renderAt('/films?letter=G')

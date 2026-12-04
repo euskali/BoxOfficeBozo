@@ -9,6 +9,7 @@ import TableBox from '../components/TableBox'
 import { useQuery } from '../db/useQuery'
 import { addYears, FIRST_DAY, parseDay, today } from '../lib/dates'
 import { count, longDay, money, pctChange, shortDay } from '../lib/format'
+import { useBlankCheckMode } from '../lib/blankCheck'
 import { useView } from '../lib/view'
 import { weekendChart } from '../queries'
 
@@ -22,6 +23,7 @@ export default function Weekend() {
   const { params } = useView()
   const navigate = useNavigate()
   const dateId = useId()
+  const blankCheck = useBlankCheckMode()
   const asked = parseDay(params.get('date'))
   const onDate = asked ?? today()
   const q = useQuery(weekendChart({ onDate }))
@@ -74,6 +76,12 @@ export default function Weekend() {
               <Link to={`/weekend?date=${addYears(weekend, -1)}`}>A year earlier</Link>
               <span aria-hidden="true"> | </span>
               <Link to="/weekend">Latest</Link>
+              {blankCheck && (
+                <>
+                  <span aria-hidden="true"> | </span>
+                  <Link to={`/game?date=${weekend}`}>Box Office Game</Link>
+                </>
+              )}
             </span>
           )}
         </form>

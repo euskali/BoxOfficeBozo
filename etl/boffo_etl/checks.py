@@ -781,6 +781,44 @@ def check_title_cume() -> list[Issue]:
     return issues
 
 
+BLANK_CHECK_REPORT = "blank_check_report.json"
+TMDB_REPORT = "tmdb_report.json"
+
+
+def check_blank_check_report() -> list[Issue]:
+    """The wiki's list of films Blank Check covered: films from 1982 on that matched no title."""
+    r = _report(BLANK_CHECK_REPORT)
+    if r is None:
+        return []
+    print(f"blank_check: {r['rows']} episodes on the wiki's list (week {r['week']}, revision {r['revid']}), "
+          f"feeds {r['feeds']}; {r['films_matched']} films matched; methods {r['match_methods']}")
+    issues: list[Issue] = []
+    if not r["this_week"]:
+        issues.append(Issue("warning", BLANK_CHECK_REPORT, 0, f"this week's film list couldn't be fetched; "
+                            f"week {r['week']}'s is used ({r['stale_reason']})"))
+    if r["unmatched_since_1982"]:
+        issues.append(Issue("warning", BLANK_CHECK_REPORT, 0, f"{r['unmatched_since_1982']} films Blank Check "
+                            "covered, from 1982 on, matched no film in our charts (not every film charted), "
+                            + _examples(r["unmatched_since_1982_examples"], str)))
+    return issues
+
+
+def check_tmdb_report() -> list[Issue]:
+    """The Box Office Game's hints: how many game films have them."""
+    r = _report(TMDB_REPORT)
+    if r is None:
+        return []
+    print(f"tmdb: hints for {r['with_details']} of {r['films']} game films ({r['with_tagline']} with a tagline, "
+          f"{r['with_overview']} with a plot); {r['without_tmdb_id']} with no TMDB id; "
+          f"{'token set' if r['token'] else 'no TMDB token'}")
+    issues: list[Issue] = []
+    if r["details_not_fetched"]:
+        why = r["fetch"]["stopped"] if r["token"] else "no TMDB_API_TOKEN secret, so nothing is fetched"
+        issues.append(Issue("warning", TMDB_REPORT, 0, f"{r['details_not_fetched']} game films have no TMDB hints "
+                            f"yet ({why})"))
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Each check is a zero-argument callable returning a list of Issue. Checks must
 # flag anomalies, never silently fix them.
@@ -814,6 +852,8 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_ticket_prices,
     check_cume_report,
     check_title_cume,
+    check_blank_check_report,
+    check_tmdb_report,
 ]
 
 

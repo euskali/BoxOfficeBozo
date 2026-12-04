@@ -21,6 +21,11 @@
 -- Data checks: 5 charts from 1990-01-07 to 1995-06-04; 278 Sundays without one (1990-01-21 to
 -- 1990-12-30 and 1991-01-20 to 1995-05-28); 1 chart with an estimate (1995-06-04). Latest totals
 -- add up to 300 + 400 + 300 + 1000 + 55 = 2055, of which india's 55 is unmatched.
+-- Blank Check: alpha (main 101), charlie (main 102 and Patreon SF050) and delta (main 103) were
+-- covered, and a TV episode (Patreon SF025) matched no film. Openings: alpha 1990-01-07 (1st,
+-- with india 2nd), charlie 1991-01-06 (2nd, under bravo); delta has only a re-release, so no
+-- opening and no game unless a date is given. TMDB hints (film_info) for bravo (a tagline and one
+-- more, two studios) and charlie (genres only: titles has none for it).
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -109,3 +114,26 @@ INSERT INTO cpi VALUES
     (DATE '1990-01-01', 127.4, false),
     (DATE '1991-01-01', 134.6, false),
     (DATE '1995-06-01', 152.5, true);
+
+CREATE TABLE blank_check (title_id VARCHAR, wiki_title VARCHAR, note VARCHAR, year INTEGER, episode VARCHAR,
+                          episode_no INTEGER, feed VARCHAR, series VARCHAR, page VARCHAR, rating VARCHAR,
+                          runtime_minutes INTEGER, match_method VARCHAR);
+INSERT INTO blank_check VALUES
+    ('test_alpha', 'Test Film Alpha', NULL, 1990, '101', 101, 'main', 'Test Miniseries', 'Test Film Alpha',
+     'PG', 100, 'title_year'),
+    ('test_charlie', 'Test Film Charlie', NULL, 1991, '102', 102, 'main', 'Test Miniseries',
+     'Test Film Charlie', 'R', 110, 'title_year'),
+    ('test_delta', 'Test Film Delta', NULL, 1995, '103', 103, 'main', 'Test Miniseries', 'Test Film Delta',
+     'PG-13', 120, 'title_year'),
+    ('test_charlie', 'Test Film Charlie', NULL, 1991, 'SF050', 50, 'patreon', 'Test Commentaries',
+     'Test Film Charlie Commentary', 'R', 110, 'title_year'),
+    (NULL, 'A Test TV Episode', 'Test Anthology', 1985, 'SF025', 25, 'patreon', 'Test Commentaries',
+     'Test Anthology', 'TV-MA', 30, 'tv');
+
+CREATE TABLE film_info (title_id VARCHAR, tmdb_id BIGINT, tagline VARCHAR, other_taglines VARCHAR[],
+                        overview VARCHAR, studios VARCHAR, genres VARCHAR, fetched DATE);
+INSERT INTO film_info VALUES
+    ('test_bravo', 9001, 'A test tagline.', ['Another test tagline.'],
+     'A fictional overview. It has two sentences.', 'Test Studio One, Test Studio Two', 'Drama, Thriller',
+     DATE '2026-12-01'),
+    ('test_charlie', 9002, NULL, [], NULL, NULL, 'Comedy', DATE '2026-12-01');

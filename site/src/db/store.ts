@@ -1,5 +1,5 @@
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm'
-import { DERIVED, type DerivedName, type Query, type TableName } from '../queries'
+import { DERIVED, OPTIONAL_TABLES, type DerivedName, type Query, type TableName } from '../queries'
 import { getDb } from './duckdb'
 import { runQuery } from './query'
 import type { Row } from './rows'
@@ -191,6 +191,13 @@ async function download(url: string, onBytes: (n: number) => void): Promise<Uint
 async function loadTable(name: TableName): Promise<void> {
   await afterFirstPaint()
   const entry = (await getManifest())?.tables.find((t) => t.name === name)
+  const empty = OPTIONAL_TABLES[name]
+  if (!entry && empty) {
+    // A table this build didn't publish: the pages that read it work on an empty one.
+    const { conn } = await getEngine()
+    await conn.query(empty.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'))
+    return
+  }
   const task = startTask(name, entry?.bytes ?? 1_000_000, true)
   try {
     // The checksum in the query string makes a rebuilt table a new URL, past any cached copy.

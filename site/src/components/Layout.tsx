@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { getManifest } from '../db/store'
+import { BlankCheckProvider, setBlankCheckMode, useBlankCheckMode } from '../lib/blankCheck'
 import { formatRetroDate } from '../lib/formatRetroDate'
 import { NOTICE_URL, REPO_URL } from '../lib/links'
 import { SOURCES } from '../sources'
@@ -28,6 +29,10 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 4 2026',
+    text: 'Blank Check mode. Turn it on in the box at the side and every film the podcast covered gets its episode number, main feed or Patreon. There is a Box Office Game page for each of them too.',
+  },
   { date: 'Dec 4 2026', text: 'The loading boxes count up in text now, like a download in DOS.' },
   { date: 'Dec 4 2026', text: 'The buttons and the hit counter at the bottom of the page are gone.' },
   { date: 'Dec 4 2026', text: 'The name on the sign is in Palatino now, one colour a letter. So are the page titles.' },
@@ -54,6 +59,48 @@ const NEWS = [
   { date: 'Nov 5 2026', text: 'Site scaffolded. Hello 1999!' },
 ]
 
+/** The Blank Check mode switch, with the mode's own pages. */
+function BlankCheckBox() {
+  const on = useBlankCheckMode()
+  const choice = (value: boolean, label: string) =>
+    on === value ? (
+      <b aria-current="true" className="current-choice">
+        {label}
+      </b>
+    ) : (
+      <button type="button" className="link-button" onClick={() => setBlankCheckMode(value)}>
+        {label}
+      </button>
+    )
+  return (
+    <section className="box" aria-labelledby="side-bc">
+      <h2 id="side-bc" className="bar m-0 text-body">
+        Blank Check mode
+      </h2>
+      <div className="p-2">
+        <p className="m-0">
+          <span className="font-bold">Mode:</span> {choice(true, 'On')}
+          <span aria-hidden="true"> | </span>
+          {choice(false, 'Off')}
+        </p>
+        <p className="side-note">
+          Films the podcast covered get their episode:{' '}
+          <span className="bc-mark bc-main">BC 130</span> on the main feed,{' '}
+          <span className="bc-mark bc-patreon">SF072</span> on Patreon.
+        </p>
+        <ul className="dot-list">
+          <li>
+            <Link to="/blankcheck">Films covered on Blank Check</Link>
+          </li>
+          <li>
+            <Link to="/game">The Box Office Game, any weekend</Link>
+          </li>
+        </ul>
+      </div>
+    </section>
+  )
+}
+
 function Sidebar({ search }: { search: boolean }) {
   return (
     <aside aria-label="Sidebar" className="side">
@@ -67,6 +114,8 @@ function Sidebar({ search }: { search: boolean }) {
           </div>
         </section>
       )}
+
+      <BlankCheckBox />
 
       <section className="promo" aria-labelledby="side-browse">
         <h2 id="side-browse" className="promo-head">
@@ -208,14 +257,16 @@ export default function Layout() {
         <Link to="/people">People</Link>
       </div>
 
-      <div className="cols">
-        {/* The sidebar comes after main, so it drops under the content on a phone. */}
-        <main id="content" tabIndex={-1}>
-          <SampleBanner />
-          <Outlet />
-        </main>
-        <Sidebar search={pathname !== '/'} />
-      </div>
+      <BlankCheckProvider>
+        <div className="cols">
+          {/* The sidebar comes after main, so it drops under the content on a phone. */}
+          <main id="content" tabIndex={-1}>
+            <SampleBanner />
+            <Outlet />
+          </main>
+          <Sidebar search={pathname !== '/'} />
+        </div>
+      </BlankCheckProvider>
 
       <footer className="footer">
         <p>Last updated: {formatRetroDate(new Date(__BUILD_DATE__))}</p>

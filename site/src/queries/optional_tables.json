@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "Tables the site and the query tests can do without: when a build hasn't published one (the wiki",
+    "or TMDB couldn't be read yet, or the data predates them), it's created empty with these columns,",
+    "so the pages that read it still work. etl/tests/test_queries.py checks them against the build's",
+    "schemas (boffo_etl.sources.blank_check.SCHEMA and boffo_etl.sources.tmdb.SCHEMA)."
+  ],
+  "tables": {
+    "blank_check": "CREATE TABLE blank_check (title_id VARCHAR, wiki_title VARCHAR, note VARCHAR, year INTEGER, episode VARCHAR, episode_no INTEGER, feed VARCHAR, series VARCHAR, page VARCHAR, rating VARCHAR, runtime_minutes INTEGER, match_method VARCHAR)",
+    "film_info": "CREATE TABLE film_info (title_id VARCHAR, tmdb_id BIGINT, tagline VARCHAR, other_taglines VARCHAR[], overview VARCHAR, studios VARCHAR, genres VARCHAR, fetched DATE)"
+  }
+}
