@@ -6,6 +6,7 @@ import ErrorBox from '../components/ErrorBox'
 import { EstimateMark } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
+import TmdbCredit from '../components/TmdbCredit'
 import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { FEED_NAMES, type Episode, type Feed } from '../lib/blankCheck'
@@ -381,9 +382,9 @@ export default function Game() {
           <p className="text-small">
             The numbers are the weekend chart&rsquo;s (<Link to={`/weekend?date=${weekend}`}>see all of it</Link>).
             Genres are Box Office Mojo&rsquo;s where the chart has them, else TMDB&rsquo;s. Directors and cast come
-            from Wikidata, billed as on Wikipedia. Studios, taglines and stories come from TMDB. This website uses
-            TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+            from Wikidata, billed as on Wikipedia. Studios, taglines and stories come from TMDB.
           </p>
+          <TmdbCredit />
         </>
       )}
     </>

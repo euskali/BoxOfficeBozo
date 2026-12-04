@@ -208,6 +208,7 @@ describe('Box Office Game', () => {
     expect(within(first).getByRole('link', { name: 'Test Film Charlie' })).toBeInTheDocument()
     expect(within(first).getByRole('row', { name: /^Weekend/ })).toHaveTextContent('$250 (+400.0%) at 25 theaters, week 2, $300 so far')
     expect(within(first).getByRole('row', { name: /^Last week/ })).toHaveTextContent('#2 with $50')
+    expect(screen.getByRole('img', { name: 'TMDB' })).toBeInTheDocument()
   })
 })
 
@@ -302,6 +303,15 @@ describe('Static pages', () => {
       expect(notes).toContain(`* ${s.label}: ${s.gives} Terms: ${s.terms}.`)
       expect(within(credits).getByRole('link', { name: s.label })).toHaveAttribute('href', s.url)
     }
+  })
+
+  it('credits TMDB with its logo and notice on About', () => {
+    renderAt('/about')
+    const logo = screen.getByRole('img', { name: 'TMDB' })
+    expect(logo.closest('a')).toHaveAttribute('href', 'https://www.themoviedb.org/')
+    expect(logo.closest('p')).toHaveTextContent(
+      'This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+    )
   })
 
   it('renders the 404 page for unknown routes', () => {
