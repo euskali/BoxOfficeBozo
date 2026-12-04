@@ -131,6 +131,44 @@ def test_older_money_of_a_late_run_is_dated_1982_and_priced_at_its_opening():
                               (D(2024, 12, 29), 260_000, 519_300.0, 129_720.0)]
 
 
+def dated(s: pl.DataFrame, release_dates: dict[str, date]) -> pl.DataFrame:
+    return releases(s).with_columns(
+        pl.col("release_id").replace_strict(release_dates, default=None, return_dtype=pl.Date).alias("release_date"))
+
+
+# Psycho on the 2024-12-29 chart: dated 1960-06-16, no weeks counter, its 1960 $32M plus that weekend.
+PSYCHO = [("psycho", "tt1", D(2024, 12, 29), 32_181_230, 181_230, None)]
+
+
+def test_a_run_dated_long_before_its_first_chart_is_a_late_run_without_a_weeks_counter():
+    s = snaps(PSYCHO)
+    c = {**flat_cpi(D(1982, 1, 1), D(2026, 10, 1)), D(1960, 6, 1): 50.0}
+    b = cume.build(s, dated(s, {"psycho": D(1960, 6, 16)}), titles(), cpi(c), tickets({1960: 1.0, 2024: 10.0}))
+    assert rows(b, "tt1") == [(D(1982, 1, 1), 32_000_000, 64_000_000.0, 32_000_000.0),
+                              (D(2024, 12, 29), 32_181_230, 64_181_230.0, 32_018_123.0)]
+    o = b.report["overlaps"][0]
+    assert (o["kind"], o["opened"], o["covered"], o["excess"]) == ("late_run", "1960-06-16", 0, 32_000_000)
+
+
+def test_a_baseline_covers_a_dated_late_runs_earlier_money():
+    s = snaps(PSYCHO)
+    t = titles([("tt1", 1960, 32_000_000.0, False)])
+    b = cume.build(s, dated(s, {"psycho": D(1960, 6, 16)}), t, cpi(flat_cpi(D(1913, 1, 1), D(2026, 10, 1))),
+                   tickets({1960: 1.0, 2024: 10.0}))
+    assert [r[:2] for r in rows(b, "tt1")] == [(D(1982, 1, 1), 32_000_000), (D(2024, 12, 29), 32_181_230)]
+    o = b.report["overlaps"][0]
+    assert (o["kind"], o["covered"], o["excess"]) == ("late_run", 32_000_000, 0)
+    assert b.report["final_nominal"] == 32_181_230
+
+
+def test_a_release_date_within_a_year_of_the_first_chart_changes_nothing():
+    s = snaps([("r", "tt1", D(2019, 3, 10), 900, 300, None)])  # charted from its second weekend
+    b = cume.build(s, dated(s, {"r": D(2019, 3, 1)}), titles(), cpi(flat_cpi(D(1913, 1, 1), D(2026, 10, 1))),
+                   tickets({2019: 10.0}))
+    assert [r[:2] for r in rows(b, "tt1")] == [(D(2019, 3, 10), 900)]
+    assert b.report["overlaps"] == []
+
+
 def test_a_baseline_is_priced_at_its_release_year():
     t = titles([("tt0076759", 1977, 1_000_000.0, False)])
     c = {**flat_cpi(D(1982, 1, 1), D(2026, 10, 1)), **{D(1977, m, 1): 60.0 + m for m in range(1, 13)}}  # 1977 avg 66.5
