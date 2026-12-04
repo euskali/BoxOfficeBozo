@@ -36,6 +36,10 @@ const BROWSE = [
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
   {
+    date: 'Dec 4 2026',
+    text: 'Some of the icons are real 90s ones now. The globe, the film strip, the page and the back arrow are the old public domain icons from NCSA Mosaic.',
+  },
+  {
     date: 'Dec 3 2026',
     text: "New Data checks page under About. It lists weekends with no chart, running totals that went down, and releases we couldn't match to a film.",
   },

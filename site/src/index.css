@@ -558,20 +558,21 @@
     --tile-fg: var(--color-tile-ink);
   }
 
-  /* Pixel icons: 16px (or 32px), drawn on the pixel grid. Decoration beside a text label. */
+  /* Pixel icons, decoration beside a text label. Each shows at its own size in a 20x22 box: the
+     Mosaic / Apache GIFs are 20x22 and our own SVGs 16x16. See assets/icons/README.md. */
   .ico {
     display: inline-block;
     flex: none;
-    width: 16px;
-    height: 16px;
-    background: center / 16px 16px no-repeat;
+    width: 20px;
+    height: 22px;
+    background: center no-repeat;
     image-rendering: pixelated;
   }
   .ico-home {
-    background-image: url('./assets/icons/home.svg');
+    background-image: url('./assets/icons/world1.gif');
   }
   .ico-film {
-    background-image: url('./assets/icons/film.svg');
+    background-image: url('./assets/icons/movie.gif');
   }
   .ico-trophy {
     background-image: url('./assets/icons/trophy.svg');
@@ -583,10 +584,10 @@
     background-image: url('./assets/icons/calendar.svg');
   }
   .ico-about {
-    background-image: url('./assets/icons/about.svg');
+    background-image: url('./assets/icons/text.gif');
   }
-  .ico-clock {
-    background-image: url('./assets/icons/clock.svg');
+  .ico-back {
+    background-image: url('./assets/icons/back.gif');
   }
   .ico-ticket {
     background-image: url('./assets/icons/ticket.svg');
