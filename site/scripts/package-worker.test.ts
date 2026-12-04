@@ -32,10 +32,10 @@ describe('packageSite', () => {
       'assets/duckdb-eh-abc.wasm': wasm,
       'duckdb-extensions/v1/wasm_eh/parquet.duckdb_extension.wasm': wasm,
       'data/titles.parquet': 'PAR1',
-      'img/badge-duckdb.svg': '<svg/>',
+      'img/clown.gif': '<svg/>',
     })
     const r = packageSite(src, dest)
-    for (const kept of ['index.html', 'favicon.svg', 'assets/index-abc.js', 'data/titles.parquet', 'img/badge-duckdb.svg']) {
+    for (const kept of ['index.html', 'favicon.svg', 'assets/index-abc.js', 'data/titles.parquet', 'img/clown.gif']) {
       expect(existsSync(join(dest, kept)), kept).toBe(true)
     }
     expect(existsSync(join(dest, 'assets/duckdb-eh-abc.wasm'))).toBe(false)

@@ -161,7 +161,7 @@ describe('without a session', () => {
     expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n')
     expect((await worker.fetch(req('/favicon.svg', { navigate: false }), env(), ctx)).status).toBe(200)
     expect((await worker.fetch(req('/img/clown.gif', { navigate: false }), env(), ctx)).status).toBe(200)
-    expect((await worker.fetch(req('/img/badge-duckdb.svg', { navigate: false }), env(), ctx)).status).toBe(401)
+    expect((await worker.fetch(req('/img/not-public.gif', { navigate: false }), env(), ctx)).status).toBe(401)
     const login = await worker.fetch(req('/auth/login?next=%2Fpeople'), env(), ctx)
     expect(login.status).toBe(200)
     const html = await login.text()
@@ -264,7 +264,7 @@ describe('caching', () => {
     ['/', 'private, no-cache'],
     ['/film/tt0073195', 'private, no-cache'],
     ['/about.html', 'private, no-cache'],
-    ['/img/badge-duckdb.svg', 'private, max-age=3600'],
+    ['/img/other.gif', 'private, max-age=3600'],
   ])('%s gets %s', (path, rule) => {
     expect(cacheFor(new URL(ORIGIN + path))).toBe(rule)
   })
