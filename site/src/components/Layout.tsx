@@ -28,6 +28,7 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  { date: 'Dec 4 2026', text: 'The loading boxes count up in text now, like a download in DOS.' },
   { date: 'Dec 4 2026', text: 'The buttons and the hit counter at the bottom of the page are gone.' },
   { date: 'Dec 4 2026', text: 'The name on the sign is in Palatino now, one colour a letter. So are the page titles.' },
   { date: 'Dec 4 2026', text: 'A new clown on the sign, from the same clipart disc, coloured in MS Paint.' },

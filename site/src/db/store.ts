@@ -33,8 +33,9 @@ export interface LoadProgress {
   total: number
   /** What's still loading, e.g. ["the database engine", "title_cume"]. */
   pending: string[]
-  /** Megabytes of table data in this round, for the progress text. */
+  /** Bytes of table data in this round, and how many have arrived, for the progress text. */
   tableBytes: number
+  tableDone: number
 }
 
 /** How much the engine counts for in the progress bar, next to the tables' bytes. */
@@ -52,7 +53,7 @@ interface Task {
 }
 
 let tasks: Task[] = []
-let progress: LoadProgress = { busy: false, done: 0, total: 0, pending: [], tableBytes: 0 }
+let progress: LoadProgress = { busy: false, done: 0, total: 0, pending: [], tableBytes: 0, tableDone: 0 }
 const listeners = new Set<() => void>()
 
 function publish(): void {
@@ -62,6 +63,7 @@ function publish(): void {
     total: tasks.reduce((s, t) => s + t.weight, 0),
     pending: tasks.filter((t) => !t.finished).map((t) => t.label),
     tableBytes: tasks.filter((t) => t.isTable).reduce((s, t) => s + t.weight, 0),
+    tableDone: tasks.filter((t) => t.isTable).reduce((s, t) => s + t.done, 0),
   }
   for (const l of listeners) l()
 }
