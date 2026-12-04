@@ -35,6 +35,10 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 3 2026',
+    text: 'Older films join the lists! The Sound of Music, The Exorcist, Snow White and about 140 more pre-1982 hits now count from 1982 on, with their re-issues.',
+  },
   { date: 'Dec 3 2026', text: 'A new look! The whole site is under the big top now: a sign out front, bright buttons, same numbers.' },
   { date: 'Nov 25 2026', text: 'New data notes on the About page: where every number comes from, on what terms, and what is still rough.' },
   { date: 'Nov 24 2026', text: 'The time machine is open! Leaderboards, film and people pages, and weekend charts for any date since 1982.' },
@@ -80,7 +84,7 @@ function Sidebar({ search }: { search: boolean }) {
         <div className="promo-body">
           <ul className="side-news">
             {NEWS.map((n, i) => (
-              <li key={n.date}>
+              <li key={n.text}>
                 <b>{n.date}:</b> {i === 0 && <span className="badge-new">NEW!</span>} {n.text}
               </li>
             ))}

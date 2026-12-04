@@ -102,16 +102,17 @@ A: Our weekend charts begin in January 1982. A film
 
 Q: How do baselines work?
 A: A baseline is a film's domestic gross before 1982,
-   copied from an archived Box Office Mojo release
-   summary and cited. It counts from January 1, 1982,
+   copied from an archived Box Office Mojo page (its
+   release summary, or its own page if it never came
+   back) and cited. It counts from January 1, 1982,
    and the charts from then on add to it. Rentals
    (what distributors got back, which old trade
    papers reported) are flagged and never mixed with
    grosses. A baseline's tickets come from Box Office
    Mojo's published estimate of its tickets where
    there is one, else from its release year's average
-   price. Only a few films have a baseline so far;
-   more are coming.
+   price. About 145 older films have one: the bigger
+   pre-1982 hits on Box Office Mojo's all-time charts.
 
 Q: What about re-releases?
 A: Re-issues, anniversary runs and special editions
@@ -131,8 +132,8 @@ A: A director's total adds up every film they
 Q: What's still missing or rough?
 A: * Films released before 1982 without a baseline
      count only their later runs.
-   * Some re-issues of pre-1982 films aren't joined to
-     their film yet, so they show as films of their
+   * A few re-issues of pre-1982 films aren't joined
+     to their film yet, so they show as films of their
      own.
    * Years with no published average ticket price are
      interpolated, and years after the latest
