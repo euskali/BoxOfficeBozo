@@ -50,6 +50,7 @@ ALLOWLIST: tuple[str, ...] = (
     "data.commoncrawl.org",
     "query.wikidata.org",
     "www.wikidata.org",
+    "en.wikipedia.org",
     "qlever.cs.uni-freiburg.de",
     "qlever.dev",
     "download.bls.gov",

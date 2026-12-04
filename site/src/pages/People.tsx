@@ -36,8 +36,8 @@ export default function People() {
         <p>
           Career box office for every director and actor in our charts, as it stood on the date you
           pick. A director&rsquo;s total adds up every film they directed; an actor&rsquo;s adds up the films
-          they were billed in the top {TOP_BILLED} of, by Wikidata&rsquo;s cast order. Use the search box to find
-          anyone.
+          they were billed in the top {TOP_BILLED} of. Billing comes from the Starring lists on Wikipedia.
+          Use the search box to find anyone.
         </p>
       </PageHead>
 

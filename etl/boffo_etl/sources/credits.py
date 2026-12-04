@@ -1,28 +1,41 @@
-"""M4: directors and cast of the matched films, from Wikidata (CC0).
+"""M4: directors and cast of the matched films, from Wikidata (CC0), billed in the order of
+their Wikipedia articles' Starring lists.
 
 For every title with a Wikidata item (``titles.parquet``), highest-grossing first:
 
 * **Statements**, from the Wikidata API's ``wbgetentities`` (www.wikidata.org),
   50 items a request: director (P57), cast member (P161) and voice actor
-  (P725), in statement order, with any series-ordinal (P1545) qualifier.
+  (P725), in statement order, with any series-ordinal (P1545) qualifier, and
+  the film's English Wikipedia article (its ``enwiki`` sitelink).
   Animated films list their cast as voice actors (Toy Story has no P161).
   RDF, and so SPARQL, has no statement order, so this can't come from QLever.
   The API sends every claim of each film (about 90 kB a film), so only those
-  three properties are kept in the raw cache.
+  three properties and the article title are kept in the raw cache.
 * **People**, from QLever, 200 films a query: the English label (else
   ``mul``) and IMDb person id (P345) of everyone in those statements.
+* **Starring lists**, from the English Wikipedia API (en.wikipedia.org), 50
+  articles a request: the ``starring`` field of each article's
+  ``{{Infobox film}}``, which lists the stars in the film's billing (poster)
+  order. Only that field is kept in the raw cache.
 
-Requests carry the month (``requestid`` for the API, a marker comment for
+Requests carry the month (``requestid`` for the APIs, a marker comment for
 QLever), so credits refresh monthly. A run fetches what this month's cache
 lacks until its time budget runs out or a request fails; a film not fetched
 yet this month uses its newest older answer. Once this month covers every
-film, older months' answers are deleted from the raw cache.
+film, older months' answers are deleted from the raw cache. (Claims cached
+before the article title was asked for are *legacy*: they stand in until
+this month's are fetched, then go.)
 
 Billing: a film's cast is its longer list of P161 and P725 statements, then
-anyone only in the other. Actors with a P1545 ordinal come first, in ordinal
-order, then the rest in statement order; ``billing`` is the position (1 is
-top billed). Deprecated statements and unknown values are skipped. Directors
-have no billing.
+anyone only in the other. Wikidata's statement order is only the order
+editors added the cast in (Psycho's lists Anthony Perkins 12th), so the
+actors named in the film's Wikipedia Starring list come first, in that
+list's order, matched to the cast by name. Then come actors with a P1545
+ordinal, in ordinal order, then the rest in statement order; ``billing`` is
+the position (1 is top billed) and ``billing_source`` says which rule placed
+the actor. Deprecated statements and unknown values are skipped. A Starring
+name that matches no cast member is left out (it has no Wikidata item here).
+Directors have no billing.
 
 Writes ``people.parquet`` and ``credits.parquet`` to ``site/public/data/`` and
 ``credits_report.json`` to ``data/build/``.
@@ -30,10 +43,12 @@ Writes ``people.parquet`` and ``credits.parquet`` to ``site/public/data/`` and
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -46,15 +61,22 @@ from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import wikidata as wd
 
 API = "https://www.wikidata.org/w/api.php"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 CLAIMS_BATCH = 50  # wbgetentities' limit without bot rights
 PEOPLE_BATCH = 200  # films a QLever people query: ~8 s and a ~4 kB URL for the 200 biggest (Nov 2026)
+WIKIPEDIA_BATCH = 50  # titles a query without bot rights: ~0.5 MB of lead sections for 50 big films (Dec 2026)
+CLAIMS, LEGACY_CLAIMS, PEOPLE, WIKIPEDIA = "claims", "claims-legacy", "people", "wikipedia"
+KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, WIKIPEDIA: 2}  # a batch's claims come first: they name its articles
 DIRECTOR, ACTOR = "director", "actor"
 PROPS = ("P57", "P161", "P725")
 ORDINAL = "P1545"
+SITE = "enwiki"
+STARRING = "starring"
+BILLED_BY = ("wikipedia", "p1545", "statement_order")  # billing_source values, in the order they rank
 TOP_BILLED = 4  # the actor rollup rule's default: a film counts for its top 4 billed actors (M6)
 TOP_TITLES = 1000
 ENV_MINUTES = "BOFFO_CREDITS_MINUTES"
-DEFAULT_MINUTES = 45.0  # a full month's refresh takes ~40 min (Nov 2026)
+DEFAULT_MINUTES = 60.0  # a full month's refresh took ~40 min (Nov 2026) before the Wikipedia requests
 REQUEST_ID = "BoxOfficeBozo-credits-{stamp}"
 REQUEST_ID_RE = re.compile(r"^BoxOfficeBozo-credits-(?P<stamp>\d{4}-\d{2})$")
 MARKER = "# BoxOfficeBozo Wikidata credits {stamp} ({what})"  # not wikidata.MARKER_RE: M3's pruning skips it
@@ -64,7 +86,7 @@ QID_RE = re.compile(r"^Q\d+$")
 NM_RE = re.compile(r"^nm\d{7,}$")
 ENTITY = "http://www.wikidata.org/entity/"
 
-PEOPLE = """SELECT ?person (GROUP_CONCAT(DISTINCT ?en; separator="|") AS ?labelEn)
+PEOPLE_QUERY = """SELECT ?person (GROUP_CONCAT(DISTINCT ?en; separator="|") AS ?labelEn)
   (GROUP_CONCAT(DISTINCT ?mul; separator="|") AS ?labelMul)
   (GROUP_CONCAT(DISTINCT ?nm; separator="|") AS ?imdbs)
 WHERE {{
@@ -93,15 +115,26 @@ def _check_qids(qids: list[str]) -> None:
 
 def claims_url(qids: list[str], stamp: str) -> str:
     _check_qids(qids)
-    return API + "?" + urlencode({"action": "wbgetentities", "format": "json", "props": "claims",
-                                  "ids": "|".join(qids), "requestid": REQUEST_ID.format(stamp=stamp)})
+    return API + "?" + urlencode({"action": "wbgetentities", "format": "json", "props": "claims|sitelinks",
+                                  "sitefilter": SITE, "ids": "|".join(qids),
+                                  "requestid": REQUEST_ID.format(stamp=stamp)})
+
+
+def wikipedia_url(titles: list[str], stamp: str) -> str:
+    """The lead sections (where the infobox is) of up to WIKIPEDIA_BATCH English Wikipedia articles."""
+    if not titles or any(not t.strip() or "|" in t for t in titles):
+        raise ValueError(f"not Wikipedia article titles: {titles[:3] or 'none given'}")
+    return WIKIPEDIA_API + "?" + urlencode({
+        "action": "query", "format": "json", "formatversion": "2", "prop": "revisions", "rvprop": "content",
+        "rvslots": "main", "rvsection": "0", "redirects": "1", "titles": "|".join(titles),
+        "requestid": REQUEST_ID.format(stamp=stamp)})
 
 
 def people_query(qids: list[str], stamp: str) -> str:
     _check_qids(qids)
     marker = MARKER.format(stamp=stamp, what=f"people {qids[0]}+{len(qids) - 1}")
     prefixes = wd.PREFIXES + "PREFIX ps: <http://www.wikidata.org/prop/statement/>\n"
-    return marker + "\n" + prefixes + PEOPLE.format(values=" ".join(f"wd:{q}" for q in qids))
+    return marker + "\n" + prefixes + PEOPLE_QUERY.format(values=" ".join(f"wd:{q}" for q in qids))
 
 
 def people_url(qids: list[str], stamp: str) -> str:
@@ -109,13 +142,20 @@ def people_url(qids: list[str], stamp: str) -> str:
 
 
 def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
-    """(kind, month, film ids) of one of our cached credits requests, else None."""
+    """(kind, month, film ids) of one of our cached credits requests, else None. A Wikipedia
+    request's are article titles, not film ids."""
     query = parse_qs(urlsplit(url).query)
     if url.startswith(API + "?"):
         m = REQUEST_ID_RE.match(query.get("requestid", [""])[0])
         if not m or query.get("action") != ["wbgetentities"]:
             return None
-        return "claims", m["stamp"], tuple(query.get("ids", [""])[0].split("|"))
+        kind = CLAIMS if "sitelinks" in query.get("props", [""])[0].split("|") else LEGACY_CLAIMS
+        return kind, m["stamp"], tuple(query.get("ids", [""])[0].split("|"))
+    if url.startswith(WIKIPEDIA_API + "?"):
+        m = REQUEST_ID_RE.match(query.get("requestid", [""])[0])
+        if not m or query.get("action") != ["query"]:
+            return None
+        return WIKIPEDIA, m["stamp"], tuple(query.get("titles", [""])[0].split("|"))
     if url.startswith(wd.ENDPOINT + "?"):
         text = query.get("query", [""])[0]
         m, values = MARKER_RE.match(text), VALUES_RE.search(text)
@@ -152,7 +192,8 @@ def _statement(claim: dict) -> list:
 
 
 def reduce_claims(body: bytes) -> bytes:
-    """Keep each entity's P57, P161 and P725 statements (in order); drop every other claim."""
+    """Keep each entity's P57, P161 and P725 statements (in order) and its English Wikipedia
+    article title (``enwiki``, None when it has none); drop every other claim."""
     out: dict[str, dict] = {}
     for key, ent in _api_doc(body)["entities"].items():
         rec: dict = {"id": ent.get("id") or key}
@@ -161,6 +202,8 @@ def reduce_claims(body: bytes) -> bytes:
         claims = ent.get("claims") or {}
         for prop in PROPS:
             rec[prop] = [_statement(c) for c in claims.get(prop, [])]
+        if isinstance(ent.get("sitelinks"), dict):
+            rec[SITE] = (ent["sitelinks"].get(SITE) or {}).get("title")
         out[key] = rec
         source = (ent.get("redirects") or {}).get("from")
         if source:
@@ -195,6 +238,206 @@ def _split(value: str | None) -> list[str]:
     return [v for v in (value or "").split("|") if v]
 
 
+# --- Wikipedia's answer ----------------------------------------------------------
+
+COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+REF_RE = re.compile(r"<ref\b[^>]*/\s*>|<ref\b[^>]*>.*?</ref\s*>", re.S | re.I)
+INFOBOX_RE = re.compile(r"\{\{\s*infobox[ _]+film\s*(?=[|}\n<])", re.I)
+LINK_RE = re.compile(r"\[\[([^\[\]]*)\]\]")
+SENTINEL_RE = re.compile(r"\x00(\d+)\x00")
+BR_RE = re.compile(r"<br\s*/?\s*>", re.I)
+TAG_RE = re.compile(r"<[^>]*>")
+# What separates names in a Starring field: list templates' pipes and braces, line breaks, bullets.
+NAME_SPLIT_RE = re.compile(r"(\{\{)|\}\}|\||\n|\*|•|,|;|\band\b", re.I)
+NAMESPACE_RE = re.compile(r"^\s*(file|image|category|wikipedia|wp|help|template|special|portal|draft|user|"
+                          r"wikt|wiktionary|mos)\s*:", re.I)
+DISAMBIGUATION_RE = re.compile(r"\s*\([^()]*\)\s*$")
+# Footnote templates, dropped whole: their text isn't a name.
+FOOTNOTES = ("efn", "efn-ua", "efn-lr", "refn", "sfn", "sfnp", "cn", "citation needed", "r", "ref label", "note label")
+
+
+def _wikipedia_doc(body: bytes) -> dict:
+    try:
+        doc = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"not JSON: {exc}") from exc
+    if not isinstance(doc, dict) or "error" in doc or not isinstance((doc.get("query") or {}).get("pages"), list):
+        raise ValueError(f"not a Wikipedia query answer: {str(doc.get('error') if isinstance(doc, dict) else doc)[:200]}")
+    if "continue" in doc:  # some pages came without their text: ask for fewer titles a request
+        raise ValueError(f"the answer is incomplete (continue: {str(doc['continue'])[:100]})")
+    return doc
+
+
+def validate_wikipedia(body: bytes) -> None:
+    _wikipedia_doc(body)
+
+
+def reduce_wikipedia(body: bytes) -> bytes:
+    """Keep each page's infobox Starring field (its wikitext; None when the page or field is
+    missing) and the answer's title normalizations and redirects; drop the rest of the text."""
+    query = _wikipedia_doc(body)["query"]
+    redirects = {r["from"]: r["to"] for key in ("normalized", "redirects") for r in query.get(key) or []
+                 if isinstance(r, dict) and r.get("from") and r.get("to")}
+    pages: dict[str, str | None] = {}
+    for page in query["pages"]:
+        title = page.get("title") if isinstance(page, dict) else None
+        if not title:
+            continue
+        revisions = page.get("revisions") or [{}]
+        text = (((revisions[0].get("slots") or {}).get("main") or {}).get("content")) if revisions else None
+        pages[title] = infobox_field(text, STARRING) if isinstance(text, str) else None
+    return json.dumps({"redirects": redirects, "pages": pages}, separators=(",", ":"), sort_keys=True,
+                      ensure_ascii=False).encode("utf-8")
+
+
+def load_wikipedia(path: Path) -> dict:
+    """A cached Wikipedia answer: {"redirects": {from: to}, "pages": {title: Starring wikitext or None}}."""
+    body = path.read_bytes()
+    doc = json.loads(body.decode("utf-8"))
+    if "query" in doc:  # an unreduced answer
+        doc = json.loads(reduce_wikipedia(body).decode("utf-8"))
+    return doc
+
+
+def infobox_field(wikitext: str, name: str) -> str | None:
+    """The value of the ``name`` field of the page's first ``{{Infobox film}}``, without comments
+    or references; None when there is no such infobox or field."""
+    text = REF_RE.sub("", COMMENT_RE.sub("", wikitext))
+    m = INFOBOX_RE.search(text)
+    if not m:
+        return None
+    fields: list[str] = []
+    field: list[str] = []
+    depth, i = 0, m.end()
+    while i < len(text):
+        pair = text[i:i + 2]
+        if pair in ("{{", "[["):
+            depth += 1
+            field.append(pair)
+            i += 2
+        elif pair in ("}}", "]]") and depth > 0:
+            depth -= 1
+            field.append(pair)
+            i += 2
+        elif pair == "}}":  # the infobox's own end
+            break
+        elif text[i] == "|" and depth == 0:
+            fields.append("".join(field))
+            field = []
+            i += 1
+        else:
+            field.append(text[i])
+            i += 1
+    fields.append("".join(field))
+    for f in fields:
+        key, eq, value = f.partition("=")
+        if eq and key.strip().lower() == name:
+            return value.strip()
+    return None
+
+
+def _drop_templates(text: str, names: tuple[str, ...]) -> str:
+    """``text`` without the templates named (with everything inside them)."""
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        if text.startswith("{{", i):
+            m = re.match(r"\{\{\s*([^|{}]*?)\s*(?:\||\}\})", text[i:])
+            if m and m[1].lower() in names:
+                depth, j = 0, i
+                while j < len(text):
+                    if text.startswith("{{", j):
+                        depth, j = depth + 1, j + 2
+                    elif text.startswith("}}", j):
+                        depth, j = depth - 1, j + 2
+                        if depth == 0:
+                            break
+                    else:
+                        j += 1
+                i = j
+                continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def _link_name(inner: str) -> tuple[str, str] | None:
+    """(article title without its disambiguation, shown text) of a wikilink to a person's article."""
+    target, _, shown = inner.partition("|")
+    target = target.split("#", 1)[0].replace("_", " ").strip()
+    if not target or target.startswith(":") or NAMESPACE_RE.match(target):
+        return None
+    target = DISAMBIGUATION_RE.sub("", target).strip()
+    shown = TAG_RE.sub("", shown).strip(" '\"") or target
+    return target, shown
+
+
+def _plain_name(text: str) -> str | None:
+    name = text.strip(" '\"\t.")
+    if not 2 <= len(name) <= 60 or name[0] in "([" or not any(ch.isalpha() for ch in name) or set(name) & set("={}"):
+        return None
+    return name
+
+
+def starring_names(value: str | None) -> list[tuple[str, str]]:
+    """The names in a Starring field, in order: (linked article title or the name, shown name).
+    Handles the usual forms: ``{{Plainlist|* [[A]] * [[B]]}}``, ``{{ubl|[[A]]|B}}``, ``[[A]]<br />[[B]]``."""
+    if not value:
+        return []
+    text = html.unescape(_drop_templates(value, FOOTNOTES))
+    links: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        links.append(m[1])
+        return f"\x00{len(links) - 1}\x00"
+
+    text = TAG_RE.sub("", BR_RE.sub("\n", LINK_RE.sub(keep, text)))
+    out: list[tuple[str, str]] = []
+    template_name = False  # the next piece is a template's name ("Plainlist"), not a person's
+    for piece in NAME_SPLIT_RE.split(text):
+        if piece == "{{":
+            template_name = True
+            continue
+        if piece is None or not piece.strip():
+            continue
+        is_name_of_template, template_name = template_name, False
+        ids = [int(k) for k in SENTINEL_RE.findall(piece)]
+        if ids:
+            out += [n for n in (_link_name(links[k]) for k in ids) if n]
+        elif not is_name_of_template and (name := _plain_name(piece)):
+            out.append((name, name))
+    return out
+
+
+def name_key(name: str | None) -> str:
+    """A name reduced to its letters and digits, without accents or case: "Zoë Saldaña" and
+    "Zoe Saldana", "Robert Downey Jr." and "Robert Downey, Jr." match."""
+    folded = unicodedata.normalize("NFKD", name or "")
+    return "".join(ch for ch in folded if ch.isalnum() and not unicodedata.combining(ch)).casefold()
+
+
+def match_starring(starring: list[tuple[str, str]], actors: list[str], names: dict[str, str | None]
+                   ) -> tuple[list[str], list[str]]:
+    """The film's actors named in its Starring list, in that list's order, and the list's names
+    that match none of them. A name matches an actor whose label has the same ``name_key`` as the
+    shown name or the linked article's title; ``actors`` is in billing order, so of two actors
+    with the same name the higher-billed one is taken."""
+    index: dict[str, str] = {}
+    for qid in actors:
+        key = name_key(names.get(qid))
+        if key:
+            index.setdefault(key, qid)
+    order: list[str] = []
+    unmatched: list[str] = []
+    for title, shown in starring:
+        qid = next((index[k] for k in (name_key(shown), name_key(title)) if k in index), None)
+        if qid is None:
+            unmatched.append(shown)
+        elif qid not in order:
+            order.append(qid)
+    return order, unmatched
+
+
 # --- credits -------------------------------------------------------------------
 
 def _ordinal(value: str | None) -> int | None:
@@ -209,8 +452,11 @@ def _usable(statements: list) -> list:
     return [s for s in statements if s[0] and QID_RE.match(s[0]) and s[1] != "deprecated"]
 
 
-def film_credits(title_id: str, rec: dict) -> list[dict]:
-    """One film's credit rows: directors, then actors in billing order."""
+def film_credits(title_id: str, rec: dict, starring: list[tuple[str, str]] | None = None,
+                 names: dict[str, str | None] | None = None, unmatched: list[str] | None = None) -> list[dict]:
+    """One film's credit rows: directors, then actors in billing order. ``starring`` is the
+    film's Wikipedia Starring list (``starring_names``), matched to the cast by ``names``
+    (person -> label); its names that match no actor are added to ``unmatched``."""
     rows = []
     directors: list[str] = []
     for qid, _, _ in _usable(rec.get("P57", [])):
@@ -226,10 +472,16 @@ def film_credits(title_id: str, rec: dict) -> list[dict]:
             actors[qid] = _ordinal(ordinal)
         elif actors[qid] is None:
             actors[qid] = _ordinal(ordinal)
-    order = sorted(enumerate(actors.items()), key=lambda x: (x[1][1] is None, x[1][1] or 0, x[0]))
-    for billing, (_, (qid, ordinal)) in enumerate(order, 1):
+    ranked = [qid for _, (qid, _) in sorted(enumerate(actors.items()),
+                                             key=lambda x: (x[1][1] is None, x[1][1] or 0, x[0]))]
+    stars, missed = match_starring(starring or [], ranked, names or {})
+    if unmatched is not None:
+        unmatched += missed
+    starred = set(stars)
+    for billing, qid in enumerate(stars + [q for q in ranked if q not in starred], 1):
+        source = BILLED_BY[0] if qid in starred else BILLED_BY[1] if actors[qid] is not None else BILLED_BY[2]
         rows.append({"title_id": title_id, "person_id": qid, "role": ACTOR, "billing": billing,
-                     "billing_source": "p1545" if ordinal is not None else "statement_order"})
+                     "billing_source": source})
     return rows
 
 
@@ -237,16 +489,16 @@ def film_credits(title_id: str, rec: dict) -> list[dict]:
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # "claims" or "people"
+    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE or WIKIPEDIA
     stamp: str
-    qids: tuple[str, ...]
+    qids: tuple[str, ...]  # film ids; article titles for WIKIPEDIA
     path: Path
 
 
 def cached_entries() -> list[Entry]:
     """Every complete credits answer in the raw cache, oldest month first."""
     out = []
-    for url in (API, wd.ENDPOINT):
+    for url in (API, wd.ENDPOINT, WIKIPEDIA_API):
         directory = paths.data_raw() / "http" / (urlsplit(url).hostname or "")
         if not directory.is_dir():
             continue
@@ -266,27 +518,65 @@ def _covered(entries: list[Entry], kind: str, stamp: str) -> set[str]:
     return {q for e in entries if e.kind == kind and e.stamp == stamp for q in e.qids}
 
 
+def _articles(path: Path, qids) -> dict[str, str | None]:
+    """Film -> its English Wikipedia article (None when it has none), from a claims answer."""
+    recs = load_claims(path)
+    return {q: recs[q].get(SITE) for q in qids if q in recs}
+
+
+def month_articles(entries: list[Entry], stamp: str) -> dict[str, str | None]:
+    """Film -> article, for the films this month's claims have answered."""
+    out: dict[str, str | None] = {}
+    for e in entries:
+        if e.kind == CLAIMS and e.stamp == stamp:
+            out.update(_articles(e.path, e.qids))
+    return out
+
+
+def _wikipedia_pending(qids, articles: dict[str, str | None], pages: set[str]) -> list[str]:
+    """Films whose Starring list this month still lacks: their claims aren't fetched yet, or name an
+    article not fetched yet. A film with no article needs nothing."""
+    return [q for q in qids if q not in articles or (articles[q] and articles[q] not in pages)]
+
+
 def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, log=print) -> dict:
     """Fetch what this month's cache lacks, biggest films first, until the deadline or an error."""
     entries = cached_entries()
     position = {q: i for i, q in enumerate(qids)}
+    articles = month_articles(entries, stamp)
+    pages = _covered(entries, WIKIPEDIA, stamp)
     plan = []
-    for kind, size in (("claims", CLAIMS_BATCH), ("people", PEOPLE_BATCH)):
-        have = _covered(entries, kind, stamp)
-        need = [q for q in qids if q not in have]
+    for kind, size in ((CLAIMS, CLAIMS_BATCH), (PEOPLE, PEOPLE_BATCH), (WIKIPEDIA, WIKIPEDIA_BATCH)):
+        if kind == WIKIPEDIA:
+            need = _wikipedia_pending(qids, articles, pages)
+        else:
+            have = _covered(entries, kind, stamp)
+            need = [q for q in qids if q not in have]
         plan += [(position[need[i]], kind, need[i:i + size]) for i in range(0, len(need), size)]
-    plan.sort(key=lambda p: (p[0], p[1]))  # claims before people for the same films
+    plan.sort(key=lambda p: (p[0], KIND_ORDER[p[1]]))  # a batch's claims first: they name its articles
     stats = {"planned": len(plan), "done": 0, "stopped": None}
     for _, kind, batch in plan:
+        if kind == WIKIPEDIA:
+            # The articles this batch's claims name, now that they're fetched. A film whose claims
+            # another batch fetches later is left for the next run.
+            titles = list(dict.fromkeys(t for q in batch if (t := articles.get(q)) and t not in pages))
+            if not titles:
+                stats["planned"] -= 1
+                continue
         if time.monotonic() >= deadline:
             stats["stopped"] = "time budget"
             break
         try:
-            if kind == "claims":
-                fetcher.fetch(claims_url(batch, stamp), suffix=".json", validate=validate_claims,
-                              reduce=reduce_claims)
-            else:
+            if kind == CLAIMS:
+                path = fetcher.fetch(claims_url(batch, stamp), suffix=".json", validate=validate_claims,
+                                     reduce=reduce_claims)
+                articles.update(_articles(path, batch))
+            elif kind == PEOPLE:
                 fetcher.fetch(people_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
+            else:
+                fetcher.fetch(wikipedia_url(titles, stamp), suffix=".json", validate=validate_wikipedia,
+                              reduce=reduce_wikipedia)
+                pages.update(titles)
         except FetchDisabledError:
             stats["stopped"] = "fetching disabled"
             break
@@ -301,10 +591,10 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
 
 
 def prune(entries: list[Entry], keep_stamp: str) -> int:
-    """Delete cached credits answers from months other than ``keep_stamp``."""
+    """Delete cached credits answers from months other than ``keep_stamp``, and legacy claims."""
     removed = 0
     for e in entries:
-        if e.stamp != keep_stamp:
+        if e.stamp != keep_stamp or e.kind == LEGACY_CLAIMS:
             e.path.with_name(e.path.name + ".meta.json").unlink(missing_ok=True)
             e.path.unlink(missing_ok=True)
             removed += 1
@@ -338,22 +628,33 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     wanted_set = set(wanted)
     claims: dict[str, tuple[str, dict]] = {}
     people: dict[str, dict] = {}
-    for e in entries:  # oldest month first: the newest answer wins
-        if e.kind == "claims" and wanted_set.intersection(e.qids):
+    pages: dict[str, str | None] = {}  # article -> its Starring field
+    redirects: dict[str, str] = {}
+    # Oldest month first, and a month's legacy claims before its own: the newest answer wins.
+    for e in sorted(entries, key=lambda e: (e.stamp, e.kind == CLAIMS)):
+        if e.kind in (CLAIMS, LEGACY_CLAIMS) and wanted_set.intersection(e.qids):
             for key, rec in load_claims(e.path).items():
                 if key in wanted_set:
                     claims[key] = (e.stamp, rec)
-        elif e.kind == "people" and wanted_set.intersection(e.qids):
+        elif e.kind == PEOPLE and wanted_set.intersection(e.qids):
             people.update(parse_people(wd.parse_sparql_json(e.path.read_bytes())))
+        elif e.kind == WIKIPEDIA:
+            doc = load_wikipedia(e.path)
+            redirects.update(doc["redirects"])
+            pages.update(doc["pages"])
     if not claims and stats["stopped"] == "fetching disabled":
         raise FetchDisabledError("Wikidata credits are not cached in data/raw/ (they are fetched in CI)")
 
-    current = _covered(entries, "claims", stamp) & _covered(entries, "people", stamp)
-    complete = wanted_set <= current
+    current = _covered(entries, CLAIMS, stamp) & _covered(entries, PEOPLE, stamp)
+    pending = _wikipedia_pending(wanted, month_articles(entries, stamp), _covered(entries, WIKIPEDIA, stamp))
+    complete = wanted_set <= current and not pending
     pruned = prune(entries, stamp) if complete else 0
 
+    names = {q: p.get("name") for q, p in people.items()}
     rows: list[dict] = []
     no_data, missing_items, stale, voice_films = [], [], 0, 0
+    wiki = {"films_with_article": 0, "films_with_starring": 0, "starring_names": 0, "starring_unmatched": 0,
+            "starring_unmatched_examples": []}
     for f in films:
         got = claims.get(f.qid)
         if got is None:
@@ -365,7 +666,15 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
             missing_items.append(f)
             continue
         voice_films += len(_usable(rec.get("P725", []))) > len(_usable(rec.get("P161", [])))
-        rows.extend(film_credits(f.title_id, rec))
+        starring = starring_names(_starring_field(rec.get(SITE), pages, redirects))
+        wiki["films_with_article"] += bool(rec.get(SITE))
+        wiki["films_with_starring"] += bool(starring)
+        wiki["starring_names"] += len(starring)
+        unmatched: list[str] = []
+        rows.extend(film_credits(f.title_id, rec, starring, names, unmatched))
+        wiki["starring_unmatched"] += len(unmatched)
+        room = 30 - len(wiki["starring_unmatched_examples"])
+        wiki["starring_unmatched_examples"] += [f"{f.title}: {n}" for n in unmatched[:max(room, 0)]]
     credits = (pl.DataFrame(rows, schema=CREDITS_SCHEMA)
                .sort("title_id", "role", "billing", "person_id", nulls_last=True))
     person_ids = sorted(set(credits["person_id"].to_list()))
@@ -373,7 +682,18 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
                              schema=PEOPLE_SCHEMA)
     report = _report(films, credits, people_df, stamp, today, stats, complete, stale, no_data, missing_items,
                      voice_films, pruned, fetcher)
+    report["wikipedia"] = {**wiki, "films_pending": len(pending), "films_billed_from_starring": int(
+        credits.filter(pl.col("billing_source") == BILLED_BY[0])["title_id"].n_unique())}
     return Credits(people_df, credits, report)
+
+
+def _starring_field(title: str | None, pages: dict[str, str | None], redirects: dict[str, str]) -> str | None:
+    """The cached Starring field of an article, following the answer's title normalization and redirects."""
+    for _ in range(5):
+        if not title or title in pages:
+            break
+        title = redirects.get(title)
+    return pages.get(title) if title else None
 
 
 def _titles_line(f: Film) -> dict:
@@ -405,7 +725,7 @@ def _report(films, credits, people, stamp, today, stats, complete, stale, no_dat
         "credits": credits.height,
         "director_credits": int((credits["role"] == DIRECTOR).sum()),
         "actor_credits": int((credits["role"] == ACTOR).sum()),
-        "billing_source": {k: int((credits["billing_source"] == k).sum()) for k in ("p1545", "statement_order")},
+        "billing_source": {k: int((credits["billing_source"] == k).sum()) for k in BILLED_BY},
         "people": people.height,
         "people_with_imdb_id": int(people["imdb_id"].is_not_null().sum()),
         "people_without_name": int(people["name"].is_null().sum()),
@@ -467,5 +787,8 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"{r['credits']} credits, {r['people']} people; {r['films_with_director_share']:.1%} of films have a "
           f"director, {r['films_with_top_billed_cast_share']:.1%} at least {TOP_BILLED} cast; "
           f"{len(r['top_without_director'])} of the top {TOP_TITLES} have no director; "
+          f"billed from a Wikipedia Starring list: {r['wikipedia']['films_billed_from_starring']} films "
+          f"({r['wikipedia']['starring_unmatched']} of {r['wikipedia']['starring_names']} names matched no cast "
+          f"member; {r['wikipedia']['films_pending']} films' lists not fetched this month); "
           f"{r['network_requests']} requests; fetch {r['fetch']}")
     return out

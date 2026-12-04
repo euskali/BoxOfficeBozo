@@ -28,7 +28,8 @@ etl/                      Python 3.12 uv project
       bom_weekend.py      2017→present weekend charts from archives only (Wayback first, Common Crawl second)
       wikidata.py         films, IMDb IDs (P345), legacy Mojo IDs (P1237); CC0, via QLever
       credits.py          directors (P57), cast (P161) and voice actors (P725) of the matched films, in statement order
-                          (Wikidata API), and the people's names and IMDb IDs (QLever); runs after match.py
+                          (Wikidata API), the people's names and IMDb IDs (QLever), and the billing order of each
+                          film article's Starring list (Wikipedia API); runs after match.py
       cpi.py              CPI-U monthly, BLS series CUUR0000SA0 (public domain), from the BLS Public Data API v1
     match.py              release → title matching via Wikidata + overrides; builds titles.parquet
     cume.py               M5: each period's gross in CPI dollars and admissions; builds title_cume.parquet
@@ -99,7 +100,7 @@ The repo is public, so it holds **code, docs, and cited manual CSVs only**. No s
 - A baseline with a published lifetime admissions estimate (`admissions_estimates.csv`) takes its admissions from it: the estimate less what the title's charts count up to the estimate's date. Its CPI dollars use the CPI of the first year, from its release to 1981, whose average ticket price reaches the baseline's gross per admission. Other baselines are priced at their release year.
 
 **`people.parquet`** `person_id` (Wikidata QID) · `imdb_id` (nconst from Wikidata P345, nullable) · `name` (Wikidata English label)
-**`credits.parquet`** `title_id` · `person_id` · `role` (`director` | `actor`) · `billing` (int, 1 = top billed: actors with a P1545 series-ordinal qualifier first, in ordinal order, then the rest in Wikidata statement order; null for directors) · `billing_source` (`p1545` | `statement_order`, where that actor's place came from; null for directors)
+**`credits.parquet`** `title_id` · `person_id` · `role` (`director` | `actor`) · `billing` (int, 1 = top billed: actors named in the film's Wikipedia Starring list first, in its order, then those with a P1545 series-ordinal qualifier, in ordinal order, then the rest in Wikidata statement order; null for directors) · `billing_source` (`wikipedia` | `p1545` | `statement_order`, where that actor's place came from; null for directors)
 **`cpi.parquet`** `month` (first of the month) · `cpi` (CPI-U, 1982–84 = 100) · `is_interpolated` (a month BLS published no index for, filled between its neighbours)  **`ticket_prices.parquet`** `year` · `avg_price` · `source` (the citation; "interpolated between Y1 and Y2" or "carried forward from Y" otherwise) · `is_interpolated` (true for every year that isn't a sourced figure)
 
 Credits and titles come from **Wikidata (CC0)**, not the IMDb datasets. IMDb's non-commercial terms say the data "must not be altered/republished/resold/repurposed to create any kind of online/offline database of movie information", which a public site would do. IMDb IDs appear only as identifiers, read from Wikidata P345.
@@ -177,7 +178,7 @@ Credits and titles come from **Wikidata (CC0)**, not the IMDb datasets. IMDb's n
     - The late runs of *Dune*, *The Thing* and *Pride & Prejudice* stayed unmatched because each title has two earlier films. A late run now joins the release of its title that opened within a year of its own opening.
 
 ### M4 — Credits and people (Wikidata)
-- Directors from P57 and cast from P161 on the matched film items. `wbgetentities` returns claims in statement order. Billing = the P1545 (series ordinal) qualifier when present, else statement order. Store `billing_source` so the UI and checks can tell them apart.
+- Directors from P57 and cast from P161 on the matched film items. `wbgetentities` returns claims in statement order. Billing = the order of the film's Wikipedia Starring list for the actors it names, then the P1545 (series ordinal) qualifier when present, else statement order. Store `billing_source` so the UI and checks can tell them apart.
 - People: `person_id` = QID, `name` = English label, `imdb_id` = the person's P345 `nm` id when present.
 - Actor rollup rule (configurable; default **top 4 billed**). Directors: all credited directors.
 - `checks.py` reports the share of titles with ≥1 director and ≥4 cast, and warns on top-1,000 titles with no director.
@@ -186,8 +187,13 @@ Credits and titles come from **Wikidata (CC0)**, not the IMDb datasets. IMDb's n
   - Animated films list their cast as voice actors (P725), not cast members (P161): Toy Story, Frozen and Toy Story 3 have no P161 at all, and Shrek 2's only one has no value. A film's cast is its longer list of the two, then anyone only in the other. Tom Hanks is Toy Story's first P725 statement.
   - Statement order isn't in RDF, so QLever can't give it. `wbgetentities` (www.wikidata.org, 50 items a request) does, but it returns every claim of every film: 11 MB for the 50 biggest films, about 1.4 GB for all 16,180 matched ones. `fetch.py` can now *reduce* an answer before caching it, and only the P57, P161 and P725 statements (value, rank, P1545) are kept: 0.5% of the size. The meta file records the original's size and hash.
   - Names and IMDb person ids come from QLever, 200 films a query (about 8 s and a 4 kB URL for the 200 biggest). Statements use `p:`/`ps:`, not `wdt:`, so a film whose cast has one preferred statement still returns everyone.
-  - Requests carry the month (`requestid` for the API, a `# BoxOfficeBozo Wikidata credits YYYY-MM` comment for QLever), so credits refresh monthly, like the M3 snapshot: 324 API requests and 81 queries, about 40 minutes. Films go biggest first, under a 45-minute budget (`BOFFO_CREDITS_MINUTES`) that also stops 300 minutes into the build (`BOFFO_BUILD_MINUTES`, the job times out at 330). A film not fetched yet this month keeps its newest older answer, and older months are deleted once the current one is complete. New films during a month get requests of their own, so cached ones stay valid.
+  - Requests carry the month (`requestid` for the API, a `# BoxOfficeBozo Wikidata credits YYYY-MM` comment for QLever), so credits refresh monthly, like the M3 snapshot: 324 API requests and 81 queries, about 40 minutes. Films go biggest first, under a 45-minute budget (60 since Dec 2026; `BOFFO_CREDITS_MINUTES`) that also stops 300 minutes into the build (`BOFFO_BUILD_MINUTES`, the job times out at 330). A film not fetched yet this month keeps its newest older answer, and older months are deleted once the current one is complete. New films during a month get requests of their own, so cached ones stay valid.
   - P1545 ordinals are on 641 of 2,694 actor credits (24%) in a sample of 105 films (the 50 biggest, 50 at random, and the accept films), mostly recent studio films, and can disagree with statement order (The Force Awakens: Ford, Hamill, Fisher). Without them, statement order usually follows billing (Titanic, Avatar, Forrest Gump) but not always: Frozen's voice cast and Jurassic Park's cast were entered roughly alphabetically. Fixing the order upstream (adding P1545) is the remedy. `billing_source` says which applied, so M6's top-4 rule and the UI can tell.
+- *Learned (Dec 2026), billing from Wikipedia:*
+  - Statement order is often far from billing: Psycho's lists Anthony Perkins, Janet Leigh and Vera Miles 12th to 14th, so the film page's Starring line and the top-4 rule left them out. In the 60 biggest films, about 8 top 4s missed a star (The Hunger Games and Catching Fire without Jennifer Lawrence, Dead Man's Chest without Johnny Depp, Jurassic Park without Laura Dern, Frozen led by Paul Briggs).
+  - Archived Box Office Mojo film pages list "Actors", but not in billing order (The Force Awakens: John Boyega first, Harrison Ford 8th), so they can't fix it.
+  - Each film article's `{{Infobox film}}` Starring field lists the stars in billing order (Wikipedia's film style guide asks for the poster's order). In a sample of 67 big films, all had one, 537 of its 567 names matched one of the film's first 30 Wikidata cast members by name, and 31 of the 67 top 4s changed, each toward the poster billing (Top Gun: Maverick gains Miles Teller and Jon Hamm; The Last Jedi starts with Mark Hamill and Carrie Fisher).
+  - So `credits.py` now asks `wbgetentities` for each film's `enwiki` sitelink too, reads the articles' lead sections from the Wikipedia API (50 a request, about 340 a month, right after each batch's claims) and caches only the Starring field. Names match the cast by their letters and digits, without accents or case (`name_key`), by the shown name or the linked article's title ("Beyoncé Knowles-Carter" links to "Beyoncé"); a name matching no cast member is reported and left out. The credits budget is 60 minutes now. Claims cached before the change are *legacy*: they stand in until the month's new ones are fetched, then go.
 
 ### M5 — Inflation and admissions
 - CPI-U monthly from BLS (series `CUUR0000SA0`, U.S. city average, not seasonally adjusted, 1913 onward; public domain, cite BLS), fetched in CI into `cpi.parquet`. Use the BLS Public Data API (v1 needs no key but allows 10 years per query and 25 queries per day, so about 12 calls cover 1913 onward) or the `download.bls.gov` flat file. Don't use FRED: its terms bar scraping and caching its content.
@@ -277,7 +283,7 @@ Worldwide/international, daily grosses, pre-1982 week-by-week history, studio/fr
 | Decision | Default |
 |---|---|
 | Re-releases | Grouped into the title's lifetime total (Mojo convention); release-level view available on the film page |
-| Actor credit rule | Top 4 billed (Wikidata P1545 ordinal, else statement order) |
+| Actor credit rule | Top 4 billed (Wikipedia Starring order, then Wikidata P1545 ordinal, then statement order) |
 | Credits source | Wikidata (CC0); IMDb datasets not used (their terms forbid republishing as a database) |
 | Takedown contact | GitHub issue using the "Takedown or correction request" template |
 | Weekend estimates vs actuals | Prefer actuals; store an `is_estimate` flag |

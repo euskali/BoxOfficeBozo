@@ -59,6 +59,19 @@
       "citation_hosts": ["www.wikidata.org"]
     },
     {
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "label": "Wikipedia",
+      "url": "https://en.wikipedia.org/",
+      "terms": "CC BY-SA 4.0",
+      "footer_note": "CC BY-SA",
+      "gives": "the billing order of each film's stars, from the Starring list on its page, read through the Wikipedia API.",
+      "notice": "Billing order: Wikipedia",
+      "hosts": ["en.wikipedia.org"],
+      "cited_as": [],
+      "citation_hosts": []
+    },
+    {
       "id": "bls",
       "name": "Bureau of Labor Statistics",
       "label": "U.S. Bureau of Labor Statistics",
