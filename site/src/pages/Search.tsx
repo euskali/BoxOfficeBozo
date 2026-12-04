@@ -22,9 +22,9 @@ export default function Search() {
     <>
       <PageHead section="Search" crumbs={[{ label: 'Search' }]} title={text ? `Search: ${text}` : 'Search'}>
         <p>
-          Films and people whose names have a word starting with what you typed. Punctuation, accents and
-          capitals don&rsquo;t matter, so &ldquo;et&rdquo; finds E.T. and &ldquo;amelie&rdquo; finds Amélie. Films
-          are listed biggest first; people by how many films they&rsquo;re credited on.
+          Films and people with a word in their name that starts with what you typed. Punctuation, accents
+          and capitals don&rsquo;t matter, so &ldquo;et&rdquo; finds E.T. and &ldquo;amelie&rdquo; finds Amélie.
+          Films are listed biggest first, and people by how many films they&rsquo;re credited on.
         </p>
       </PageHead>
       {!text && <p>Type a film or a name into the search box.</p>}

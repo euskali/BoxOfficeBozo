@@ -148,7 +148,7 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
         </ul>
       </div>
       <p id={helpId} className="mb-0 mt-1 text-small text-muted">
-        Arrow keys pick a match; Enter opens it. Press / to search from anywhere.
+        Arrow keys pick a match and Enter opens it. Press / to search from anywhere.
       </p>
       <p className="sr-only" role="status">
         {showList && q.rows ? `${films} films and ${people} people found` : ''}

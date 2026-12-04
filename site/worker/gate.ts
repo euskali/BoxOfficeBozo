@@ -557,7 +557,7 @@ a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
-<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><div class="tag">Box office history, as it happened</div></header>
+<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><div class="tag">All-time box office charts for any date since 1982</div></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>

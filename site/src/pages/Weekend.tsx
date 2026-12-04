@@ -49,10 +49,8 @@ export default function Weekend() {
         docTitle={weekend ? `Weekend of ${shortDay(weekend)}` : 'Weekend charts'}
       >
         <p>
-          The weekend chart as it was published, for any weekend from January 1982 to the most recent one:
-          each film&rsquo;s rank, its gross for the weekend, the change from the weekend before, its theater
-          count and its running total. Pick a date and we&rsquo;ll show the chart for the weekend ending on or
-          before it.
+          The chart for any weekend from January 1982 to the latest one. Pick a date and you get the
+          weekend that ended on or before it.
         </p>
       </PageHead>
 

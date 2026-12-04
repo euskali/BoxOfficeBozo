@@ -231,7 +231,7 @@ function Directory() {
     {
       tile: 't1',
       icon: 'clock',
-      main: { to: `/leaderboard?date=${ago(40)}`, label: 'The time machine' },
+      main: { to: `/leaderboard?date=${ago(40)}`, label: 'Old leaderboards' },
       sub: [40, 30, 20, 10].map((y) => ({
         to: `/leaderboard?date=${ago(y)}`,
         label: ago(y).slice(0, 4),
@@ -286,13 +286,13 @@ export default function Home() {
   useTitle(null)
   return (
     <>
-      <SectionBar>Welcome</SectionBar>
-      <h1>Box office history, as it happened</h1>
+      <SectionBar>Home</SectionBar>
+      <h1>Welcome to BoxOfficeBozo</h1>
       <p>
-        Welcome, traveler! BoxOfficeBozo is a time machine for the movies. Pick any date since 1982 and see
-        the all-time box office lists exactly as they stood that day: by gross in the dollars of the day,
-        by gross adjusted for inflation, or by estimated tickets sold. Look up any film to watch it climb
-        the charts, or any director or actor to see their career total on any date.
+        This site shows the all-time box office lists the way they looked on any date since 1982. Pick a
+        date and rank the films by gross, by gross adjusted for inflation, or by tickets sold. Every film
+        has a page that shows how it moved up the list, and directors and actors have career totals for
+        any date too.
       </p>
       <hr />
       <div className="box mb-3 p-2">

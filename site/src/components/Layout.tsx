@@ -41,11 +41,11 @@ const NEWS = [
   },
   {
     date: 'Dec 3 2026',
-    text: 'Older films join the lists! The Sound of Music, The Exorcist, Snow White and about 140 more pre-1982 hits now count from 1982 on, with their re-issues.',
+    text: 'Older films are on the lists now. The Sound of Music, The Exorcist, Snow White and about 140 more hits from before 1982 count, along with their re-issues.',
   },
-  { date: 'Dec 3 2026', text: 'A new look! The whole site is under the big top now: a sign out front, bright buttons, same numbers.' },
-  { date: 'Nov 25 2026', text: 'New data notes on the About page: where every number comes from, on what terms, and what is still rough.' },
-  { date: 'Nov 24 2026', text: 'The time machine is open! Leaderboards, film and people pages, and weekend charts for any date since 1982.' },
+  { date: 'Dec 3 2026', text: 'New look. There is a sign out front and the buttons are brighter. The numbers did not change.' },
+  { date: 'Nov 25 2026', text: 'The About page has data notes now. They say where the numbers come from and what is still rough.' },
+  { date: 'Nov 24 2026', text: 'The site is up. Leaderboards, film and people pages, and weekend charts for any date since 1982.' },
   { date: 'Nov 5 2026', text: 'Site scaffolded. Hello 1999!' },
 ]
 
@@ -144,7 +144,7 @@ function Marquee() {
         <div className="marquee-name">
           BoxOfficeB<span className="nose">o</span>zo
         </div>
-        <div className="marquee-tag">Box office history, as it happened</div>
+        <div className="marquee-tag">All-time box office charts for any date since 1982</div>
         <span className="burst marquee-stamp" aria-hidden="true">
           ANY
           <br />

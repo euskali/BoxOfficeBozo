@@ -29,9 +29,9 @@ export default function Films() {
         title={letter ? `Films: ${letter === '#' ? 'numbers and symbols' : letter}` : 'Films A to Z'}
       >
         <p>
-          Every film in our weekend charts since 1982, plus the major older films whose earlier totals we
-          have sourced. Titles file under their first word, skipping a leading &ldquo;The&rdquo;, &ldquo;A&rdquo; or
-          &ldquo;An&rdquo;. Pick a letter, or use the search box to jump straight to a film.
+          Every film that made our weekend charts since 1982, plus the big older films we have earlier
+          totals for. Titles go under their first word, not counting &ldquo;The&rdquo;, &ldquo;A&rdquo; or
+          &ldquo;An&rdquo;. Pick a letter or use the search box.
         </p>
       </PageHead>
       <LetterBar current={letter} />

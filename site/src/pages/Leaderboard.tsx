@@ -72,9 +72,9 @@ export default function Leaderboard() {
     <>
       <PageHead section="All-Time Leaderboard" crumbs={[{ label: 'Leaderboard' }]} title="All-time domestic box office, as of any date">
         <p>
-          The top films of all time at US and Canadian theaters, ranked as the lists stood on the date you
-          pick. Switch between box office gross in the dollars of the day, gross adjusted for inflation, and
-          estimated tickets sold, and see how each film moved since the same date a year before.
+          The top films of all time in US and Canadian theaters, as of the date you pick. You can rank them
+          by gross, by gross adjusted for inflation, or by estimated tickets sold. Each film also shows how
+          far it moved in the year before that date.
         </p>
       </PageHead>
 

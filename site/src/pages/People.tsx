@@ -34,10 +34,9 @@ export default function People() {
     <>
       <PageHead section="People" crumbs={[{ label: 'People' }]} title="Top directors and actors, as of any date">
         <p>
-          Career box office for every director and actor in our charts, as it stood on the date you
-          pick. A director&rsquo;s total adds up every film they directed; an actor&rsquo;s adds up the films
-          they were billed in the top {TOP_BILLED} of. Billing comes from the Starring lists on Wikipedia.
-          Use the search box to find anyone.
+          Career totals for directors and actors, as of the date you pick. A director gets every film they
+          directed. An actor gets the films they were billed in the top {TOP_BILLED} of, going by the
+          Starring lists on Wikipedia. Use the search box to find anyone.
         </p>
       </PageHead>
 
