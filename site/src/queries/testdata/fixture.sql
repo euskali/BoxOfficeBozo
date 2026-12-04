@@ -15,6 +15,12 @@
 -- no value in those measures: the leaderboard leaves it out and its timeline rank is NULL.
 -- golf ("The Golf Picture") and hotel ("9 Hotel Nights") never charted: they have titles rows
 -- only, for browsing (G and #) and search.
+-- india ("Unmatched India Picture", bb_india) is a release that wasn't matched to a film. It
+-- charted 2nd on 1990-01-07 and 1990-01-14, and its running total went down from 60 to 55, for
+-- the data checks. It has no title_cume rows, so the rankings above leave it out.
+-- Data checks: 5 charts from 1990-01-07 to 1995-06-04; 278 Sundays without one (1990-01-21 to
+-- 1990-12-30 and 1991-01-20 to 1995-05-28); 1 chart with an estimate (1995-06-04). Latest totals
+-- add up to 300 + 400 + 300 + 1000 + 55 = 2055, of which india's 55 is unmatched.
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -26,7 +32,8 @@ INSERT INTO titles VALUES
     ('test_echo', NULL, 'Test Film Echo', 1975, NULL, NULL, NULL, NULL, 250, true, 'A fictional citation'),
     ('test_foxtrot', NULL, 'Test Film Foxtrot', 1993, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
     ('test_golf', NULL, 'The Golf Picture', 1996, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
-    ('test_hotel', NULL, '9 Hotel Nights', 1997, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+    ('test_hotel', NULL, '9 Hotel Nights', 1997, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+    ('bb_india', NULL, 'Unmatched India Picture', 1990, DATE '1990-01-05', 'Nowhere Films', NULL, NULL, NULL, NULL, NULL);
 
 CREATE TABLE title_cume (title_id VARCHAR, as_of DATE, cume_nominal BIGINT, cume_cpi DOUBLE,
                          cume_admissions DOUBLE, baseline BOOLEAN);
@@ -69,23 +76,27 @@ INSERT INTO credits VALUES
 
 CREATE TABLE releases (release_id VARCHAR, title_id VARCHAR, label VARCHAR, release_date DATE,
                        title VARCHAR, distributor VARCHAR, first_weekend DATE, last_weekend DATE,
-                       weekends INTEGER, is_rerelease BOOLEAN, source VARCHAR);
+                       weekends INTEGER, is_rerelease BOOLEAN, source VARCHAR, match_method VARCHAR);
 INSERT INTO releases VALUES
     ('rel_alpha', 'test_alpha', NULL, DATE '1990-01-05', 'Test Film Alpha', 'Fictional Pictures',
-     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695'),
+     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'p1237'),
     ('rel_bravo', 'test_bravo', NULL, DATE '1991-01-04', 'Test Film Bravo', 'Imaginary Films',
-     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695'),
+     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'p1237'),
     ('rel_charlie', 'test_charlie', NULL, DATE '1991-01-04', 'Test Film Charlie', 'Fictional Pictures',
-     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695'),
+     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'title_year'),
     ('rel_delta', 'test_delta', 'Special Edition', DATE '1995-06-02', 'Test Film Delta (Special Edition)',
-     'Imaginary Films', DATE '1995-06-04', DATE '1995-06-04', 1, true, 'bom_weekend');
+     'Imaginary Films', DATE '1995-06-04', DATE '1995-06-04', 1, true, 'bom_weekend', 'release_page'),
+    ('rel_india', 'bb_india', NULL, DATE '1990-01-05', 'Unmatched India Picture', 'Nowhere Films',
+     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'unmatched');
 
 CREATE TABLE snapshots (weekend_end DATE, release_id VARCHAR, title_id VARCHAR, rank INTEGER,
                         weekend_gross BIGINT, theaters INTEGER, total_gross BIGINT, weeks INTEGER,
                         source VARCHAR, capture_url VARCHAR, is_estimate BOOLEAN);
 INSERT INTO snapshots VALUES
     (DATE '1990-01-07', 'rel_alpha', 'test_alpha', 1, 100, 10, 100, 1, 'stat695', NULL, false),
+    (DATE '1990-01-07', 'rel_india', 'bb_india', 2, 60, 3, 60, 1, 'stat695', NULL, false),
     (DATE '1990-01-14', 'rel_alpha', 'test_alpha', 1, 200, 12, 300, 2, 'stat695', NULL, false),
+    (DATE '1990-01-14', 'rel_india', 'bb_india', 2, 10, 3, 55, 2, 'stat695', NULL, false),
     (DATE '1991-01-06', 'rel_bravo', 'test_bravo', 1, 200, 20, 200, 1, 'stat695', NULL, false),
     (DATE '1991-01-06', 'rel_charlie', 'test_charlie', 2, 50, 5, 50, 1, 'stat695', NULL, false),
     (DATE '1991-01-13', 'rel_charlie', 'test_charlie', 1, 250, 25, 300, 2, 'stat695', NULL, false),

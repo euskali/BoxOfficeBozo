@@ -50,7 +50,7 @@ site/                     Vite + React + TypeScript + Tailwind v4 + DuckDB-WASM 
                           queries (film*, person, filmography, browse_films, search_index, search,
                           latest_date); engine.json pins DuckDB and its Parquet extension
   src/db/                 store.ts loads the engine and tables on demand; useQuery.ts runs a query
-  src/pages/              Home, Films, Film, Leaderboard, People, Person, Weekend, Search, About
+  src/pages/              Home, Films, Film, Leaderboard, People, Person, Weekend, Search, About, Checks
   scripts/                duckdb-extensions.mjs (self-hosted Parquet extension), spa-fallback.mjs
   public/data/            gitignored; final Parquet built in CI, shipped only in the Pages artifact
   public/duckdb-extensions/  gitignored; DuckDB's Parquet extension, downloaded at build time (pinned SHA-256)

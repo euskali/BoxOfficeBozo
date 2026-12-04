@@ -16,7 +16,8 @@ from conftest import REAL_REPO_ROOT
 QUERIES = REAL_REPO_ROOT / "site" / "src" / "queries"
 NAMES = ("leaderboard", "film_rank_timeline", "person_totals", "weekend_chart", "cpi_factor",
          "latest_date", "film", "film_credits", "film_releases", "film_weekends", "person",
-         "filmography", "browse_films", "search_index", "search")
+         "filmography", "browse_films", "search_index", "search", "checks_summary",
+         "checks_missing_weekends", "checks_totals_backward", "checks_unmatched")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -301,3 +302,41 @@ def test_search_finds_films_and_people_by_word_start(con):
     assert hits("zzz") == []
     row = queries.search(con, "ten")[0]
     assert (row["name"], row["directed"], row["acted"], row["weight"]) == ("Test Actor Ten", 0, 3, 3)
+
+
+# --- Data checks page ------------------------------------------------------------------------
+
+def test_checks_summary_counts_coverage_and_problems(con):
+    assert queries.checks_summary(con) == {
+        "first_weekend": date(1990, 1, 7), "latest_weekend": date(1995, 6, 4), "weekends": 5,
+        "missing_weekends": 278, "estimate_weekends": 1, "backward_rows": 1, "backward_releases": 1,
+        "unmatched_releases": 1, "unmatched_gross": 55, "all_gross": 2055}
+
+
+def test_checks_missing_weekends_come_as_runs(con):
+    assert [(r["first_sunday"], r["last_sunday"], r["weekends"]) for r in queries.checks_missing_weekends(con)] == [
+        (date(1990, 1, 21), date(1990, 12, 30), 50), (date(1991, 1, 20), date(1995, 5, 28), 228)]
+    assert sum(r["weekends"] for r in queries.checks_missing_weekends(con)) ==         queries.checks_summary(con)["missing_weekends"]
+
+
+def test_checks_missing_weekends_count_a_holiday_monday_for_its_sunday(con):
+    con.execute("""INSERT INTO snapshots VALUES (DATE '1990-01-22', 'rel_alpha', 'test_alpha', 1, 5, 12, 305, 3,
+                   'stat695', NULL, false)""")
+    first = queries.checks_missing_weekends(con)[0]
+    assert (first["first_sunday"], first["weekends"]) == (date(1990, 1, 28), 49)
+    assert queries.checks_summary(con)["missing_weekends"] == 277
+
+
+def test_checks_totals_backward_lists_each_drop(con):
+    rows = queries.checks_totals_backward(con)
+    assert [(r["weekend_end"], r["release_id"], r["title_id"], r["title"], r["prev_weekend_end"], r["prev_total"],
+             r["total_gross"], r["drop"]) for r in rows] == [
+        (date(1990, 1, 14), "rel_india", "bb_india", "Unmatched India Picture", date(1990, 1, 7), 60, 55, 5)]
+
+
+def test_checks_unmatched_lists_biggest_first(con):
+    rows = queries.checks_unmatched(con)
+    assert [(r["release_id"], r["title_id"], r["title"], r["first_weekend"], r["weekends"], r["gross"])
+            for r in rows] == [("rel_india", "bb_india", "Unmatched India Picture", date(1990, 1, 7), 2, 55)]
+    assert queries.checks_unmatched(con, limit=0) == []
+

@@ -160,6 +160,32 @@ describe('Browse and search', () => {
   })
 })
 
+describe('Data checks', () => {
+  it('sums up the checks and lists missing weekends, totals that went down and unmatched releases', async () => {
+    renderAt('/about/checks')
+    expect(screen.getByRole('heading', { level: 1, name: 'Data checks' })).toBeInTheDocument()
+    const summary = await screen.findByRole('table', { name: 'Summary' }, TIMEOUT)
+    expect(bodyRows(summary).map((r) => cells(r).slice(0, 2))).toEqual([
+      ['Weekend charts', '5'],
+      ['Weekends with no chart', '278'],
+      ['Charts with Sunday estimates', '1'],
+      ['Running totals that went down', '1'],
+      ['Releases not matched to a film', '1'],
+    ])
+    expect(cells(bodyRows(summary)[4]!)[2]).toBe('2.68% of all the gross')
+    expect(bodyRows(screen.getByRole('table', { name: 'Weekends with no chart' })).map(cells)).toEqual([
+      ['Jan 21 1990', 'Dec 30 1990', '50'],
+      ['Jan 20 1991', 'May 28 1995', '228'],
+    ])
+    const backward = screen.getByRole('table', { name: 'Running totals that went down' })
+    expect(bodyRows(backward).map(cells)).toEqual([['Jan 14 1990', 'Unmatched India Picture', '$60', '$55', '$5', 'STAT 695 dataset']])
+    expect(within(backward).getByRole('link', { name: 'Jan 14 1990' })).toHaveAttribute('href', '/weekend?date=1990-01-14')
+    const unmatched = screen.getByRole('table', { name: 'Releases not matched to a film' })
+    expect(bodyRows(unmatched).map(cells)).toEqual([['1', 'Unmatched India Picture', 'Nowhere Films', 'Jan 7 1990', '2', '$55']])
+    expect(within(unmatched).getByRole('link', { name: 'Unmatched India Picture' })).toHaveAttribute('href', '/film/bb_india')
+  })
+})
+
 describe('Static pages', () => {
   it('shows the data notes and the 9-row construction table on About', () => {
     renderAt('/about')

@@ -31,8 +31,8 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 2 — Keep it current
 - Weekly scheduled run of the deploy workflow (Monday) picks up the latest archived weekend, rebuilds Parquet, and redeploys. In place since M3, early, because it also keeps the Actions download cache from expiring.
-- Data-quality dashboard: unmatched titles, gaps in weekends, totals that went backward.
-- Manual override files reviewed through PRs.
+- ✅ Data-quality dashboard: unmatched titles, gaps in weekends, totals that went backward. The Data checks page (`/about/checks`, Dec 2026) works them out in the browser from the published tables with shared SQL (`site/src/queries/checks_*.sql`), so it is always as current as the last build.
+- ✅ Manual override files reviewed through PRs. `data/manual/*.csv` go through PRs like the code, and CI's `checks.py` rejects rows without a real source.
 
 ## Phase 3 — Deep history (pre-1982)
 - Transcribe Variety / Boxoffice annual "all-time champs" and year-end lists from the Media History Digital Library (Lantern), Boxoffice back issues on the Internet Archive, and Variety anniversary issues.

@@ -2,6 +2,10 @@
 // (etl/boffo_etl/queries.py) run the same text. Parameters are positional ($1, $2, ...), in the
 // order each file's header documents; these builders and the Python wrappers keep that order.
 import browseFilmsSql from './browse_films.sql?raw'
+import checksMissingWeekendsSql from './checks_missing_weekends.sql?raw'
+import checksSummarySql from './checks_summary.sql?raw'
+import checksTotalsBackwardSql from './checks_totals_backward.sql?raw'
+import checksUnmatchedSql from './checks_unmatched.sql?raw'
 import cpiFactorSql from './cpi_factor.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
@@ -162,4 +166,32 @@ export function browseFilms(o: { letter: string; limit?: number; offset?: number
 
 export function search(o: { text: string; limit?: number }): Query {
   return { name: 'search', sql: searchSql, params: [o.text, o.limit ?? 8], tables: ['search_index'] }
+}
+
+// The Data checks page (/about/checks).
+
+export function checksSummary(): Query {
+  return { name: 'checks_summary', sql: checksSummarySql, params: [], tables: ['snapshots', 'releases'] }
+}
+
+export function checksMissingWeekends(): Query {
+  return { name: 'checks_missing_weekends', sql: checksMissingWeekendsSql, params: [], tables: ['snapshots'] }
+}
+
+export function checksTotalsBackward(): Query {
+  return {
+    name: 'checks_totals_backward',
+    sql: checksTotalsBackwardSql,
+    params: [],
+    tables: ['snapshots', 'releases', 'titles'],
+  }
+}
+
+export function checksUnmatched(o: { limit?: number } = {}): Query {
+  return {
+    name: 'checks_unmatched',
+    sql: checksUnmatchedSql,
+    params: [o.limit ?? 100],
+    tables: ['releases', 'snapshots'],
+  }
 }

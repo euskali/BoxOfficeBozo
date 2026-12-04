@@ -129,3 +129,21 @@ def build_search_index(con) -> None:
 
 def search(con, text: str, limit: int = 8) -> list[dict]:
     return run(con, "search", [text, limit])
+
+
+# --- the Data checks page (/about/checks) ---------------------------------------------------
+
+def checks_summary(con) -> dict:
+    return run(con, "checks_summary", [])[0]
+
+
+def checks_missing_weekends(con) -> list[dict]:
+    return run(con, "checks_missing_weekends", [])
+
+
+def checks_totals_backward(con) -> list[dict]:
+    return run(con, "checks_totals_backward", [])
+
+
+def checks_unmatched(con, limit: int = 100) -> list[dict]:
+    return run(con, "checks_unmatched", [limit])
