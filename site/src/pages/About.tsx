@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import PageHead from '../components/PageHead'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
@@ -149,13 +150,13 @@ A: * Films released before 1982 without a baseline
      The tables show a dash.
    * Box Office Mojo's own running totals sometimes go
      down from one weekend to the next. We keep them
-     as charted and flag them in our checks.
+     as charted. The Data checks page lists them.
    * Cast lists come from Wikidata and can be
      incomplete. A star Wikipedia lists but Wikidata
      doesn't have won't show up.
    * Some releases, mostly small ones, couldn't be
      matched to a Wikidata film. They still get a page
-     of their own.
+     of their own, and the Data checks page lists them.
 
 Q: I found a mistake, or want something removed.
 A: Please open a "Takedown or correction request"
@@ -177,7 +178,8 @@ export default function About() {
       <pre className="notes">{FAQ}</pre>
 
       <p>
-        Read the full <a href={`${REPO_URL}/blob/main/DATA_NOTICE.md`}>Data Notice</a>, the{' '}
+        See the <Link to="/about/checks">data checks</Link> for the problems we know about. Read the full{' '}
+        <a href={`${REPO_URL}/blob/main/DATA_NOTICE.md`}>Data Notice</a>, the{' '}
         <a href={`${REPO_URL}/blob/main/docs/DATA_SOURCES.md`}>data sources</a>, or{' '}
         <a href={`${REPO_URL}/issues/new?template=takedown.md`}>report a problem</a>.
       </p>

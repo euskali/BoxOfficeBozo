@@ -37,6 +37,10 @@ const BROWSE = [
 const NEWS = [
   {
     date: 'Dec 3 2026',
+    text: "New Data checks page under About. It lists weekends with no chart, running totals that went down, and releases we couldn't match to a film.",
+  },
+  {
+    date: 'Dec 3 2026',
     text: 'Top billing is fixed. Psycho now starts with Anthony Perkins, and The Hunger Games with Jennifer Lawrence. Billing comes from the Starring lists on Wikipedia.',
   },
   {

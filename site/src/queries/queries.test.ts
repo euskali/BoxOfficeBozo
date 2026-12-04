@@ -12,6 +12,10 @@ import engine from './engine.json'
 import pkg from '../../package.json'
 import {
   browseFilms,
+  checksMissingWeekends,
+  checksSummary,
+  checksTotalsBackward,
+  checksUnmatched,
   cpiFactor,
   DERIVED,
   film,
@@ -285,5 +289,38 @@ describe('browse and search', () => {
       ['person', 'P3', 3],
     ])
     expect(hits('...')).toEqual([])
+  })
+})
+
+describe('data checks', () => {
+  it('counts coverage and problems', () => {
+    expect(run(checksSummary())).toEqual([
+      {
+        first_weekend: '1990-01-07',
+        latest_weekend: '1995-06-04',
+        weekends: 5,
+        missing_weekends: 278,
+        estimate_weekends: 1,
+        backward_rows: 1,
+        backward_releases: 1,
+        unmatched_releases: 1,
+        unmatched_gross: 55,
+        all_gross: 2055,
+      },
+    ])
+  })
+
+  it('lists missing weekends as runs, totals that went down, and unmatched releases', () => {
+    expect(pick(run(checksMissingWeekends()), 'first_sunday', 'last_sunday', 'weekends')).toEqual([
+      ['1990-01-21', '1990-12-30', 50],
+      ['1991-01-20', '1995-05-28', 228],
+    ])
+    expect(
+      pick(run(checksTotalsBackward()), 'weekend_end', 'title_id', 'title', 'prev_weekend_end', 'prev_total', 'total_gross', 'drop'),
+    ).toEqual([['1990-01-14', 'bb_india', 'Unmatched India Picture', '1990-01-07', 60, 55, 5]])
+    expect(pick(run(checksUnmatched()), 'title_id', 'title', 'first_weekend', 'weekends', 'gross')).toEqual([
+      ['bb_india', 'Unmatched India Picture', '1990-01-07', 2, 55],
+    ])
+    expect(run(checksUnmatched({ limit: 0 }))).toEqual([])
   })
 })

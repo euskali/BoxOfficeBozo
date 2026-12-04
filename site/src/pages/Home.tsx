@@ -244,6 +244,7 @@ function Directory() {
       main: { to: '/about', label: 'About the data' },
       sub: [
         { to: '/about', label: 'Data notes' },
+        { to: '/about/checks', label: 'Data checks' },
         { href: NOTICE_URL, label: 'Data Notice' },
         { href: REPO_URL, label: 'GitHub repo' },
       ],
