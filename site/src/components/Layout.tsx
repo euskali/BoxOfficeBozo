@@ -136,7 +136,7 @@ function useSlashToSearch(): void {
   }, [])
 }
 
-/** The sign out front: the name on a white tent under a striped awning, the first o of Bozo a red nose. */
+/** The sign out front: just the name, on a white tent under a striped awning, the first o of Bozo a red nose. */
 function Marquee() {
   return (
     <header className="marquee">
@@ -144,12 +144,6 @@ function Marquee() {
         <div className="marquee-name">
           BoxOfficeB<span className="nose">o</span>zo
         </div>
-        <div className="marquee-tag">All-time box office charts for any date since 1982</div>
-        <span className="burst marquee-stamp" aria-hidden="true">
-          ANY
-          <br />
-          DATE!
-        </span>
       </div>
     </header>
   )

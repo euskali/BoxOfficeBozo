@@ -16,7 +16,7 @@ const SITE = 'BoxOfficeBozo'
 export function useTitle(title: string | null, pending = false): void {
   useEffect(() => {
     if (pending) return
-    document.title = title ? `${title} - ${SITE}` : `${SITE}: All-time box office charts for any date since 1982`
+    document.title = title ? `${title} - ${SITE}` : SITE
   }, [title, pending])
 }
 
