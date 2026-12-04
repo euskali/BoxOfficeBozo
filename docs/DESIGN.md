@@ -14,7 +14,7 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 - Small pixel icons, real 90s clipart and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The home directory's pictures are one-bit Print Shop-size (88×52) pictures from the same discs, shown at their own size. The clown on the sign is one of them too, coloured in MS Paint in the four primaries. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
 
 ## The look: Midway
-The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a clipart clown in a yellow hat beside the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
+The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a clipart clown in a yellow hat right of the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
 
 Midway is light only for now; it has no dark mode yet. The earlier look (navy bars, grey bevels, a dark mode) was called Classic.
 
@@ -51,7 +51,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 ## Layout patterns
 - **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
 - **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
-- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. The clown and "BoxOfficeBozo" in Comic Sans, centred side by side (the clown goes above the name if a phone is too narrow), and nothing else: no tagline, no sticker. Nothing on it moves.
+- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" in Comic Sans with the clown to its right, a little apart, the pair centred (the clown drops under the name if a phone is too narrow), and nothing else: no tagline, no sticker. Nothing on it moves.
 - **Nav pills:** a centred row of six pills, each in its section's colour with a small pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
 - **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
 - **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.

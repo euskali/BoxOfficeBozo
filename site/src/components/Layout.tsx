@@ -146,17 +146,17 @@ function useSlashToSearch(): void {
 }
 
 /**
- * The sign out front: a clown and the name, on a white tent under a striped awning, the first o of
+ * The sign out front: the name and a clown, on a white tent under a striped awning, the first o of
  * Bozo a red nose. The clown is a public file because the login page shows it too.
  */
 function Marquee() {
   return (
     <header className="marquee">
       <div className="marquee-plate marquee-row">
-        <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={57} height={49} />
         <div className="marquee-name">
           BoxOfficeB<span className="nose">o</span>zo
         </div>
+        <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={57} height={49} />
       </div>
     </header>
   )

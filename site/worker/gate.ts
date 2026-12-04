@@ -539,7 +539,7 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
     radial-gradient(circle at 8px 50%, var(--blue) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
     radial-gradient(circle at 24px 50%, var(--green) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
     #ffffff; }
-.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 32px; }
 .clown { flex: none; image-rendering: pixelated; }
 .mark { font: bold 38px/1.1 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif; }
 .nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
@@ -554,11 +554,11 @@ a.button, a.button:visited { display: inline-block; color: var(--ink); backgroun
 a.button:hover { text-decoration: underline; }
 a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (max-width: 380px) { .mark { font-size: 30px; } }
+@media (max-width: 380px) { .mark { font-size: 30px; } .row { column-gap: 12px; } }
 </style>
 </head>
 <body>
-<header class="sign row"><img class="clown" src="/img/clown.gif" alt="" width="57" height="49"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
+<header class="sign row"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><img class="clown" src="/img/clown.gif" alt="" width="57" height="49"></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>
