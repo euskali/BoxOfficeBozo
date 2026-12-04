@@ -41,6 +41,8 @@ class Issue:
 
 Row = dict[str, str]
 Checker = Callable[[Row], str | None]
+# Checks the file's valid rows together: (line, row) pairs in, (line, message) errors out.
+FileChecker = Callable[[list[tuple[int, Row]]], list[tuple[int, str]]]
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class Schema:
     primary_key: Callable[[Row], tuple]
     primary_key_desc: str
     row_checks: tuple[Checker, ...] = field(default_factory=tuple)
+    file_checks: tuple[FileChecker, ...] = field(default_factory=tuple)
 
 
 # --- cell-level helpers --------------------------------------------------
@@ -142,6 +145,47 @@ def _estimate_row(row: Row) -> str | None:
     return None
 
 
+def _alltime_row(row: Row) -> str | None:
+    raw = row["list_date"].strip()
+    try:
+        listed = date.fromisoformat(raw)
+    except ValueError:
+        return f"list_date must be an ISO date (YYYY-MM-DD), got {raw!r}"
+    err = _int_in(row, "rank", 1, None) or _int_in(row, "amount_usd", 1, None)
+    if not err and row["year"].strip():
+        err = _int_in(row, "year", 1890, listed.year)
+    if err:
+        return err
+    rental = row["is_rental"].strip()
+    if rental not in ("true", "false"):
+        return f"is_rental must be 'true' or 'false', got {rental!r}"
+    return None
+
+
+def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
+    """Each list is ranked from 1 with no gaps, biggest figure first.
+
+    A rank out of place or a figure bigger than the one above it is almost always a
+    transcription slip, so it is an error: check the scan and fix the row.
+    """
+    lists: dict[tuple[str, str, str], list[tuple[int, int, int]]] = {}
+    for line, row in rows:
+        key = (row["publication"].strip(), row["list_date"].strip(), row["list_title"].strip())
+        lists.setdefault(key, []).append((int(row["rank"]), int(row["amount_usd"]), line))
+    out: list[tuple[int, str]] = []
+    for (pub, listed, title), entries in lists.items():
+        entries.sort()
+        for want, (rank, _, line) in enumerate(entries, start=1):
+            if rank != want:
+                out.append((line, f"{pub} {listed} {title!r}: rank {rank} where rank {want} should be"))
+                break
+        for (_, above, _), (rank, amount, line) in zip(entries, entries[1:]):
+            if amount > above:
+                out.append((line, f"{pub} {listed} {title!r}: rank {rank}'s amount_usd {amount} "
+                                  f"is bigger than the rank above it ({above})"))
+    return out
+
+
 def _baseline_pk(row: Row) -> tuple:
     qid = row.get("wikidata_qid", "").strip()
     if qid:
@@ -210,6 +254,25 @@ SCHEMAS: dict[str, Schema] = {
                 _check_source,
                 _check_source_url,
             ),
+        ),
+        Schema(
+            # All-time lists from the trade papers (Variety's All-Time Top Grossers and the
+            # like), one row per film per list, as printed: title, company and year as the
+            # list gives them, and its figure (rentals when is_rental, which period lists
+            # almost always are). Phase 3 pilot: validated here, not yet used by the build.
+            "trade_alltime_lists.csv",
+            ("publication", "list_date", "list_title", "rank", "title", "company", "year",
+             "amount_usd", "is_rental", "source", "source_url", "notes"),
+            ("publication", "list_date", "list_title", "rank", "title", "amount_usd",
+             "is_rental", "source", "source_url"),
+            {"publication": "str", "list_date": "date", "list_title": "str", "rank": "int",
+             "title": "str", "company": "str", "year": "int", "amount_usd": "int",
+             "is_rental": "bool", "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["publication"].strip(), r["list_date"].strip(),
+                       r["list_title"].strip(), r["rank"].strip()),
+            "(publication, list_date, list_title, rank)",
+            (_alltime_row, _check_source, _check_source_url),
+            (_alltime_lists,),
         ),
         Schema(
             "title_groups.csv",
@@ -281,6 +344,7 @@ def validate_file(path: Path) -> list[Issue]:
         return [Issue("error", name, 1,
                       f"header must be exactly {','.join(schema.columns)}; got {','.join(header)}")]
     seen: dict[tuple, int] = {}
+    valid: list[tuple[int, Row]] = []
     for line, row in rows:
         if "__bad_width__" in row:
             issues.append(Issue("error", name, line,
@@ -304,6 +368,9 @@ def validate_file(path: Path) -> list[Issue]:
                                     f"(first seen on line {seen[key]})"))
             else:
                 seen[key] = line
+                valid.append((line, row))
+    for file_check in schema.file_checks:
+        issues.extend(Issue("error", name, line, msg) for line, msg in file_check(valid))
     return issues
 
 

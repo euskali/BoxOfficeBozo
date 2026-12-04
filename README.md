@@ -33,7 +33,7 @@ Then `make site-dev`. On Windows without `make`, run `uv --directory etl run pyt
 `make site-build` is `npm run build` followed by `npm run package-worker`, which copies the build to `site/dist-worker/` for the Cloudflare Worker that serves the site behind a Discord login ([access plan](docs/ACCESS_PLAN.md)).
 
 ## Credits
-Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), English Wikipedia (CC BY-SA, for billing order), and the U.S. Bureau of Labor Statistics. Non-commercial. Not affiliated with IMDb, Box Office Mojo, or The Numbers. See [DATA_NOTICE.md](DATA_NOTICE.md).
+Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), English Wikipedia (CC BY-SA, for billing order), the U.S. Bureau of Labor Statistics, and Variety's January 1955 all-time list, courtesy of the Media History Digital Library. Non-commercial. Not affiliated with IMDb, Box Office Mojo, or The Numbers. See [DATA_NOTICE.md](DATA_NOTICE.md).
 
 This repo holds code, docs, and cited hand-curated CSVs only. Data is built in GitHub Actions and published only with the site.
 

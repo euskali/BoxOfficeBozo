@@ -3,7 +3,7 @@
 BoxOfficeBozo is a free, non-commercial hobby project, open to the members of one Discord server. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
 
 ## Not affiliated
-BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, or any film studio or distributor.
+BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, Variety or Penske Media, the Media History Digital Library or the University of Wisconsin–Madison, or any film studio or distributor.
 
 Box Office Mojo and IMDb are trademarks of IMDb.com, Inc. Other trademarks belong to their owners. Film titles and people's names are used only to identify the films and people they refer to.
 
@@ -48,6 +48,13 @@ These are all the sources the data build uses. The site's About page and footer 
 - **Ticket prices:** the National Association of Theatre Owners' (NATO, now Cinema United) table of annual average U.S. ticket prices, as archived by the Wayback Machine, and the Cinema Foundation's *State of the Cinema Industry* report (March 2023) for 2022, cited through Fortune's report of it (https://fortune.com/2023/03/10/pandemic-2000-movie-screens-closed/). These are published facts; we don't reproduce the publications.
 - Years without a sourced ticket price are interpolated between sourced years (or, after the last one, carried forward) by the build, and flagged on the site.
 - **Pre-1982 totals:** grosses from Box Office Mojo's film release summaries and film summary pages, and lifetime estimated admissions from its all-time chart of estimated tickets, as archived by the Wayback Machine. The release summaries also tell us which re-issues belong to which film. We use the figures only, cited to the archived page; we don't reproduce the pages. Totals that include a pre-1982 baseline are flagged on the site.
+
+### Pre-1982 all-time lists: Variety, via the Media History Digital Library
+- **What:** Variety's list of the all-time top-grossing films from its anniversary issue of January 5, 1955: rank, title, distributor, year, and figure for 124 films. The figures are distributor rentals (the distributors' share of U.S. and Canadian box office), not box office grosses, and every row is marked as a rental. They're typed in by hand in `data/manual/trade_alltime_lists.csv`, each row citing the issue, the page, and the scan. They aren't on the site yet.
+- **How:** read on Lantern (https://lantern.mediahist.org), the Media History Digital Library's search site, from scans the Internet Archive holds. The data build fetches nothing from it.
+- **Terms:** the Media History Digital Library's Rights and Reuse page (https://mediahist.org/about/rights.php) says its collections are free to view, download, and in most cases reuse, and that the trade papers it holds from before 1964 are in the public domain because their copyrights weren't renewed. It asks that its files not be rehosted (we keep none) and for the credit line below.
+- **Credit:** Courtesy of the Media History Digital Library.
+- **Our use:** we publish the figures with their citations. We don't reproduce the scans or Variety's text.
 
 ## Our own calculations
 Inflation-adjusted dollars, estimated admissions, all-time ranks "as of" a date, and career totals are BoxOfficeBozo's own calculations from the sources above. They're estimates, they may contain errors, and they are not official figures from any source. The site's About page explains the method.
