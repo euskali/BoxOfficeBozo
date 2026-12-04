@@ -548,7 +548,7 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 32px; }
 .clown { flex: none; image-rendering: pixelated; }
 .mark { font: bold 40px/1.1 "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, Georgia, serif; letter-spacing: 1px; font-variant-ligatures: none; }
-.mark [class^="s-"] { text-shadow: -1px -1px 0 var(--blue), 0 -1px 0 var(--blue), 1px -1px 0 var(--blue), -1px 0 0 var(--blue), 1px 0 0 var(--blue), -1px 1px 0 var(--blue), 0 1px 0 var(--blue), 1px 1px 0 var(--blue), 2px 2px 0 var(--blue); }
+.mark [class^="s-"] { text-shadow: -1px -1px 0 var(--ink), 0 -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 0 0 var(--ink), 1px 0 0 var(--ink), -1px 1px 0 var(--ink), 0 1px 0 var(--ink), 1px 1px 0 var(--ink), 2px 2px 0 var(--ink); }
 .s-blue { color: var(--blue); } .s-yellow { color: var(--yellow); } .s-red { color: var(--red); } .s-green { color: var(--green); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;

@@ -33,7 +33,7 @@ Midway is light only for now; it has no dark mode yet. The earlier look (navy ba
 | `--color-hl` | `#FFFF99` | the highlighted row (this page's film), the current choice in a switch |
 | `--color-new` | `#DD0000` | NEW badges, the up arrow, the nose, the dotted rule, the awning |
 | `--color-down` | `#006600` | the down arrow (never colour alone: ▲▼ carry the meaning) |
-| `--color-edge` | `#0033CC` | every border and every hard shadow |
+| `--color-edge` | `#0033CC` | every border and every hard shadow, except the black edge on the sign's letters |
 | `--color-face` | `#FFDD00` | button face, the awning's other stripe, the counter's digits |
 | `--color-plate` / `--color-plate-ink` | `#FFFFFF` / `#0033CC` | the sign and its name; also the h1 |
 | `--color-tile-1` … `-6` | red, yellow, blue, green, yellow, red | one per section, in nav order (Home, Films, Leaderboard, People, Weekend Charts, About): nav pills, directory balls, list dots. White labels on red, blue and green; black on yellow |
@@ -51,7 +51,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 ## Layout patterns
 - **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
 - **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
-- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" in bold Palatino, its letters blue, yellow, red and green in turn (the nose falls on a red turn), each outlined in royal blue with a 2px hard shadow, like a 90s shop sign. The clown is to its right, a little apart, the pair centred (the clown drops under the name if a phone is too narrow), and nothing else: no tagline, no sticker. Nothing on it moves.
+- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" in bold Palatino, its letters blue, yellow, red and green in turn (the nose falls on a red turn), each outlined in black with a 2px black hard shadow (the one shadow that isn't royal blue: blue letters vanish into a blue edge). The clown is to its right, a little apart, the pair centred (the clown drops under the name if a phone is too narrow), and nothing else: no tagline, no sticker. Nothing on it moves.
 - **Nav pills:** a centred row of six pills, each in its section's colour with a small pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
 - **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
 - **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.

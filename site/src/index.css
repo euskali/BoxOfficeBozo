@@ -488,8 +488,9 @@
     flex: none;
     image-rendering: pixelated;
   }
-  /* Each letter in one of the four primaries, outlined in royal blue (so the yellow ones stand out
-     on white) with a hard 2px shadow. No ligatures, so the two fs and the i keep their own colours. */
+  /* Each letter in one of the four primaries, outlined in black (so the yellow ones stand out on
+     white, and the blue ones don't melt into a blue edge) with a hard 2px black shadow: the one black
+     shadow on the site. No ligatures, so the two fs and the i keep their own colours. */
   .marquee-name {
     font-family: var(--font-display);
     font-size: 40px;
@@ -500,15 +501,15 @@
   }
   .marquee-name [class^='sign-'] {
     text-shadow:
-      -1px -1px 0 var(--color-edge),
-      0 -1px 0 var(--color-edge),
-      1px -1px 0 var(--color-edge),
-      -1px 0 0 var(--color-edge),
-      1px 0 0 var(--color-edge),
-      -1px 1px 0 var(--color-edge),
-      0 1px 0 var(--color-edge),
-      1px 1px 0 var(--color-edge),
-      2px 2px 0 var(--color-edge);
+      -1px -1px 0 var(--color-ink),
+      0 -1px 0 var(--color-ink),
+      1px -1px 0 var(--color-ink),
+      -1px 0 0 var(--color-ink),
+      1px 0 0 var(--color-ink),
+      -1px 1px 0 var(--color-ink),
+      0 1px 0 var(--color-ink),
+      1px 1px 0 var(--color-ink),
+      2px 2px 0 var(--color-ink);
   }
   .sign-blue {
     color: var(--color-bar);
