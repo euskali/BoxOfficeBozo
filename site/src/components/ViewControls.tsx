@@ -21,10 +21,10 @@ function StepLink({ to, enabled, children, more }: { to: string; enabled: boolea
 
 /**
  * Holds the controls' place until the latest date is known, so nothing below jumps when they
- * appear.
+ * appear. Flat like the loading box until then.
  */
 export function ControlsSlot({ height = 104 }: { height?: number }) {
-  return <div className="box controls mb-3" style={{ minHeight: height }} aria-hidden="true" />
+  return <div className="box controls loading mb-3" style={{ minHeight: height }} aria-hidden="true" />
 }
 
 /**

@@ -308,15 +308,22 @@
     display: inline-block;
     padding: 3px 0;
   }
-  .progress {
-    height: 18px;
-    border: var(--border-bevel) inset var(--color-edge);
-    background: var(--color-page);
-    padding: 1px;
+  /* The loading box (and the empty slot held for the controls): flat, no shadow, with the progress
+     in Courier like an FTP download. */
+  .box.loading {
+    box-shadow: none;
   }
-  .progress-fill {
-    height: 100%;
-    background: repeating-linear-gradient(90deg, var(--color-bar) 0 10px, transparent 10px 12px);
+  .loading-text {
+    font-family: var(--font-mono);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .loading-note {
+    margin: var(--space-1) 0 0;
+    font-family: var(--font-body);
+    font-size: var(--text-small);
+    white-space: normal;
   }
   .notes {
     margin: 0 0 12px;

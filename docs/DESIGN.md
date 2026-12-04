@@ -26,7 +26,7 @@ Midway is light only for now; it has no dark mode yet. The earlier look (navy ba
 | `--color-muted` | `#555555` | help lines, steps that can't be taken |
 | `--color-link` | `#0000CC` | links, always underlined |
 | `--color-visited` | `#551A8B` | visited links (yes, really) |
-| `--color-bar` | `#0033CC` | section bars, box headers, the current nav pill and letter, the loading meter |
+| `--color-bar` | `#0033CC` | section bars, box headers, the current nav pill and letter |
 | `--color-bar-alt` | `#008833` | table header rows, sub-bars, the ribbon |
 | `--color-bar-ink` | `#FFFFFF` | text on both bars |
 | `--color-row` / `--color-row-alt` | `#FFFFFF` / `#F2F2F2` | zebra rows: a neutral grey, so the primaries stay out of the data |
@@ -38,10 +38,10 @@ Midway is light only for now; it has no dark mode yet. The earlier look (navy ba
 | `--color-plate` / `--color-plate-ink` | `#FFFFFF` / `#0033CC` | the sign and its name; also the h1 |
 | `--color-tile-1` … `-6` | red, yellow, blue, green, yellow, red | one per section, in nav order (Home, Films, Leaderboard, People, Weekend Charts, About): nav pills, directory balls, list dots. White labels on red, blue and green; black on yellow |
 | `--color-promo` / `--color-promo-head` | `#FFFFCC` / `#DD0000` | promo boxes: pale yellow under a red strip |
-| `--shadow-lift` | `3px 3px 0 #0033CC` | under boxes, pills, promo boxes and the sign; buttons and balls take 2px. Never blurred |
+| `--shadow-lift` | `3px 3px 0 #0033CC` | under boxes (not the loading box), pills, promo boxes and the sign; buttons and balls take 2px. Never blurred |
 | font body | `Verdana, Tahoma, Geneva, sans-serif` at 13px/1.45 | everything |
 | font small | 11px | legends, breadcrumbs, help lines, news, the ribbon, the footer |
-| font mono | `"Courier New", Courier, monospace` at 11px | data notes |
+| font mono | `"Courier New", Courier, monospace` | data notes (11px), the loading box's progress (13px) |
 | font display | `"Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, Georgia, serif` | only the sign's name (40px, each letter in a primary) and the h1 (24px, royal blue), both bold. Palatino is Hermann Zapf's 1949 face, built into Macs and laser printers from 1986; Windows has Palatino Linotype, iPhones have Palatino, Android falls back to its own serif |
 | radius | `0`; `--radius-pill` 999px | boxes, bars, tables and fields are square; pills, buttons, balls, dots and the nose are round |
 | borders | 2px solid `--color-edge` outlines; 1px for table cells and the notes box | |
@@ -58,6 +58,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 - **Section bars:** full-width royal blue bars, white bold small caps, with a `»` prefix. Sub-bars are green, bold, no small caps.
 - **Tables are the star:** dense zebra rows in neutral grey, a sticky green header, blue grid lines, right-aligned numbers in tabular-nums, the sorted column marked ▼, and the current film highlighted in pale yellow. Tables carry no other decoration: no shadow, no outline, nothing round.
 - **Home directory:** under the big search, a web-guide index of the six sections: a black and white clipart picture (trophy, clapperboard, director's chair, projector, alarm clock, info sign), a bold link, and a line of small links straight into it. Every link goes to a real view.
+- **Loading box:** a box headed "Loading... please wait" with no shadow, so it looks unfinished. Inside, in Courier, what's loading, a text progress bar like an FTP download (`[##############..........]  58%`), the megabytes so far, and one plain line in Verdana: "This may take a minute on a slow connection." It holds the space the table will take.
 - **"Data notes" blocks:** monospace text in a bordered box, like a GameFAQs FAQ excerpt, explaining methodology and caveats.
 - **Footer:** "Last updated: Wed Dec 2 2026", the source credits line, and links to the Data Notice and the GitHub repo.
 - **Voice:** plain, like a person's own fan site in 1999, not ad copy. Short sentences that say what a page shows. No taglines, no "as it happened" or "time machine" flourishes, no colon-and-three-things lists, no semicolons or dashes in prose, few exclamation marks. Bracketed button labels like `[ Go ]`, separators ` | `, ` · `, `»` and `>`, dates like `Sun Apr 5 1998`, and the measures always named `Nominal $`, `CPI-adjusted $` and `Est. tickets`. No emoji.
