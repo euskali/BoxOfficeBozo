@@ -820,32 +820,6 @@
   .footer p {
     margin: 0 0 var(--space-1);
   }
-  .badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin: 0 0 var(--space-3);
-    padding: 0;
-    list-style: none;
-  }
-  /* The footer's joke hit counter as an odometer: yellow digits in blue cells. */
-  .counter {
-    display: inline-flex;
-    gap: 1px;
-    vertical-align: middle;
-    background: var(--color-muted);
-    border: var(--border-bevel) inset var(--color-edge);
-  }
-  .counter span {
-    min-width: 12px;
-    background: var(--color-bar);
-    color: var(--color-face);
-    font-family: var(--font-mono);
-    font-size: var(--text-body);
-    font-weight: bold;
-    line-height: 16px;
-    text-align: center;
-  }
 }
 
 @layer utilities {

@@ -16,13 +16,6 @@ export const NAV = [
   { to: '/about', label: 'About', tile: 't6', icon: 'about' },
 ] as const
 
-const BADGES = [
-  { file: 'badge-duckdb.svg', alt: 'Powered by DuckDB' },
-  { file: 'badge-notepad.svg', alt: 'Made with Notepad' },
-  { file: 'badge-wikidata.svg', alt: 'Data: Wikidata' },
-  { file: 'badge-any-browser.svg', alt: 'Best viewed in any browser' },
-]
-
 const BROWSE = [
   { to: '/leaderboard', label: 'All-time leaderboard' },
   { to: '/leaderboard?m=cpi', label: 'Adjusted for inflation' },
@@ -35,6 +28,7 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  { date: 'Dec 4 2026', text: 'The buttons and the hit counter at the bottom of the page are gone.' },
   { date: 'Dec 4 2026', text: 'The name on the sign is in Palatino now, one colour a letter. So are the page titles.' },
   { date: 'Dec 4 2026', text: 'A new clown on the sign, from the same clipart disc, coloured in MS Paint.' },
   {
@@ -58,9 +52,6 @@ const NEWS = [
   { date: 'Nov 24 2026', text: 'The site is up. Leaderboards, film and people pages, and weekend charts for any date since 1982.' },
   { date: 'Nov 5 2026', text: 'Site scaffolded. Hello 1999!' },
 ]
-
-/** The joke hit counter. Static: nobody is tracked. */
-const VISITOR = '000042'
 
 function Sidebar({ search }: { search: boolean }) {
   return (
@@ -184,7 +175,6 @@ function Marquee() {
 }
 
 export default function Layout() {
-  const base = import.meta.env.BASE_URL
   const { pathname } = useLocation()
   useSlashToSearch()
   return (
@@ -227,22 +217,7 @@ export default function Layout() {
       </div>
 
       <footer className="footer">
-        <ul className="badges">
-          {BADGES.map((b) => (
-            <li key={b.file}>
-              <img src={`${base}img/${b.file}`} width={88} height={31} alt={b.alt} />
-            </li>
-          ))}
-        </ul>
-        <p>
-          Last updated: {formatRetroDate(new Date(__BUILD_DATE__))} | You are visitor{' '}
-          <span className="counter" role="img" aria-label={VISITOR}>
-            {[...VISITOR].map((d, i) => (
-              <span key={i}>{d}</span>
-            ))}
-          </span>
-          <span className="text-muted"> (static joke counter, nobody is tracked)</span>
-        </p>
+        <p>Last updated: {formatRetroDate(new Date(__BUILD_DATE__))}</p>
         <p data-testid="footer-credits">
           Data:{' '}
           {SOURCES.map((s, i) => (
