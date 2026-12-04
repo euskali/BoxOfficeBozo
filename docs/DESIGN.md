@@ -11,7 +11,7 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 ## Stack
 - **Tailwind CSS v4** with a custom theme (tokens below, in `site/src/index.css`). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
 - System fonts only (no webfont loading).
-- Small hand-made pixel icons and 88×31 badges as SVG: the badges in `site/public/img/`, the 16px nav icons in `site/src/assets/icons/`.
+- Small pixel icons and 88×31 badges. The badges are our own SVGs in `site/public/img/`. The nav and directory icons in `site/src/assets/icons/` are real early-web icons where one fits (the public-domain NCSA Mosaic / Apache set, 20×22 GIFs) and our own 16px SVGs where none does. Prefer a real 90s icon with clear terms over drawing one. That folder's README says where each came from.
 
 ## The look: Midway
 The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is only a shape: the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No mascot, no face, no logo.
@@ -52,7 +52,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 - **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
 - **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
 - **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" centred in Comic Sans, and nothing else: no tagline, no sticker. Nothing on it moves.
-- **Nav pills:** a centred row of six pills, each in its section's colour with a 16px pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
+- **Nav pills:** a centred row of six pills, each in its section's colour with a small pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
 - **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
 - **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.
 - **Section bars:** full-width royal blue bars, white bold small caps, with a `»` prefix. Sub-bars are green, bold, no small caps.

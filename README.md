@@ -35,6 +35,8 @@ Then `make site-dev`. On Windows without `make`, run `uv --directory etl run pyt
 ## Credits
 Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), English Wikipedia (CC BY-SA, for billing order), the U.S. Bureau of Labor Statistics, and Variety's January 1955 all-time list, courtesy of the Media History Digital Library. Non-commercial. Not affiliated with IMDb, Box Office Mojo, or The Numbers. See [DATA_NOTICE.md](DATA_NOTICE.md).
 
+Some of the site's icons are Kevin Hughes's public-domain icons from NCSA Mosaic, as they ship with the Apache HTTP Server ([details](site/src/assets/icons/README.md)).
+
 This repo holds code, docs, and cited hand-curated CSVs only. Data is built in GitHub Actions and published only with the site.
 
 License: GPL-3.0 (code). Data keeps its sources' terms.

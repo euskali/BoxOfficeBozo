@@ -230,7 +230,7 @@ function Directory() {
     },
     {
       tile: 't1',
-      icon: 'clock',
+      icon: 'back',
       main: { to: `/leaderboard?date=${ago(40)}`, label: 'Old leaderboards' },
       sub: [40, 30, 20, 10].map((y) => ({
         to: `/leaderboard?date=${ago(y)}`,
