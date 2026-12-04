@@ -37,6 +37,10 @@ const BROWSE = [
 const NEWS = [
   {
     date: 'Dec 3 2026',
+    text: 'Top billing is fixed. Psycho now starts with Anthony Perkins, and The Hunger Games with Jennifer Lawrence. Billing comes from the Starring lists on Wikipedia.',
+  },
+  {
+    date: 'Dec 3 2026',
     text: 'Older films join the lists! The Sound of Music, The Exorcist, Snow White and about 140 more pre-1982 hits now count from 1982 on, with their re-issues.',
   },
   { date: 'Dec 3 2026', text: 'A new look! The whole site is under the big top now: a sign out front, bright buttons, same numbers.' },

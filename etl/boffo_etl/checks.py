@@ -549,7 +549,7 @@ def check_credits() -> list[Issue]:
     bad_billing = rows("""SELECT title_id, person_id, role, billing, billing_source FROM c
                           WHERE (role = 'director' AND (billing IS NOT NULL OR billing_source IS NOT NULL))
                              OR (role = 'actor' AND (billing IS NULL OR billing < 1
-                                 OR billing_source NOT IN ('p1545', 'statement_order')))
+                                 OR billing_source NOT IN ('wikipedia', 'p1545', 'statement_order')))
                           ORDER BY 1, 2""")
     if bad_billing:
         issues.append(Issue("error", name, 0, f"{len(bad_billing)} credits have a billing that doesn't fit their "

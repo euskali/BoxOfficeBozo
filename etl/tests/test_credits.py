@@ -41,17 +41,29 @@ def entity(qid, directors=(), cast=(), voices=()):
     return {"type": "item", "id": qid, "claims": claims}
 
 
+def infobox(starring: str) -> str:
+    """An article's lead section, with its infobox's Starring field."""
+    return ("{{Short description|film}}\n{{Infobox film\n| name = X\n| director = [[Someone]]\n"
+            f"| starring = {starring}\n| music = [[Someone Else]]\n}}}}\n'''''X''''' is a film.<ref>A.</ref>")
+
+
 class FakeWikidata:
-    """The Wikidata API (wbgetentities) and QLever's people query, in memory."""
+    """The Wikidata API (wbgetentities), QLever's people query and the Wikipedia API, in memory."""
 
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
         self.persons: dict[str, dict] = {}  # person -> {"en": ..., "mul": ..., "nm": ...}
+        self.articles: dict[str, str] = {}  # film -> its English Wikipedia article
+        self.leads: dict[str, str] = {}  # article -> its lead section's wikitext
+        self.moved: dict[str, str] = {}  # article -> the article it redirects to
         self.requests: list[tuple[str, tuple[str, ...]]] = []
         self.down: set[str] = set()
 
-    def film(self, qid, **kw) -> None:
+    def film(self, qid, article=None, starring=None, **kw) -> None:
         self.entities[qid] = entity(qid, **kw)
+        if article:
+            self.articles[qid] = article
+            self.leads[self.moved.get(article, article)] = infobox(starring) if starring is not None else "A film."
 
     def person(self, qid, en=None, *, mul=None, nm=None) -> None:
         self.persons[qid] = {"en": en, "mul": mul, "nm": nm}
@@ -64,8 +76,26 @@ class FakeWikidata:
         if host == "www.wikidata.org":
             ids = query["ids"][0].split("|")
             self.requests.append(("claims", tuple(ids)))
-            ents = {i: self.entities.get(i, {"id": i, "missing": ""}) for i in ids}
+            ents = {i: dict(self.entities.get(i, {"id": i, "missing": ""})) for i in ids}
+            if "sitelinks" in query["props"][0].split("|"):  # sitefilter=enwiki: only that sitelink, if any
+                for i, e in ents.items():
+                    if "missing" not in e:
+                        e["sitelinks"] = {"enwiki": {"site": "enwiki", "title": self.articles[i], "badges": []}} \
+                            if i in self.articles else {}
             return httpx.Response(200, json={"entities": ents, "success": 1, "requestid": query["requestid"][0]})
+        if host == "en.wikipedia.org":
+            titles = query["titles"][0].split("|")
+            self.requests.append(("wikipedia", tuple(titles)))
+            pages, redirects = [], []
+            for t in titles:
+                final = self.moved.get(t, t)
+                if final != t:
+                    redirects.append({"from": t, "to": final})
+                pages.append({"pageid": 1, "ns": 0, "title": final, "revisions": [
+                    {"slots": {"main": {"contentmodel": "wikitext", "content": self.leads[final]}}}]}
+                    if final in self.leads else {"ns": 0, "title": final, "missing": True})
+            q = {"pages": pages, **({"redirects": redirects} if redirects else {})}
+            return httpx.Response(200, json={"batchcomplete": True, "requestid": query["requestid"][0], "query": q})
         assert host == "qlever.dev"
         text = query["query"][0]
         films = re.findall(r"wd:(Q\d+)", cr.VALUES_RE.search(text)[1])
@@ -95,18 +125,27 @@ def fake(repo, monkeypatch):
     monkeypatch.setenv("BOFFO_FETCH", "1")
     monkeypatch.setattr(cr, "CLAIMS_BATCH", 2)
     monkeypatch.setattr(cr, "PEOPLE_BATCH", 3)
+    monkeypatch.setattr(cr, "WIKIPEDIA_BATCH", 2)
     f = FakeWikidata()
-    # Jaws: one director, cast in statement order.
-    f.film("Q189505", directors=["Q8877"], cast=["Q216569", "Q313727", "Q181799"])
-    # Toy Story: the cast is all voice actors (P725), with one stray P161 of unknown value.
+    # Jaws: one director, cast in statement order; its sitelink is an old title that redirects.
+    f.moved["Jaws (1975 film)"] = "Jaws (film)"
+    f.film("Q189505", directors=["Q8877"], cast=["Q216569", "Q313727", "Q181799"], article="Jaws (1975 film)",
+           starring="[[Roy Scheider]]<br />[[Robert Shaw (actor)|Robert Shaw]]<br />[[Richard Dreyfuss]]")
+    # Toy Story: the cast is all voice actors (P725), with one stray P161 of unknown value. (No
+    # article here, so its billing stays in statement order.)
     f.film("Q171048", directors=["Q269214"], cast=[claim("P161", snaktype="somevalue")],
            voices=["Q2263", "Q208408", "Q269890", "Q311068", "Q276181"])
-    # Force Awakens: P1545 ordinals on the first three statements put them in their own order.
+    # Force Awakens: P1545 ordinals on the first three statements put them in their own order; the
+    # Starring list names them and Adam Driver, and Daisy Ridley, who isn't in the cast here.
     f.film("Q6074", directors=["Q188137"],
            cast=[claim("P161", "Q108941", ordinal="3"), claim("P161", "Q81328", ordinal="1"),
                  claim("P161", "Q210447", ordinal="2"), "Q4678990",
-                 claim("P161", "Q9999", rank="deprecated"), "Q4678990"])
-    f.film("Q134773", directors=["Q187364"], cast=["Q2263", "Q180272"])
+                 claim("P161", "Q9999", rank="deprecated"), "Q4678990"],
+           article="Star Wars: The Force Awakens",
+           starring="{{Plainlist|\n* [[Harrison Ford]]\n* [[Mark Hamill]]\n* [[Carrie Fisher]]\n* [[Adam Driver]]\n"
+                    "* [[Daisy Ridley]]\n}}")
+    # Forrest Gump: an article without a film infobox (so no Starring list).
+    f.film("Q134773", directors=["Q187364"], cast=["Q2263", "Q180272"], article="Forrest Gump", starring=None)
     for qid, name, nm in (("Q8877", "Steven Spielberg", "nm0000229"), ("Q2263", "Tom Hanks", "nm0000158"),
                           ("Q216569", "Roy Scheider", None), ("Q313727", "Robert Shaw", None),
                           ("Q181799", "Richard Dreyfuss", None), ("Q269214", "John Lasseter", "nm0005124"),
@@ -135,8 +174,18 @@ def _credits(result, title_id, role="actor"):
 
 def test_requests_carry_the_month_and_their_films():
     url = cr.claims_url(["Q189505", "Q171048"], "2026-11")
-    assert url.startswith("https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=")
+    assert url.startswith("https://www.wikidata.org/w/api.php?action=wbgetentities&format=json"
+                          "&props=claims%7Csitelinks&sitefilter=enwiki&ids=")
     assert cr.parse_request(url) == ("claims", "2026-11", ("Q189505", "Q171048"))
+    # Claims cached before the article title was asked for are legacy.
+    legacy = url.replace("props=claims%7Csitelinks&sitefilter=enwiki", "props=claims")
+    assert cr.parse_request(legacy) == ("claims-legacy", "2026-11", ("Q189505", "Q171048"))
+    wiki = cr.wikipedia_url(["Jaws (film)", "Toy Story"], "2026-11")
+    assert wiki.startswith("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2"
+                           "&prop=revisions&rvprop=content&rvslots=main&rvsection=0&redirects=1&titles=Jaws+%28film%29%7C")
+    assert cr.parse_request(wiki) == ("wikipedia", "2026-11", ("Jaws (film)", "Toy Story"))
+    with pytest.raises(ValueError):
+        cr.wikipedia_url(["A|B"], "2026-11")
     people = cr.people_url(["Q189505", "Q171048"], "2026-11")
     q = parse_qs(urlsplit(people).query)["query"][0]
     assert q.startswith("# BoxOfficeBozo Wikidata credits 2026-11 (people Q189505+1)\nPREFIX wd:")
@@ -154,16 +203,18 @@ def test_reduce_keeps_the_credit_statements_in_order():
                         cast=[claim("P161", "Q108941", ordinal="3"), claim("P161", snaktype="somevalue"),
                               claim("P161", "Q9999", rank="deprecated")]),
         "Q1": {"id": "Q1", "missing": ""},
-        "Q500": {**entity("Q501", directors=["Q8877"]), "redirects": {"from": "Q500", "to": "Q501"}},
+        "Q500": {**entity("Q501", directors=["Q8877"]), "redirects": {"from": "Q500", "to": "Q501"}, "sitelinks": {}},
     }, "success": 1}
+    raw["entities"]["Q6074"]["sitelinks"] = {"enwiki": {"site": "enwiki", "title": "Star Wars: The Force Awakens"}}
     body = json.dumps(raw).encode()
     cr.validate_claims(body)
     reduced = json.loads(cr.reduce_claims(body))["entities"]
     assert reduced["Q6074"] == {"id": "Q6074", "P57": [["Q188137", "normal", None]],
                                 "P161": [["Q108941", "normal", "3"], [None, "normal", None], ["Q9999", "deprecated", None]],
-                                "P725": []}
-    assert reduced["Q1"]["missing"] is True
+                                "P725": [], "enwiki": "Star Wars: The Force Awakens"}
+    assert reduced["Q1"]["missing"] is True and "enwiki" not in reduced["Q1"]
     assert reduced["Q500"]["id"] == "Q501" and reduced["Q500"]["P57"] == [["Q8877", "normal", None]]
+    assert reduced["Q500"]["enwiki"] is None  # asked for, and it has no article
     assert len(cr.reduce_claims(body)) < len(body) / 2
 
 
@@ -190,16 +241,134 @@ def test_billing_rules():
     assert [(r["person_id"], r["billing"]) for r in voiced] == [("Q31", 1), ("Q30", 2), ("Q32", 3)]
 
 
+# --- Wikipedia's Starring lists ------------------------------------------------------
+
+# Psycho's lead section (Wikipedia, Dec 2026), abridged: its infobox bills the cast as the poster did.
+PSYCHO = """{{Short description|1960 film by Alfred Hitchcock}}
+{{Infobox film
+| name = Psycho
+| image = Psycho (1960).jpg
+| director = [[Alfred Hitchcock]]
+| starring = <!-- Credits per the poster only. -->{{Plainlist|
+* [[Anthony Perkins]]
+* [[Vera Miles]]
+* [[John Gavin]]
+* [[Martin Balsam]]
+* [[John McIntire]]
+* [[Janet Leigh]]{{efn|Billed last: "and Janet Leigh as Marion Crane".}}
+}}
+| music = [[Bernard Herrmann]]
+| budget = $806,947<ref>{{cite book |title=Hitchcock |page=3}}</ref>
+}}
+'''''Psycho''''' is a 1960 American horror film."""
+
+
+def test_the_starring_field_is_read_from_the_film_infobox():
+    field = cr.infobox_field(PSYCHO, "starring")
+    assert field.startswith("{{Plainlist|\n* [[Anthony Perkins]]") and "music" not in field
+    assert cr.infobox_field(PSYCHO, "music") == "[[Bernard Herrmann]]"
+    assert cr.infobox_field(PSYCHO, "budget") == "$806,947"  # without its reference
+    assert cr.infobox_field(PSYCHO, "cinematography") is None
+    assert cr.infobox_field("{{Infobox person\n| starring = [[A]]\n}}", "starring") is None
+    assert cr.infobox_field("No infobox here.", "starring") is None
+    assert cr.infobox_field("{{Infobox film|starring=|music=X}}", "starring") == ""
+
+
+@pytest.mark.parametrize("field, names", [
+    (cr.infobox_field(PSYCHO, "starring"), ["Anthony Perkins", "Vera Miles", "John Gavin", "Martin Balsam",
+                                           "John McIntire", "Janet Leigh"]),
+    ("{{ubl|[[Tom Hanks]]|[[Tim Allen]]|Niketa Calame}}", ["Tom Hanks", "Tim Allen", "Niketa Calame"]),
+    ("[[Roy Scheider]]<br />[[Robert Shaw (actor)|Robert Shaw]]<br>[[Richard Dreyfuss]]",
+     ["Roy Scheider", "Robert Shaw", "Richard Dreyfuss"]),
+    ("[[Dee Wallace]], [[Peter Coyote]] and [[Henry Thomas]]", ["Dee Wallace", "Peter Coyote", "Henry Thomas"]),
+    ("{{plainlist|\n* [[Matthew Broderick]] {{small|(voice)}}\n* {{nowrap|[[James Earl Jones]]}}\n"
+     "* See [[#Cast|below]]\n* [[File:X.jpg]]\n* [[WP:MCUFILMCAST|order]]\n}}", ["Matthew Broderick", "James Earl Jones"]),
+    ("", []),
+    (None, []),
+])
+def test_starring_names_are_read_in_order(field, names):
+    assert [shown for _, shown in cr.starring_names(field)] == names
+
+
+def test_a_starring_link_keeps_its_article_title_and_shown_name():
+    assert cr.starring_names("{{Plainlist|\n* [[Beyoncé|Beyoncé Knowles-Carter]]\n* [[Robert Shaw (actor)]]\n}}") == [
+        ("Beyoncé", "Beyoncé Knowles-Carter"), ("Robert Shaw", "Robert Shaw")]
+
+
+def test_names_match_without_accents_case_or_punctuation():
+    names = {"Q1": "Zoë Saldaña", "Q2": "Robert Downey Jr.", "Q3": "Beyoncé", "Q4": "Sam Worthington",
+             "Q5": "Sam Worthington", "Q6": None}
+    starring = [("Sam Worthington", "Sam Worthington"), ("Zoe Saldana", "Zoe Saldana"),
+                ("Robert Downey, Jr.", "Robert Downey, Jr."), ("Beyoncé", "Beyoncé Knowles-Carter"),
+                ("Sigourney Weaver", "Sigourney Weaver"), ("Zoe Saldana", "Zoe Saldana")]
+    # Of two actors with one name, the higher billed (earlier in ``actors``) is taken; a name in the
+    # list twice counts once.
+    assert cr.match_starring(starring, ["Q5", "Q4", "Q2", "Q1", "Q3", "Q6"], names) == (
+        ["Q5", "Q1", "Q2", "Q3"], ["Sigourney Weaver"])
+
+
+def test_the_starring_list_bills_first_then_ordinals_then_statement_order():
+    # Psycho's cast as Wikidata orders its statements (Dec 2026), where the stars come after the
+    # supporting cast. Abridged, with an ordinal on Jeanette Nolan's (it has none) to show the rules' order.
+    gavin, balsam, mcintire, perkins, leigh, miles, nolan = "Q145627", "Q312107", "Q1277934", "Q193146", \
+        "Q205314", "Q237864", "Q442980"
+    rec = {"P57": [["Q7374", "normal", None]],
+           "P161": [[gavin, "normal", None], [balsam, "normal", None], [nolan, "normal", "1"],
+                    [perkins, "normal", None], [leigh, "normal", None], [miles, "normal", None]]}
+    names = {gavin: "John Gavin", balsam: "Martin Balsam", mcintire: "John McIntire", perkins: "Anthony Perkins",
+             leigh: "Janet Leigh", miles: "Vera Miles", nolan: "Jeanette Nolan"}
+    unmatched: list[str] = []
+    rows = cr.film_credits("tt0054215", rec, cr.starring_names(cr.infobox_field(PSYCHO, "starring")), names, unmatched)
+    assert [(r["person_id"], r["billing"], r["billing_source"]) for r in rows if r["role"] == "actor"] == [
+        (perkins, 1, "wikipedia"), (miles, 2, "wikipedia"), (gavin, 3, "wikipedia"), (balsam, 4, "wikipedia"),
+        (leigh, 5, "wikipedia"), (nolan, 6, "p1545")]
+    assert unmatched == ["John McIntire"]  # not in this cast
+    # Without a list, the old rules stand.
+    assert [r["person_id"] for r in cr.film_credits("tt0054215", rec) if r["role"] == "actor"] == [
+        nolan, gavin, balsam, perkins, leigh, miles]
+
+
+def test_reduce_keeps_each_pages_starring_field_and_the_redirects():
+    raw = {"batchcomplete": True, "requestid": "BoxOfficeBozo-credits-2026-12", "query": {
+        "normalized": [{"fromencoded": False, "from": "jaws (film)", "to": "Jaws (film)"}],
+        "redirects": [{"from": "Jaws (1975 film)", "to": "Jaws (film)"}],
+        "pages": [{"pageid": 1, "ns": 0, "title": "Psycho (1960 film)", "revisions": [
+                      {"slots": {"main": {"contentmodel": "wikitext", "content": PSYCHO}}}]},
+                  {"pageid": 2, "ns": 0, "title": "Jaws (film)", "revisions": [
+                      {"slots": {"main": {"contentmodel": "wikitext", "content": "No infobox."}}}]},
+                  {"ns": 0, "title": "Gone", "missing": True}]}}
+    body = json.dumps(raw).encode()
+    cr.validate_wikipedia(body)
+    reduced = json.loads(cr.reduce_wikipedia(body))
+    assert reduced == {"redirects": {"jaws (film)": "Jaws (film)", "Jaws (1975 film)": "Jaws (film)"},
+                       "pages": {"Psycho (1960 film)": cr.infobox_field(PSYCHO, "starring"), "Jaws (film)": None,
+                                 "Gone": None}}
+    assert len(cr.reduce_wikipedia(body)) < len(body) / 2
+
+
+@pytest.mark.parametrize("body", [
+    b"<html>busy</html>", b'{"error": {"code": "ratelimited"}}', b'{"batchcomplete": true}',
+    b'{"continue": {"rvcontinue": "1|2"}, "query": {"pages": []}}'])
+def test_unusable_wikipedia_answers_are_refused(body):
+    with pytest.raises(ValueError):
+        cr.validate_wikipedia(body)
+
+
 # --- the step --------------------------------------------------------------------
 
 def test_fetches_biggest_films_first_and_builds_the_tables(fake):
     res = cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
+    # Each batch's Starring lists right after its claims, which name the articles.
     assert fake.requests == [("claims", ("Q6074", "Q134773")), ("people", ("Q6074", "Q134773", "Q189505")),
-                             ("claims", ("Q189505", "Q171048")), ("people", ("Q171048",))]
-    assert _credits(res, "tt2488496") == [("Q81328", 1, "p1545"), ("Q210447", 2, "p1545"), ("Q108941", 3, "p1545"),
-                                          ("Q4678990", 4, "statement_order")]
-    assert _credits(res, "tt0114709")[0] == ("Q2263", 1, "statement_order")
-    assert _credits(res, "tt0109830")[0] == ("Q2263", 1, "statement_order")
+                             ("wikipedia", ("Star Wars: The Force Awakens", "Forrest Gump")),
+                             ("claims", ("Q189505", "Q171048")), ("wikipedia", ("Jaws (1975 film)",)),
+                             ("people", ("Q171048",))]
+    assert _credits(res, "tt2488496") == [("Q81328", 1, "wikipedia"), ("Q210447", 2, "wikipedia"),
+                                          ("Q108941", 3, "wikipedia"), ("Q4678990", 4, "wikipedia")]
+    assert _credits(res, "tt0073195") == [("Q216569", 1, "wikipedia"), ("Q313727", 2, "wikipedia"),
+                                          ("Q181799", 3, "wikipedia")]  # through the redirect
+    assert _credits(res, "tt0114709")[0] == ("Q2263", 1, "statement_order")  # no article
+    assert _credits(res, "tt0109830")[0] == ("Q2263", 1, "statement_order")  # no Starring list
     assert _credits(res, "tt0073195", "director") == [("Q8877", None, None)]
     people = {r["person_id"]: r for r in res.people.to_dicts()}
     assert people["Q8877"] == {"person_id": "Q8877", "imdb_id": "nm0000229", "name": "Steven Spielberg"}
@@ -209,11 +378,16 @@ def test_fetches_biggest_films_first_and_builds_the_tables(fake):
         "2026-11", True, 4, 0)
     assert r["voice_cast_films"] == 1 and r["films_with_director_share"] == 1.0
     assert r["films_with_top_billed_cast"] == 2  # Jaws has three cast here, Forrest Gump two
-    assert r["billing_source"] == {"p1545": 3, "statement_order": 11}
-    assert r["fetch"] == {"planned": 4, "done": 4, "stopped": None}
-    # Only the credit statements are cached, and the meta file says so.
-    metas = list((paths.data_raw() / "http" / "www.wikidata.org").glob("*.meta.json"))
-    assert len(metas) == 2 and all(json.loads(m.read_text())["reduced"] for m in metas)
+    assert r["billing_source"] == {"wikipedia": 7, "p1545": 0, "statement_order": 7}
+    assert r["wikipedia"] == {"films_with_article": 3, "films_with_starring": 2, "starring_names": 8,
+                              "starring_unmatched": 1,
+                              "starring_unmatched_examples": ["Star Wars: The Force Awakens: Daisy Ridley"],
+                              "films_pending": 0, "films_billed_from_starring": 2}
+    assert r["fetch"] == {"planned": 6, "done": 6, "stopped": None}
+    # Only the credit statements and Starring fields are cached, and the meta files say so.
+    for host in ("www.wikidata.org", "en.wikipedia.org"):
+        metas = list((paths.data_raw() / "http" / host).glob("*.meta.json"))
+        assert len(metas) == 2 and all(json.loads(m.read_text())["reduced"] for m in metas)
 
 
 def test_same_month_reruns_use_the_cache_and_new_films_get_their_own_requests(fake):
@@ -238,9 +412,31 @@ def test_an_unfinished_month_falls_back_to_the_last_and_prunes_it_once_complete(
     assert stale.report["fetch"]["stopped"] == "time budget" and stale.credits.height > 0
     assert {e.stamp for e in cr.cached_entries()} == {"2026-11"}
     fresh = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
-    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 4
+    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 6
     assert {e.stamp for e in cr.cached_entries()} == {"2026-12"}
     assert fresh.credits.equals(stale.credits)
+
+
+def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fake, monkeypatch):
+    current_url = cr.claims_url
+
+    def legacy_url(qids, stamp):  # the request before it asked for the article
+        return current_url(qids, stamp).replace("props=claims%7Csitelinks&sitefilter=enwiki", "props=claims")
+
+    monkeypatch.setattr(cr, "claims_url", legacy_url)
+    old = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
+    assert {e.kind for e in cr.cached_entries()} == {"claims-legacy", "people"}
+    assert old.report["month_complete"] is False and old.report["wikipedia"]["films_pending"] == 4
+    assert _credits(old, "tt2488496")[0] == ("Q81328", 1, "p1545")
+    monkeypatch.setattr(cr, "claims_url", current_url)
+    fake.requests.clear()
+    stale = cr.ingest(fake.fetcher(), FILMS, DEC, time.monotonic() - 1, log=lambda *a: None)
+    assert fake.requests == [] and stale.credits.equals(old.credits)  # the legacy claims stand in
+    new = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
+    assert [k for k, _ in fake.requests] == ["claims", "wikipedia", "claims", "wikipedia"]
+    assert new.report["month_complete"] is True and new.report["pruned_cache_entries"] == 2
+    assert {e.kind for e in cr.cached_entries()} == {"claims", "people", "wikipedia"}
+    assert _credits(new, "tt2488496")[0] == ("Q81328", 1, "wikipedia")
 
 
 def test_a_failing_host_stops_fetching_but_what_is_cached_is_published(fake):
@@ -250,6 +446,18 @@ def test_a_failing_host_stops_fetching_but_what_is_cached_is_published(fake):
     assert res.report["films_with_statements"] == 2 and res.report["films_without_statements"] == 2
     assert res.people["name"].is_null().all()  # no names yet; the next run fetches them
     assert res.report["people_without_name"] == res.people.height
+
+
+def test_without_the_starring_lists_the_month_is_unfinished_and_billing_falls_back(fake):
+    fake.down.add("en.wikipedia.org")
+    res = cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
+    assert res.report["fetch"]["stopped"].startswith("error: ")
+    assert res.report["month_complete"] is False and res.report["wikipedia"]["films_pending"] == 4
+    assert _credits(res, "tt2488496")[0] == ("Q81328", 1, "p1545")
+    fake.down.clear()
+    again = cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
+    assert again.report["month_complete"] is True
+    assert _credits(again, "tt2488496")[0] == ("Q81328", 1, "wikipedia")
 
 
 def test_offline_with_nothing_cached_skips_the_step(repo):
@@ -269,7 +477,7 @@ def test_names_fall_back_to_mul_and_skip_bare_ids(fake):
 def test_m3_snapshot_pruning_leaves_credits_alone(fake):
     cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
     assert wd.prune_snapshots(set()) == 0
-    assert len(cr.cached_entries()) == 4
+    assert len(cr.cached_entries()) == 6
 
 
 def test_run_reads_the_matched_titles_and_writes_the_tables(fake):

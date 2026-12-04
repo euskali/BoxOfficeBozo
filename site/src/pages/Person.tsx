@@ -76,7 +76,7 @@ export default function Person() {
         <p>
           Career box office as of the date you pick: the total of every film this person directed, or
           was billed in the top {TOP_BILLED} of, and where that total ranked among all directors or
-          actors in our charts on that day. Credits and billing order come from Wikidata.
+          actors in our charts on that day. Credits come from Wikidata, billing from the Starring lists on Wikipedia.
         </p>
       </PageHead>
 

@@ -127,7 +127,9 @@ A: Re-issues, anniversary runs and special editions
 Q: How are career totals worked out?
 A: A director's total adds up every film they
    directed. An actor's adds up the films they were
-   billed in the top ${TOP_BILLED} of, by Wikidata's cast order.
+   billed in the top ${TOP_BILLED} of. Billing comes from the
+   Starring list on the film's Wikipedia page, or
+   from Wikidata's cast order if there isn't one.
 
 Q: What's still missing or rough?
 A: * Films released before 1982 without a baseline
@@ -149,7 +151,8 @@ A: * Films released before 1982 without a baseline
      down from one weekend to the next. We keep them
      as charted and flag them in our checks.
    * Cast lists come from Wikidata and can be
-     incomplete; billing follows Wikidata's order.
+     incomplete. A star Wikipedia lists but Wikidata
+     doesn't have won't show up.
    * Some releases, mostly small ones, couldn't be
      matched to a Wikidata film; they keep a page of
      their own.

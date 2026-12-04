@@ -4,7 +4,8 @@
 --   $1 title_id
 --
 -- billing is 1 for the top-billed actor and NULL for directors; billing_source says where an
--- actor's place came from ('p1545': a Wikidata series ordinal; 'statement_order').
+-- actor's place came from ('wikipedia': the film article's Starring list; 'p1545': a Wikidata
+-- series ordinal; 'statement_order').
 SELECT c.role, c.billing, c.billing_source, c.person_id, p.name, p.imdb_id
 FROM credits AS c
 LEFT JOIN people AS p USING (person_id)

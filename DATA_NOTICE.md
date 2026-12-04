@@ -3,7 +3,7 @@
 BoxOfficeBozo is a free, non-commercial hobby project, open to the members of one Discord server. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
 
 ## Not affiliated
-BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation or Wikidata, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, or any film studio or distributor.
+BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, or any film studio or distributor.
 
 Box Office Mojo and IMDb are trademarks of IMDb.com, Inc. Other trademarks belong to their owners. Film titles and people's names are used only to identify the films and people they refer to.
 
@@ -31,6 +31,12 @@ These are all the sources the data build uses. The site's About page and footer 
 - **How:** we query Wikidata through QLever (https://qlever.dev), a public SPARQL endpoint run by the University of Freiburg, once a month. Each release is matched to a Wikidata film by Wikidata's own Box Office Mojo and IMDb ID statements, or by title and year. Directors and cast are read from the Wikidata API (https://www.wikidata.org/w/api.php) once a month, in the order they appear on Wikidata, which we use as billing order unless a statement gives its own position. People's names and IMDb IDs come from QLever.
 - **Terms:** Wikidata's structured data is released under CC0 1.0 (https://www.wikidata.org/wiki/Wikidata:Licensing). Attribution isn't required, but we credit Wikidata and its contributors.
 - We do **not** use the IMDb non-commercial datasets. Their terms don't allow republishing them as an online database of movie information.
+
+### Billing order: Wikipedia
+- **What:** the order in which a film's stars are billed. Each film's English Wikipedia article (the one its Wikidata item links to) lists its stars in the infobox's "Starring" field, in the order of the film's billing. We read that field and use the order of its names; the names are matched to the cast we have from Wikidata. Actors the field doesn't name follow in Wikidata's order.
+- **How:** we read the articles' lead sections from the Wikipedia API (https://en.wikipedia.org/w/api.php) once a month, one request at a time, with our User-Agent. Only the Starring field is kept.
+- **Terms:** Wikipedia's text is available under the Creative Commons Attribution-ShareAlike 4.0 License (https://creativecommons.org/licenses/by-sa/4.0/), and use of the site is subject to the Wikimedia Foundation's Terms of Use (https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Billing order credit: Wikipedia contributors.
+- **Our use:** we publish only the resulting order (an actor's billing position), not Wikipedia's text.
 
 ### Inflation: U.S. Bureau of Labor Statistics
 - **What:** Consumer Price Index for All Urban Consumers (CPI-U), U.S. city average, all items, not seasonally adjusted (series CUUR0000SA0).
