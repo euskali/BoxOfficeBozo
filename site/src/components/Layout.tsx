@@ -35,6 +35,7 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  { date: 'Dec 4 2026', text: 'A new clown on the sign, from the same clipart disc, coloured in MS Paint.' },
   {
     date: 'Dec 4 2026',
     text: 'Real 90s art. The globe, the film strip and the page are the old public domain icons from NCSA Mosaic. The clown on the sign, the trophy, the people, the bag of cash and the pictures on the home page come from two clipart discs from the 90s.',
@@ -152,7 +153,7 @@ function Marquee() {
   return (
     <header className="marquee">
       <div className="marquee-plate marquee-row">
-        <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={78} height={52} />
+        <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={57} height={49} />
         <div className="marquee-name">
           BoxOfficeB<span className="nose">o</span>zo
         </div>

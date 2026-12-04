@@ -472,8 +472,8 @@
     box-shadow: var(--shadow-lift);
     padding: 38px var(--space-4) 22px;
   }
-  /* The clown (a one-bit Print Shop picture from a 90s clipart disc) stands left of the name; on a
-     narrow phone it sits above it. */
+  /* The clown (a Print Shop picture from a 90s clipart disc, coloured in Paint) stands left of the
+     name; on a narrow phone it sits above it. */
   .marquee-row {
     display: flex;
     flex-wrap: wrap;

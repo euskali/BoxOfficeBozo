@@ -558,7 +558,7 @@ a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
-<header class="sign row"><img class="clown" src="/img/clown.gif" alt="" width="78" height="52"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
+<header class="sign row"><img class="clown" src="/img/clown.gif" alt="" width="57" height="49"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>
