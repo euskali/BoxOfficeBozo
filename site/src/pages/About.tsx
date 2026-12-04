@@ -89,7 +89,7 @@ A: NOMINAL $     Gross in the dollars of the day.
 
 Q: Why do CPI dollars and tickets rank films
    differently?
-A: CPI-U follows consumer prices in general; tickets
+A: CPI-U follows consumer prices in general. Tickets
    follow what a cinema seat cost that year. Where the
    two moved apart, the lists differ. Both are our own
    estimates, not official figures.
@@ -145,8 +145,8 @@ A: * Films released before 1982 without a baseline
      has published, until the next one is out. A
      month BLS never published is filled in between
      its neighbours.
-   * Many 1982-2016 chart rows have no theater count;
-     the tables show a dash.
+   * Many 1982-2016 chart rows have no theater count.
+     The tables show a dash.
    * Box Office Mojo's own running totals sometimes go
      down from one weekend to the next. We keep them
      as charted and flag them in our checks.
@@ -154,8 +154,8 @@ A: * Films released before 1982 without a baseline
      incomplete. A star Wikipedia lists but Wikidata
      doesn't have won't show up.
    * Some releases, mostly small ones, couldn't be
-     matched to a Wikidata film; they keep a page of
-     their own.
+     matched to a Wikidata film. They still get a page
+     of their own.
 
 Q: I found a mistake, or want something removed.
 A: Please open a "Takedown or correction request"
@@ -168,9 +168,9 @@ export default function About() {
     <>
       <PageHead section="About" crumbs={[{ label: 'About' }]} title="About BoxOfficeBozo and its data">
         <p>
-          BoxOfficeBozo is a free hobby site, made by someone who loves box office charts. It isn&rsquo;t
-          affiliated with IMDb, Box Office Mojo or The Numbers. Here&rsquo;s where the numbers come from, what
-          the three measures mean, and what&rsquo;s still missing.
+          BoxOfficeBozo is a free hobby site made by someone who likes box office charts. It isn&rsquo;t
+          affiliated with IMDb, Box Office Mojo or The Numbers. The notes below say where the numbers come
+          from and what&rsquo;s still missing.
         </p>
       </PageHead>
 

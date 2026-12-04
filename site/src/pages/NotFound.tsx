@@ -7,8 +7,7 @@ export default function NotFound() {
       <SectionBar>Error 404</SectionBar>
       <h1>404: Page not found</h1>
       <p>
-        We looked everywhere, even behind the sofa, and this page is not here. Maybe it was never
-        released.
+        There&rsquo;s no page at this address. The link may be wrong, or the page may have moved.
       </p>
       <p>
         <Link to="/">Return to the home page</Link>

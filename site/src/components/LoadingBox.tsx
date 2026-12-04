@@ -36,8 +36,8 @@ export default function LoadingBox({ what, minHeight }: { what: string; minHeigh
             : 'Crunching the numbers…'}
         </p>
         <p className="mb-0 mt-2 text-small">
-          Your first visit downloads a small database engine and the box office tables. After that,
-          every ranking for every date is worked out right here in your browser.
+          The first visit downloads a small database and the box office tables. After that the rankings
+          are worked out in your browser.
         </p>
       </div>
     </div>

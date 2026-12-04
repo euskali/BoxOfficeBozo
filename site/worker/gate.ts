@@ -542,7 +542,6 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
 .mark { font: bold 38px/1.1 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif; }
 .nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #ffffff 0 0.07em, transparent 0.08em), var(--red); }
-.tag { font-size: 11px; font-weight: bold; color: var(--ink); margin-top: 2px; }
 .small { font-size: 11px; color: var(--muted); }
 .box { margin: 16px auto 0; border: 2px solid var(--blue); box-shadow: 3px 3px 0 var(--blue); max-width: 560px; text-align: left; }
 h1 { margin: 0; background: var(--blue); color: #ffffff; font-size: 13px; padding: 2px 6px; font-variant: small-caps; letter-spacing: 0.04em; border-bottom: 2px solid var(--blue); }
@@ -557,7 +556,7 @@ a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
-<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div><div class="tag">Box office history, as it happened</div></header>
+<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>

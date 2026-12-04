@@ -16,7 +16,7 @@ const SITE = 'BoxOfficeBozo'
 export function useTitle(title: string | null, pending = false): void {
   useEffect(() => {
     if (pending) return
-    document.title = title ? `${title} - ${SITE}` : `${SITE}: Box office history, as it happened`
+    document.title = title ? `${title} - ${SITE}` : SITE
   }, [title, pending])
 }
 

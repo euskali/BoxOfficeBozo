@@ -40,7 +40,7 @@ const cells = (row: HTMLElement) => [...row.querySelectorAll('th, td')].map((c) 
 describe('Home', () => {
   it('shows the welcome, the all-time top 10 and a weekend from the past', async () => {
     renderAt('/')
-    expect(screen.getByRole('heading', { level: 1, name: 'Box office history, as it happened' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Welcome to BoxOfficeBozo' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Search films and people' })).toBeInTheDocument()
     const top = await screen.findByRole('table', { name: /All-time top 10 as of Sun Jun 4 1995/ }, TIMEOUT)
     expect(bodyRows(top).map((r) => cells(r).slice(0, 2))).toEqual([

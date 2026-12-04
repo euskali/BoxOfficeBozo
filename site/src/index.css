@@ -460,7 +460,6 @@
     text-align: center;
   }
   .marquee-plate {
-    position: relative;
     background:
       repeating-linear-gradient(90deg, var(--color-new) 0 16px, var(--color-face) 16px 32px) 0 0 / 100% 18px no-repeat,
       radial-gradient(circle at 8px 0, var(--color-new) 0 8px, transparent 8.5px) 0 18px / 32px 9px repeat-x,
@@ -478,25 +477,6 @@
     font-size: 38px;
     font-weight: bold;
     line-height: 1.1;
-  }
-  .marquee-tag {
-    font-size: var(--text-small);
-    font-weight: bold;
-    color: var(--color-ink);
-    margin-top: 2px;
-  }
-  .marquee-stamp {
-    position: absolute;
-    right: 18px;
-    top: 50%;
-    margin-top: -18px;
-    --burst-size: 64px;
-  }
-  /* no room beside the name on a phone */
-  @media (max-width: 640px) {
-    .burst.marquee-stamp {
-      display: none;
-    }
   }
   @media (max-width: 380px) {
     .marquee-name {
@@ -780,26 +760,6 @@
   .dir-sub {
     display: block;
     font-size: var(--text-small);
-  }
-
-  /* Burst: a static sticker for the one thing that is new. It never moves. */
-  .burst {
-    display: inline-grid;
-    place-items: center;
-    text-align: center;
-    width: var(--burst-size, 48px);
-    aspect-ratio: 1;
-    background: var(--color-new);
-    color: var(--color-new-ink);
-    font-size: var(--text-small);
-    font-weight: bold;
-    line-height: 1.05;
-    clip-path: polygon(
-      50% 0%, 60.1% 12.3%, 75% 6.7%, 77.6% 22.4%, 93.3% 25%, 87.7% 39.9%, 100% 50%, 87.7% 60.1%,
-      93.3% 75%, 77.6% 77.6%, 75% 93.3%, 60.1% 87.7%, 50% 100%, 39.9% 87.7%, 25% 93.3%, 22.4% 77.6%,
-      6.7% 75%, 12.3% 60.1%, 0% 50%, 12.3% 39.9%, 6.7% 25%, 22.4% 22.4%, 25% 6.7%, 39.9% 12.3%
-    );
-    transform: rotate(10deg);
   }
 
   /* Footer */

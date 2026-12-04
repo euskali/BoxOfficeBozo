@@ -74,9 +74,9 @@ export default function Person() {
         docTitlePending={!p && !notFound && !error}
       >
         <p>
-          Career box office as of the date you pick: the total of every film this person directed, or
-          was billed in the top {TOP_BILLED} of, and where that total ranked among all directors or
-          actors in our charts on that day. Credits come from Wikidata, billing from the Starring lists on Wikipedia.
+          This person&rsquo;s career total as of the date you pick, and where it ranked among all directors or
+          actors that day. It adds up the films they directed, or were billed in the top {TOP_BILLED} of.
+          Credits come from Wikidata and billing from the Starring lists on Wikipedia.
         </p>
       </PageHead>
 

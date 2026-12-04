@@ -292,10 +292,8 @@ export default function Film() {
         docTitlePending={!f && !notFound && !error}
       >
         <p>
-          Pick a date to see where this film stood among all the films in our charts on that day: by box
-          office gross in the dollars of the day, by gross adjusted for inflation, or by estimated tickets
-          sold. The chart and the weekend-by-weekend table come from the weekend charts as they were
-          published, from 1982 to now.
+          Pick a date to see where this film stood on the all-time list that day. The graph and the table
+          below go weekend by weekend, from the weekend charts.
         </p>
       </PageHead>
 

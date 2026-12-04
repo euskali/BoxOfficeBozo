@@ -51,7 +51,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 ## Layout patterns
 - **Fixed-width feel, fluid in reality.** Never horizontal-scroll the page, only wide tables inside their own scroll box.
 - **Top to bottom:** the sign, the nav pills, the ribbon, then the content beside the sidebar, then the footer.
-- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" centred in Comic Sans, the tagline "Box office history, as it happened" under it, and a tilted "ANY DATE!" burst at the right (hidden on phones). Nothing on it moves.
+- **The sign:** a white tent under a red and yellow awning with a scalloped edge and a row of blue and green bulbs along the bottom. "BoxOfficeBozo" centred in Comic Sans, and nothing else: no tagline, no sticker. Nothing on it moves.
 - **Nav pills:** a centred row of six pills, each in its section's colour with a 16px pixel icon. The current one is white on blue with no shadow. They wrap on a phone; never hide them behind a menu button.
 - **The ribbon:** one green bar of pennants under the nav, with two or three spaced capitals on it. A divider with words, not a second nav.
 - **Sidebar on the right** from 768px (below that it drops under the content): a Search box (left out on the home page, which has the big search) and two promo boxes, "Inside BoxOfficeBozo!" with coloured-dot links and "Site News" with dated entries and a NEW! badge on the newest. At most two promo boxes on a page.
@@ -60,10 +60,10 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 - **Home directory:** under the big search, a web-guide index of the six sections: an icon on a coloured ball, a bold link, and a line of small links straight into it. Every link goes to a real view.
 - **"Data notes" blocks:** monospace text in a bordered box, like a GameFAQs FAQ excerpt, explaining methodology and caveats.
 - **Footer:** the four 88×31 badges, "Last updated: Wed Dec 2 2026", the static joke hit counter drawn as an odometer (yellow digits in blue cells) with "(static joke counter, nobody is tracked)", the source credits line, and links to the Data Notice and the GitHub repo.
-- **Voice:** a 1999 host. "Welcome, traveler!", bracketed button labels like `[ Go ]`, separators ` | `, ` · `, `»` and `>`, dates like `Sun Apr 5 1998`, and the measures always named `Nominal $`, `CPI-adjusted $` and `Est. tickets`. No emoji.
+- **Voice:** plain, like a person's own fan site in 1999, not ad copy. Short sentences that say what a page shows. No taglines, no "as it happened" or "time machine" flourishes, no colon-and-three-things lists, no semicolons or dashes in prose, few exclamation marks. Bracketed button labels like `[ Go ]`, separators ` | `, ` · `, `»` and `>`, dates like `Sun Apr 5 1998`, and the measures always named `Nominal $`, `CPI-adjusted $` and `Est. tickets`. No emoji.
 
 ## Signature details (use sparingly; charm, not clutter)
-- One sign, one nose, one ribbon, one burst per page.
+- One sign, one nose, one ribbon per page.
 - `NEW!` badge on newly released films in weekend charts.
 - Yellow pill buttons on a hard shadow that sink into it while pressed.
 - A `<hr>` drawn as a row of red dots.
