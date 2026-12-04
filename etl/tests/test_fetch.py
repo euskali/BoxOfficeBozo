@@ -166,6 +166,40 @@ def test_redirect_within_allowed_hosts_followed(fetch_on):
     assert len(rec.requests) == 2
 
 
+TOKEN = {"Authorization": "Bearer test-token"}
+
+
+@pytest.mark.parametrize("location", [
+    "https://web.archive.org/b",          # another host
+    "http://api.themoviedb.org/b",        # same host, plain http
+    "https://api.themoviedb.org:8443/b",  # same host, another port
+])
+def test_token_never_follows_a_redirect_off_its_origin(location, fetch_on):
+    f, rec, _ = make(lambda r: httpx.Response(302, headers={"Location": location}), min_interval=0)
+    with pytest.raises(FetchError, match="with a token"):
+        f.fetch("https://api.themoviedb.org/a", auth=TOKEN)
+    assert len(rec.requests) == 1
+
+
+def test_token_follows_a_redirect_on_its_origin(fetch_on):
+    def handler(request):
+        assert request.headers["Authorization"] == TOKEN["Authorization"]
+        if request.url.path == "/a":
+            return httpx.Response(301, headers={"Location": "/b"})
+        return ok(request)
+
+    f, rec, _ = make(handler, min_interval=0)
+    f.fetch("https://api.themoviedb.org/a", auth=TOKEN)
+    assert [r.url.path for r in rec.requests] == ["/a", "/b"]
+
+
+def test_token_goes_only_over_https(fetch_on):
+    f, rec, _ = make(ok)
+    with pytest.raises(FetchError, match="only over https"):
+        f.fetch("http://api.themoviedb.org/a", auth=TOKEN)
+    assert rec.requests == []
+
+
 def test_too_many_redirects(fetch_on):
     f, _, _ = make(lambda r: httpx.Response(302, headers={"Location": "/loop"}), min_interval=0)
     with pytest.raises(FetchError, match="redirects"):
