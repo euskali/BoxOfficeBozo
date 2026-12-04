@@ -45,8 +45,8 @@ export const REVOKE_URL = `${DISCORD}/api/oauth2/token/revoke`
 export const memberUrl = (guild: string) => `${DISCORD}/api/v10/users/@me/guilds/${guild}/member`
 const SCOPE = 'guilds.members.read'
 
-/** Paths anyone may load. Everything else needs a session. */
-const PUBLIC_ASSETS = new Set(['/favicon.svg'])
+/** Paths anyone may load: the login page shows the favicon and the clown. Everything else needs a session. */
+const PUBLIC_ASSETS = new Set(['/favicon.svg', '/img/clown.gif'])
 /** Files whose names change when their content does, so browsers may keep them for good. */
 const HASHED = /^\/(assets|duckdb-extensions)\//
 /** Where a missing file must be a 404, not the app's page (single-page-application mode). */
@@ -539,6 +539,8 @@ body { margin: 0 auto; max-width: 980px; padding: 0 8px 24px; font: 13px/1.45 Ve
     radial-gradient(circle at 8px 50%, var(--blue) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
     radial-gradient(circle at 24px 50%, var(--green) 0 2.5px, transparent 3px) 0 calc(100% - 5px) / 32px 8px repeat-x,
     #ffffff; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.clown { flex: none; image-rendering: pixelated; }
 .mark { font: bold 38px/1.1 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", sans-serif; }
 .nose { display: inline-block; margin: 0 0.04em; width: 0.6em; height: 0.6em; overflow: hidden; color: transparent; border: 2px solid var(--blue); border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #ffffff 0 0.07em, transparent 0.08em), var(--red); }
@@ -556,7 +558,7 @@ a.button:active { box-shadow: none; transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
-<header class="sign"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
+<header class="sign row"><img class="clown" src="/img/clown.gif" alt="" width="78" height="52"><div class="mark">BoxOfficeB<span class="nose">o</span>zo</div></header>
 <main class="box"><h1>&raquo; ${title}</h1><div>${body}</div></main>
 </body>
 </html>

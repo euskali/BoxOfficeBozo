@@ -14,6 +14,12 @@ import { longDay, money } from '../lib/format'
 import { NOTICE_URL, REPO_URL } from '../lib/links'
 import { useLatestDate, useView } from '../lib/view'
 import { leaderboard, weekendChart } from '../queries'
+import clapperPic from '../assets/clipart/clapper.gif'
+import clockPic from '../assets/clipart/clock.gif'
+import directorPic from '../assets/clipart/director.gif'
+import infoPic from '../assets/clipart/info.gif'
+import projectorPic from '../assets/clipart/projector.gif'
+import trophyPic from '../assets/clipart/trophy.gif'
 
 const YEARS_AGO = [10, 20, 30, 40] as const
 const DEFAULT_AGO = 30
@@ -181,17 +187,32 @@ function DirAnchor({ link, className }: { link: DirLink; className?: string }) {
   )
 }
 
+/** A one-bit clipart picture from a 90s disc, its source and size in assets/icons/README.md. */
+interface DirPic {
+  src: string
+  width: number
+  height: number
+}
+
+const PICS = {
+  trophy: { src: trophyPic, width: 27, height: 52 },
+  clapper: { src: clapperPic, width: 81, height: 49 },
+  director: { src: directorPic, width: 72, height: 52 },
+  projector: { src: projectorPic, width: 75, height: 51 },
+  clock: { src: clockPic, width: 85, height: 48 },
+  info: { src: infoPic, width: 49, height: 52 },
+} satisfies Record<string, DirPic>
+
 /**
- * A web-guide index of the site: an icon on its section's coloured ball, a bold link to the
- * section and a line of links straight into it. Every link goes to a real view.
+ * A web-guide index of the site: a clipart picture, a bold link to the section and a line of
+ * links straight into it. Every link goes to a real view.
  */
 function Directory() {
   const now = today()
   const ago = (years: number) => sundayOnOrBefore(addYears(now, -years))
-  const entries: { tile: string; icon: string; main: DirLink; sub: DirLink[] }[] = [
+  const entries: { pic: DirPic; main: DirLink; sub: DirLink[] }[] = [
     {
-      tile: 't3',
-      icon: 'trophy',
+      pic: PICS.trophy,
       main: { to: '/leaderboard', label: 'All-time leaderboard' },
       sub: [
         { to: '/leaderboard', label: 'Nominal $' },
@@ -200,8 +221,7 @@ function Directory() {
       ],
     },
     {
-      tile: 't2',
-      icon: 'film',
+      pic: PICS.clapper,
       main: { to: '/films', label: 'Films A to Z' },
       sub: ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G'].map((l) => ({
         to: `/films?letter=${encodeURIComponent(l)}`,
@@ -210,8 +230,7 @@ function Directory() {
       })),
     },
     {
-      tile: 't4',
-      icon: 'people',
+      pic: PICS.director,
       main: { to: '/people', label: 'People' },
       sub: [
         { to: '/people', label: 'Top directors' },
@@ -219,8 +238,7 @@ function Directory() {
       ],
     },
     {
-      tile: 't5',
-      icon: 'calendar',
+      pic: PICS.projector,
       main: { to: '/weekend', label: 'Weekend charts' },
       sub: [
         { to: '/weekend', label: 'Latest' },
@@ -229,8 +247,7 @@ function Directory() {
       ],
     },
     {
-      tile: 't1',
-      icon: 'back',
+      pic: PICS.clock,
       main: { to: `/leaderboard?date=${ago(40)}`, label: 'Old leaderboards' },
       sub: [40, 30, 20, 10].map((y) => ({
         to: `/leaderboard?date=${ago(y)}`,
@@ -239,8 +256,7 @@ function Directory() {
       })),
     },
     {
-      tile: 't6',
-      icon: 'about',
+      pic: PICS.info,
       main: { to: '/about', label: 'About the data' },
       sub: [
         { to: '/about', label: 'Data notes' },
@@ -255,8 +271,8 @@ function Directory() {
       <ul className="directory">
         {entries.map((e) => (
           <li key={e.main.label}>
-            <span className={`disc ${e.tile}`} aria-hidden="true">
-              <span className={`ico ico-${e.icon}`} />
+            <span className="dir-pic">
+              <img src={e.pic.src} width={e.pic.width} height={e.pic.height} alt="" />
             </span>
             <div>
               <DirAnchor link={e.main} className="dir-main" />

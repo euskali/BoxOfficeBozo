@@ -472,6 +472,19 @@
     box-shadow: var(--shadow-lift);
     padding: 38px var(--space-4) 22px;
   }
+  /* The clown (a one-bit Print Shop picture from a 90s clipart disc) stands left of the name; on a
+     narrow phone it sits above it. */
+  .marquee-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1) var(--space-3);
+  }
+  .marquee-clown {
+    flex: none;
+    image-rendering: pixelated;
+  }
   .marquee-name {
     font-family: var(--font-display-comic);
     font-size: 38px;
@@ -484,7 +497,7 @@
     }
   }
   /* The first o of Bozo is a red nose: the letter stays in the text, unseen, under a disc that sits
-     on the baseline. Shapes only: no clown, no face. */
+     on the baseline. */
   .nose {
     display: inline-block;
     margin: 0 0.04em;
@@ -559,7 +572,8 @@
   }
 
   /* Pixel icons, decoration beside a text label. Each shows at its own size in a 20x22 box: the
-     Mosaic / Apache GIFs are 20x22 and our own SVGs 16x16. See assets/icons/README.md. */
+     Mosaic / Apache GIFs are 20x22, the ones from the 90s clipart discs up to that, our own SVGs
+     16x16. See assets/icons/README.md. */
   .ico {
     display: inline-block;
     flex: none;
@@ -575,19 +589,16 @@
     background-image: url('./assets/icons/movie.gif');
   }
   .ico-trophy {
-    background-image: url('./assets/icons/trophy.svg');
+    background-image: url('./assets/icons/trophy.gif');
   }
   .ico-people {
-    background-image: url('./assets/icons/people.svg');
+    background-image: url('./assets/icons/people.gif');
   }
-  .ico-calendar {
-    background-image: url('./assets/icons/calendar.svg');
+  .ico-cash {
+    background-image: url('./assets/icons/cash.gif');
   }
   .ico-about {
     background-image: url('./assets/icons/text.gif');
-  }
-  .ico-back {
-    background-image: url('./assets/icons/back.gif');
   }
   .ico-ticket {
     background-image: url('./assets/icons/ticket.svg');
@@ -729,11 +740,13 @@
     background: var(--color-tile-6);
   }
 
-  /* Directory: an icon on a coloured ball, a bold link to a section, a line of links into it. */
+  /* Directory: a clipart picture, a bold link to a section, a line of links into it. The pictures
+     are one-bit Print Shop-size GIFs (up to 88x52) shown at their own size, centred in one column
+     so the links line up. */
   .directory {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: var(--space-3) var(--space-4);
     margin: 0 0 var(--space-3);
     padding: 0;
     list-style: none;
@@ -741,18 +754,17 @@
   .directory li {
     display: flex;
     gap: var(--space-2);
-    align-items: flex-start;
+    align-items: center;
   }
-  .disc {
+  .dir-pic {
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    background: var(--tile-bg);
-    border: var(--border-bevel) solid var(--color-edge);
-    border-radius: var(--radius-pill);
-    box-shadow: var(--shadow-press);
+    width: 88px;
+    height: 52px;
+  }
+  .dir-pic img {
+    image-rendering: pixelated;
   }
   .dir-main {
     font-weight: bold;
