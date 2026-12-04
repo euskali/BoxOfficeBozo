@@ -2,7 +2,7 @@
 
 **Goal:** only members of one Discord server (optionally, only those with one role) can load any part of boxofficebozo.com: pages, data tables, and the database engine. Everyone else gets a "members only" page with a **Log in with Discord** button. The site stores nothing about who logs in, and it costs nothing to run.
 
-Status: steps 1 to 4 done; the cutover (PR 2) went live on December 3, 2026. Step 5 is checked except for a member's login on the bare domain and the first unattended Monday run (December 7). Work through the steps in order; each ends in something checkable.
+Status: steps 1 to 4 done; the cutover (PR 2) went live on December 3, 2026. Step 5 is checked except for the first unattended Monday run (December 7). Work through the steps in order; each ends in something checkable.
 
 ## Why the hosting has to change
 - **GitHub Pages can't restrict access.** Privately published Pages sites need GitHub Enterprise Cloud, and even then they only admit members of the GitHub organization, not Discord members.
@@ -143,7 +143,7 @@ Secrets are typed into Cloudflare's and GitHub's own settings pages, never into 
   - **GitHub:** asked directly (`curl --resolve boxofficebozo.com:443:185.199.108.153`), GitHub's Pages servers return 404 for the domain, and `euskali.github.io/BoxOfficeBozo/` is 404 too.
   - **RUM:** no `beacon.min.js` on the live pages. Real User Monitoring stayed off.
   - **Plain http:** the zone doesn't force https ("Always Use HTTPS" is off), so `http://` requests reached the Worker. An http login would have sent Discord an `http://` callback, which isn't registered, and the `Secure` cookies don't stick on http. The Worker now redirects http to https itself, with `www` in the same hop (PR #29). `wrangler dev` on localhost keeps http.
-  - **Login on the bare domain:** "Log in with Discord" reaches Discord's authorize screen, which shows Discord accepts `https://boxofficebozo.com/auth/callback`. Discord asks a member to authorize again on the new address, even after authorizing on beta.
+  - **Login on the bare domain:** works end to end with a real member account. Discord asks a member to authorize again on the new address, even after authorizing on beta. With the session, the Jaws page and the leaderboard (as of Jan 7 1990, CPI-adjusted) load their tables with every request answered 200 by the site itself, no console errors, and nothing fetched from another server.
 
 ## Accept
 - Without a valid session, every path on boxofficebozo.com redirects to the login page or returns 401, including the data tables and the engine files. Worker tests check it, and so does curl against the live site.
