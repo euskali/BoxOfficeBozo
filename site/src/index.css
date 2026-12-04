@@ -36,7 +36,9 @@
 
   --font-body: Verdana, Tahoma, Geneva, sans-serif;
   --font-mono: 'Courier New', Courier, monospace;
-  --font-display-comic: 'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', sans-serif;
+  /* Palatino: Palatino Linotype on Windows, Palatino on Macs and iPhones, Book Antiqua on old Office
+     PCs, URW's copies on Linux. */
+  --font-display: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif;
 
   --text-body: 13px;
   --text-small: 11px;
@@ -100,10 +102,10 @@
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--color-page);
   }
-  /* The page title is the only Comic Sans besides the sign. */
+  /* The page title is the only Palatino besides the sign. */
   h1 {
-    font-family: var(--font-display-comic);
-    font-size: 22px;
+    font-family: var(--font-display);
+    font-size: 24px;
     font-weight: bold;
     line-height: 1.25;
     color: var(--color-plate-ink);
@@ -454,7 +456,7 @@
   }
 
   /* The sign: a white tent under a red and yellow awning with a scalloped edge, a row of blue and
-     green bulbs along the bottom, the name centred in Comic Sans. */
+     green bulbs along the bottom, the name centred in Palatino. */
   .marquee {
     margin-top: var(--space-2);
     text-align: center;
@@ -486,15 +488,43 @@
     flex: none;
     image-rendering: pixelated;
   }
+  /* Each letter in one of the four primaries, outlined in royal blue (so the yellow ones stand out
+     on white) with a hard 2px shadow. No ligatures, so the two fs and the i keep their own colours. */
   .marquee-name {
-    font-family: var(--font-display-comic);
-    font-size: 38px;
+    font-family: var(--font-display);
+    font-size: 40px;
     font-weight: bold;
     line-height: 1.1;
+    letter-spacing: 1px;
+    font-variant-ligatures: none;
+  }
+  .marquee-name [class^='sign-'] {
+    text-shadow:
+      -1px -1px 0 var(--color-edge),
+      0 -1px 0 var(--color-edge),
+      1px -1px 0 var(--color-edge),
+      -1px 0 0 var(--color-edge),
+      1px 0 0 var(--color-edge),
+      -1px 1px 0 var(--color-edge),
+      0 1px 0 var(--color-edge),
+      1px 1px 0 var(--color-edge),
+      2px 2px 0 var(--color-edge);
+  }
+  .sign-blue {
+    color: var(--color-bar);
+  }
+  .sign-yellow {
+    color: var(--color-face);
+  }
+  .sign-red {
+    color: var(--color-new);
+  }
+  .sign-green {
+    color: var(--color-bar-alt);
   }
   @media (max-width: 380px) {
     .marquee-name {
-      font-size: 30px;
+      font-size: 32px;
     }
     .marquee-row {
       column-gap: var(--space-3);

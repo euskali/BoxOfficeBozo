@@ -35,6 +35,7 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  { date: 'Dec 4 2026', text: 'The name on the sign is in Palatino now, one colour a letter. So are the page titles.' },
   { date: 'Dec 4 2026', text: 'A new clown on the sign, from the same clipart disc, coloured in MS Paint.' },
   {
     date: 'Dec 4 2026',
@@ -146,6 +147,13 @@ function useSlashToSearch(): void {
 }
 
 /**
+ * The sign's letters take blue, yellow, red and green in turn. The nose falls on a red turn, so the
+ * letters either side of it are never red. The login page (worker/gate.ts) spells it the same way.
+ */
+const SIGN_COLOURS = ['blue', 'yellow', 'red', 'green'] as const
+const SIGN_LETTERS = [...'BoxOfficeB', 'nose', ...'zo']
+
+/**
  * The sign out front: the name and a clown, on a white tent under a striped awning, the first o of
  * Bozo a red nose. The clown is a public file because the login page shows it too.
  */
@@ -154,7 +162,20 @@ function Marquee() {
     <header className="marquee">
       <div className="marquee-plate marquee-row">
         <div className="marquee-name">
-          BoxOfficeB<span className="nose">o</span>zo
+          <span className="sr-only">BoxOfficeBozo</span>
+          <span aria-hidden="true">
+            {SIGN_LETTERS.map((ch, i) =>
+              ch === 'nose' ? (
+                <span key={i} className="nose">
+                  o
+                </span>
+              ) : (
+                <span key={i} className={`sign-${SIGN_COLOURS[i % 4]}`}>
+                  {ch}
+                </span>
+              ),
+            )}
+          </span>
         </div>
         <img className="marquee-clown" src={`${import.meta.env.BASE_URL}img/clown.gif`} alt="" width={57} height={49} />
       </div>
