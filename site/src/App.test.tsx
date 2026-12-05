@@ -23,6 +23,7 @@ vi.mock('./db/store', async () => {
 })
 // uPlot needs a real canvas; jsdom has none.
 vi.mock('./components/RankChart', () => ({ default: () => <div data-testid="rank-chart" /> }))
+vi.mock('./components/ShowdownChart', () => ({ default: () => <div data-testid="showdown-chart" /> }))
 
 const TIMEOUT = { timeout: 20_000 }
 
@@ -127,6 +128,35 @@ describe('Film page', () => {
   it('says when a film is not in the data', async () => {
     renderAt('/film/no_such_title')
     expect(await screen.findByRole('heading', { level: 1, name: 'Film not found' }, TIMEOUT)).toBeInTheDocument()
+  })
+})
+
+describe('Showdown', () => {
+  it('starts with some match-ups and a film picker', () => {
+    renderAt('/showdown')
+    expect(screen.getByRole('heading', { level: 1, name: 'Showdown: films side by side' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Pick a film' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Barbie vs Oppenheimer' })).toHaveAttribute('href', '/showdown?f=tt1517268,tt15398776')
+  })
+
+  it('sets films side by side, week by week, and adds one from the picker', async () => {
+    const user = userEvent.setup()
+    renderAt('/showdown?f=test_bravo,nope,test_alpha')
+    const table = await screen.findByRole('table', { name: /running total by week/ }, TIMEOUT)
+    expect(cells(table.querySelector('thead tr')!)).toEqual(['Week', 'Test Film Bravo', 'Test Film Alpha'])
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['Week 1 (opening)', '$200', '$100'],
+      ['Week 2', '$400', '$300'],
+      ['Total, every run', '$400', '$300'],
+    ])
+    expect(await screen.findByTestId('showdown-chart', {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByText(/no weekend charts here/)).toHaveTextContent("One film has no weekend charts here (nope), so it isn't shown.")
+    expect(screen.getByRole('link', { name: 'Take Test Film Bravo out' })).toHaveAttribute('href', '/showdown?f=nope%2Ctest_alpha')
+
+    await user.type(screen.getByRole('combobox', { name: 'Add a film' }), 'delta')
+    await screen.findByRole('option', { name: /Test Film Delta/ }, TIMEOUT)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(cells(screen.getByRole('table', { name: /running total by week/ }).querySelector('thead tr')!)).toEqual(['Week', 'Test Film Bravo', 'Test Film Alpha', 'Test Film Delta']), TIMEOUT)
   })
 })
 

@@ -19,7 +19,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "filmography", "browse_films", "search_index", "search", "checks_summary",
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
-         "worldwide_alltime")
+         "worldwide_alltime", "showdown")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -206,6 +206,16 @@ def test_timeline_agrees_with_the_leaderboard_on_every_date(con, title_id, measu
             continue
         assert step[-1]["rank"] == board[0]["all_time_rank"], day
         assert step[-1]["value"] == board[0]["value"], day
+
+
+def test_showdown_counts_weeks_from_each_films_first_chart(con):
+    rows = queries.showdown(con, ["test_bravo", "nope", "test_alpha", "test_echo"], "nominal")
+    assert [(r["pick"], r["title_id"], r["week"], r["value"]) for r in rows] == [
+        (1, "test_bravo", 1, 200), (1, "test_bravo", 2, 400), (3, "test_alpha", 1, 100), (3, "test_alpha", 2, 300),
+        (4, "test_echo", 1, 250)]
+    assert (rows[-1]["baseline"], rows[-1]["baseline_is_rental"]) == (True, True)
+    assert [r["value"] for r in queries.showdown(con, ["test_foxtrot"], "cpi")] == [90.0, None]
+    assert queries.showdown(con, ["nope"], "nominal") == []
 
 
 # --- person_totals / person_rank ---------------------------------------------------------

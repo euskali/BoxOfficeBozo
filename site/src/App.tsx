@@ -13,6 +13,7 @@ import NotFound from './pages/NotFound'
 import People from './pages/People'
 import Person from './pages/Person'
 import Search from './pages/Search'
+import Showdown from './pages/Showdown'
 import Weekend from './pages/Weekend'
 import Worldwide from './pages/Worldwide'
 
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="leaderboard" element={<Leaderboard />} />
         <Route path="champions" element={<Champions />} />
         <Route path="people" element={<People />} />
+        <Route path="showdown" element={<Showdown />} />
         <Route path="person/:personId" element={<Person />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
