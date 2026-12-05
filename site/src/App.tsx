@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import About from './pages/About'
 import BlankCheck from './pages/BlankCheck'
+import Champions from './pages/Champions'
 import Checks from './pages/Checks'
 import Film from './pages/Film'
 import Films from './pages/Films'
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="films" element={<Films />} />
         <Route path="film/:titleId" element={<Film />} />
         <Route path="leaderboard" element={<Leaderboard />} />
+        <Route path="champions" element={<Champions />} />
         <Route path="people" element={<People />} />
         <Route path="person/:personId" element={<Person />} />
         <Route path="weekend" element={<Weekend />} />

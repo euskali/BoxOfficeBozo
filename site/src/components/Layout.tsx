@@ -19,6 +19,7 @@ export const NAV = [
 
 const BROWSE = [
   { to: '/leaderboard', label: 'All-time leaderboard' },
+  { to: '/champions', label: 'Every all-time #1' },
   { to: '/leaderboard?m=cpi', label: 'Adjusted for inflation' },
   { to: '/leaderboard?m=admissions', label: 'By tickets sold' },
   { to: '/worldwide', label: 'Worldwide, all time' },
@@ -30,6 +31,10 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 5 2026',
+    text: 'New page: every film that was #1 all time, and the day the next one passed it. It works by inflation and by tickets too, and for films from any years.',
+  },
   {
     date: 'Dec 5 2026',
     text: "Worldwide grosses. There is a worldwide list, all time and by year since 1989, from Box Office Mojo's worldwide charts in the Wayback Machine. Film pages show it too.",

@@ -14,7 +14,7 @@ from boffo_etl import queries
 from conftest import REAL_REPO_ROOT
 
 QUERIES = REAL_REPO_ROOT / "site" / "src" / "queries"
-NAMES = ("leaderboard", "film_rank_timeline", "person_totals", "weekend_chart", "cpi_factor",
+NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "weekend_chart", "cpi_factor",
          "latest_date", "film", "film_credits", "film_releases", "film_weekends", "person",
          "filmography", "browse_films", "search_index", "search", "checks_summary",
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
@@ -109,6 +109,67 @@ def test_leaderboard_pages(con):
     page = queries.leaderboard(con, "1995-06-04", "nominal", limit=2, offset=2)
     assert ranks(page) == [("test_alpha", 3), ("test_charlie", 3)]
     assert page[0]["matching"] == 6
+
+
+# --- champions ---------------------------------------------------------------------------
+
+def reigns(rows: list[dict]) -> list[tuple]:
+    return [(str(r["took_over"]), r["title_id"], r["passed_id"]) for r in rows]
+
+
+def test_champions_are_the_leaderboards_number_ones(con):
+    rows = queries.champions(con, "nominal")
+    assert reigns(rows) == [("1982-01-01", "test_echo", None), ("1990-01-14", "test_alpha", "test_echo"),
+                            ("1991-01-13", "test_bravo", "test_alpha"), ("1995-06-04", "test_delta", "test_bravo")]
+    assert [r["value"] for r in rows] == [250, 300, 400, 1000]
+    assert [str(r["until"]) for r in rows] == ["1990-01-14", "1991-01-13", "1995-06-04", "None"]
+    assert (rows[0]["baseline"], rows[0]["baseline_is_rental"], rows[0]["passed"]) == (True, True, None)
+    assert rows[1]["passed"] == "Test Film Echo"
+    assert reigns(queries.champions(con, "cpi")) == [("1982-01-01", "test_echo", None),
+                                                    ("1995-06-04", "test_delta", "test_echo")]
+    with pytest.raises(duckdb.Error, match="unknown measure"):
+        queries.champions(con, "rentals")
+
+
+def test_champions_by_release_year(con):
+    assert reigns(queries.champions(con, "nominal", from_year=1990)) == [
+        ("1990-01-07", "test_alpha", None), ("1991-01-13", "test_bravo", "test_alpha"),
+        ("1995-06-04", "test_delta", "test_bravo")]
+    # Foxtrot's CPI total goes missing on 1993-01-10: no #1 until delta.
+    rows = queries.champions(con, "cpi", from_year=1993)
+    assert reigns(rows) == [("1993-01-03", "test_foxtrot", None), ("1995-06-04", "test_delta", None)]
+    assert str(rows[0]["until"]) == "1993-01-10"
+    assert queries.champions(con, "nominal", from_year=2000) == []
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_champions_agree_with_the_leaderboard_on_every_date(seed):
+    """Random totals that go up, sometimes down and sometimes missing, with ties: on every date,
+    the reign that covers it names the leaderboard's #1."""
+    import random
+
+    rng = random.Random(seed)
+    c = duckdb.connect()
+    c.execute((QUERIES / "testdata" / "fixture.sql").read_text(encoding="utf-8"))
+    c.execute("DELETE FROM title_cume")
+    days = [date(1990, 1, 7).toordinal() + 7 * k for k in range(40)]
+    for t in ALL:
+        total, day = 0, rng.randrange(0, 20)
+        while day < 40:
+            step = rng.choice([0, 50, 100, 100, 200, 400, -150])
+            total = max(0, total + step)
+            value = None if rng.random() < 0.08 else total
+            c.execute("INSERT INTO title_cume VALUES (?, ?, ?, ?, ?, false)",
+                      [t, date.fromordinal(days[day]), total, value, value])
+            day += rng.choice([1, 1, 2, 3])
+    for measure in ("nominal", "cpi"):
+        rows = queries.champions(c, measure)
+        for d in days:
+            day = date.fromordinal(d)
+            top = queries.leaderboard(c, day, measure, limit=1)
+            covering = [r for r in rows if r["took_over"] <= day and (r["until"] is None or day < r["until"])]
+            assert [r["title_id"] for r in covering] == [r["title_id"] for r in top], (measure, day)
+    c.close()
 
 
 # --- film_rank_timeline ----------------------------------------------------------------

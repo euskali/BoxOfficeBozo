@@ -4,6 +4,7 @@
 import blankCheckFilmsSql from './blank_check_films.sql?raw'
 import blankCheckMarksSql from './blank_check_marks.sql?raw'
 import browseFilmsSql from './browse_films.sql?raw'
+import championsSql from './champions.sql?raw'
 import checksMissingWeekendsSql from './checks_missing_weekends.sql?raw'
 import checksSummarySql from './checks_summary.sql?raw'
 import checksTotalsBackwardSql from './checks_totals_backward.sql?raw'
@@ -99,6 +100,16 @@ export function leaderboard(o: {
       o.titleId ?? null,
       o.compareTo ?? null,
     ],
+    tables: ['title_cume', 'titles'],
+  }
+}
+
+/** Every film that was #1 all time by a measure, and when it took over (champions.sql). */
+export function champions(o: { measure: Measure; fromYear?: number | null; toYear?: number | null }): Query {
+  return {
+    name: 'champions',
+    sql: championsSql,
+    params: [o.measure, o.fromYear ?? null, o.toYear ?? null],
     tables: ['title_cume', 'titles'],
   }
 }
