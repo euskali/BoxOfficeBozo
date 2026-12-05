@@ -259,7 +259,7 @@ SCHEMAS: dict[str, Schema] = {
             # All-time lists from the trade papers (Variety's All-Time Top Grossers and the
             # like), one row per film per list, as printed: title, company and year as the
             # list gives them, and its figure (rentals when is_rental, which period lists
-            # almost always are). Phase 3 pilot: validated here, not yet used by the build.
+            # almost always are). Phase 3: boffo_etl/trade_lists.py publishes them for the site.
             "trade_alltime_lists.csv",
             ("publication", "list_date", "list_title", "rank", "title", "company", "year",
              "amount_usd", "is_rental", "source", "source_url", "notes"),

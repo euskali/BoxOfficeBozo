@@ -28,10 +28,15 @@ const BROWSE = [
   { to: '/weekend', label: 'Latest weekend chart' },
   { to: '/showdown', label: 'Showdown: films side by side' },
   { to: '/films', label: 'Films A to Z' },
+  { to: '/lists', label: "Variety's all-time list, 1955" },
 ]
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 5 2026',
+    text: "Old all-time lists. Variety printed one every January. Its list from 1955 is up, typed in from the old issue: 124 films, with what they had earned in rentals.",
+  },
   {
     date: 'Dec 5 2026',
     text: 'Showdown. Put up to five films side by side and see how their totals grew week by week, with the week each one reached $100M, $200M and so on.',

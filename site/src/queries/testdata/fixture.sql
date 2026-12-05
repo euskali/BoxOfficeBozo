@@ -32,6 +32,8 @@
 -- bravo 1000 and charlie 450 (rounded); 1995 delta 4500; 1997 alpha's re-release 200. All time:
 -- delta 5000 (lifetime), Test Abroad Hit 3000 (lifetime), alpha 1100 (two yearly charts), bravo
 -- 1000, charlie 450; the unmatched yearly film isn't in it.
+-- Trade lists: Test Weekly's lists of 1980-01-02 (3 films: echo 1st, an old picture no film
+-- matched, and one matched to a film with no page here) and 1970-01-07 (echo alone). All rentals.
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -165,3 +167,18 @@ INSERT INTO worldwide VALUES
      DATE '2026-11-20', 'https://web.archive.org/web/1/example.invalid/1995', 'title_gross'),
     ('year', 1997, 1, 'Test Film Alpha Re-release', NULL, 'gr_alpha2', 'test_alpha', NULL, 200, 50, 150, false,
      DATE '2026-11-20', 'https://web.archive.org/web/1/example.invalid/1997', 'title_gross');
+
+CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, title VARCHAR,
+                          company VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, source VARCHAR,
+                          source_url VARCHAR, notes VARCHAR, title_id VARCHAR, wikidata_qid VARCHAR,
+                          match_method VARCHAR);
+INSERT INTO trade_lists VALUES
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 1, 'Test Film Echo', 'Fict', 1975, 200, true,
+     'A fictional citation, p. 1', 'https://example.invalid/p1', NULL, 'test_echo', NULL, 'title_year'),
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 2, 'Old Test Picture', 'Imag', 1950, 150, true,
+     'A fictional citation, p. 1', 'https://example.invalid/p1', NULL, NULL, NULL, 'unmatched'),
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 3, 'Test Film Kilo', 'Fict', 1960, 100, true,
+     'A fictional citation, p. 2', 'https://example.invalid/p2', 'Year as printed.', 'tt0000099', 'Q99',
+     'title_year'),
+    ('Test Weekly', DATE '1970-01-07', 'All-Time Test Champs', 1, 'Test Film Echo', 'Fict', 1975, 120, true,
+     'A fictional citation, p. 9', NULL, NULL, 'test_echo', NULL, 'title_year');

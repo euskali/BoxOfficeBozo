@@ -311,6 +311,49 @@ describe('Box Office Game', () => {
   })
 })
 
+describe('Old all-time lists', () => {
+  it('shows the newest list as printed, linking the films with a page', async () => {
+    renderAt('/lists')
+    const table = await screen.findByRole('table', { name: 'The list as printed, by rank' }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'Test Film Echo', 'Fict', '1975', '$200'],
+      ['2', 'Old Test Picture', 'Imag', '1950', '$150'],
+      ['3', 'Test Film Kilo1', 'Fict', '1960', '$100'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Test Film Echo' })).toHaveAttribute('href', '/film/test_echo')
+    expect(within(table).queryByRole('link', { name: 'Old Test Picture' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: 'Test Weekly, Jan 2 1980: All-Time Test Grossers' })).toBeInTheDocument()
+    expect(screen.getByText(/Rentals, not grosses/)).toBeInTheDocument()
+    expect(screen.getByText('#3 Test Film Kilo: Year as printed.')).toBeInTheDocument()
+    expect(screen.getByText(/Ranks 1 to 2: A fictional citation, p. 1/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Test Weekly, Jan 7 1970' })).toHaveAttribute(
+      'href',
+      '/lists?paper=Test%20Weekly&date=1970-01-07',
+    )
+  })
+
+  it('shows an older list', async () => {
+    renderAt('/lists?paper=Test%20Weekly&date=1970-01-07')
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Test Weekly, Jan 7 1970: All-Time Test Champs' }, TIMEOUT),
+    ).toBeInTheDocument()
+  })
+
+  it('says when there is no list from a date', async () => {
+    renderAt('/lists?date=1999-01-03')
+    expect(await screen.findByText(/no list from that date/, {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('puts the lists a film is on in its facts', async () => {
+    renderAt('/film/test_echo')
+    const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    const row = await within(facts).findByRole('row', { name: /Old all-time lists/ }, TIMEOUT)
+    expect(cells(row)[1]).toBe(
+      'Test Weekly, Jan 7 1970: #1 of 1, $120 in rentals (not gross)Test Weekly, Jan 2 1980: #1 of 3, $200 in rentals (not gross)',
+    )
+  })
+})
+
 describe('Browse and search', () => {
   it('lists films by letter', async () => {
     renderAt('/films?letter=G')

@@ -18,7 +18,7 @@ import duckdb
 # The code checkout's queries, not BOFFO_REPO_ROOT's: that may point at a data-only directory.
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
-          "film_info", "worldwide")
+          "film_info", "worldwide", "trade_lists")
 MEASURES = ("nominal", "cpi", "admissions")
 TOP_BILLED = 4  # the default actor rollup rule (MVP_PLAN: top 4 billed)
 
@@ -202,3 +202,17 @@ def worldwide_year(con, year: int, limit: int = 100, offset: int = 0) -> list[di
 
 def worldwide_alltime(con, limit: int = 100, offset: int = 0) -> list[dict]:
     return run(con, "worldwide_alltime", [limit, offset])
+
+
+# --- Phase 3: the trade papers' all-time lists ------------------------------------------------
+
+def trade_lists(con) -> list[dict]:
+    return run(con, "trade_lists", [])
+
+
+def trade_list(con, publication: str, list_date: date | str) -> list[dict]:
+    return run(con, "trade_list", [publication, str(list_date)])
+
+
+def film_trade_lists(con, title_id: str) -> list[dict]:
+    return run(con, "film_trade_lists", [title_id])

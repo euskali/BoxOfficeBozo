@@ -29,6 +29,7 @@ from .sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
+from .trade_lists import SCHEMA as TRADE_LISTS_SCHEMA
 
 SEED = 1999
 FIRST_SUNDAY = date(1982, 1, 3)
@@ -230,9 +231,20 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                                .cast(pl.Int32).alias("rank"))
                  .select(list(WORLDWIDE_SCHEMA)).cast(WORLDWIDE_SCHEMA))
 
+    # A made-up trade paper's all-time list of rentals: made-up old pictures, and two sample films.
+    sample_ids = [t for t in titles if t["title_id"].startswith("sample_")][:2]
+    trade = [{"publication": "Sample Weekly", "list_date": date(1981, 1, 7), "list_title": "All-Time Sample Grossers",
+              "rank": k + 1, "title": f"Sample: Old Picture {k + 1}", "company": STUDIOS[k % len(STUDIOS)][:4],
+              "year": 1940 + 3 * k, "amount_usd": 20_000_000 - 1_500_000 * k, "is_rental": True,
+              "source": NOTE, "source_url": None, "notes": None, "title_id": None, "wikidata_qid": None,
+              "match_method": "unmatched"} for k in range(10)]
+    for row, t in zip(trade[3:5], sample_ids):
+        row.update(title=t["title"], year=t["year"], title_id=t["title_id"], match_method="sample")
+
     return {
         "blank_check": pl.DataFrame(covered, schema=BLANK_CHECK_SCHEMA),
         "worldwide": worldwide,
+        "trade_lists": pl.DataFrame(trade, schema=TRADE_LISTS_SCHEMA),
         "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
         "releases": pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA),

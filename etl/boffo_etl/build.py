@@ -13,7 +13,7 @@ from typing import Callable
 
 import polars as pl
 
-from . import cume, match, paths
+from . import cume, match, paths, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
 from .sources import blank_check, bom_weekend, cpi, credits, stat695, tmdb, wikidata, worldwide
@@ -192,6 +192,10 @@ def main(argv: list[str] | None = None) -> int:
             tables += [_table_entry(p) for p in blank_check.run()]
         except FetchDisabledError as exc:
             print(f"step blank_check: skipped, the wiki's film list isn't cached and couldn't be fetched ({exc})")
+        # Phase 3: the trade papers' all-time lists (data/manual), matched to Wikidata films. No
+        # fetching: it reads the manual CSV, the published titles and the Wikidata snapshot.
+        print("step trade_lists: running")
+        tables += [_table_entry(p) for p in trade_lists.run()]
         # The Box Office Game's hints, for the games blank_check and the chart tables give.
         # Without a TMDB token it builds from what's cached (maybe nothing), so it never fails the build.
         if any(t["name"] == "blank_check" for t in tables) and any(t["name"] == "title_cume" for t in tables):

@@ -14,6 +14,7 @@ import filmCreditsSql from './film_credits.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
 import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
+import filmTradeListsSql from './film_trade_lists.sql?raw'
 import filmWeekendsSql from './film_weekends.sql?raw'
 import filmographySql from './filmography.sql?raw'
 import gameSql from './game.sql?raw'
@@ -24,6 +25,8 @@ import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import showdownSql from './showdown.sql?raw'
+import tradeListSql from './trade_list.sql?raw'
+import tradeListsSql from './trade_lists.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
 import worldwideAlltimeSql from './worldwide_alltime.sql?raw'
 import worldwideFilmSql from './worldwide_film.sql?raw'
@@ -47,13 +50,14 @@ export const TABLES = [
   'blank_check',
   'film_info',
   'worldwide',
+  'trade_lists',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
 /**
  * Tables a build may not have published (the Blank Check wiki, TMDB or the archived worldwide charts
- * couldn't be read yet): when
- * the manifest doesn't list one, it's created empty with these columns (optional_tables.json).
+ * couldn't be read yet, or the data predates them): when the manifest doesn't list one, it's created
+ * empty with these columns (optional_tables.json).
  */
 export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
 
@@ -306,3 +310,26 @@ export function worldwideAlltime(o: { limit?: number; offset?: number } = {}): Q
 
 /** Films a page on /worldwide. */
 export const WORLDWIDE_PAGE = 100
+
+
+// Phase 3: the trade papers' all-time lists, as printed.
+
+/** The all-time lists we've typed in, newest first, with their size and how many films have a page here. */
+export function tradeLists(): Query {
+  return { name: 'trade_lists', sql: tradeListsSql, params: [], tables: ['trade_lists', 'titles'] }
+}
+
+/** One paper's all-time list of one date, by rank, with the films that have a page here. */
+export function tradeList(o: { publication: string; listDate: Day }): Query {
+  return {
+    name: 'trade_list',
+    sql: tradeListSql,
+    params: [o.publication, o.listDate],
+    tables: ['trade_lists', 'titles'],
+  }
+}
+
+/** The all-time lists a film is on, oldest first, with its rank and figure. */
+export function filmTradeLists(titleId: string): Query {
+  return { name: 'film_trade_lists', sql: filmTradeListsSql, params: [titleId], tables: ['trade_lists'] }
+}

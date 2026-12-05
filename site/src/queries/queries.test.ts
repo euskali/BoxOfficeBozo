@@ -26,6 +26,7 @@ import {
   filmography,
   filmRankTimeline,
   filmReleases,
+  filmTradeLists,
   filmWeekends,
   game,
   latestDate,
@@ -35,6 +36,8 @@ import {
   personRank,
   personTotals,
   search,
+  tradeList,
+  tradeLists,
   weekendChart,
   worldwideAlltime,
   worldwideFilm,
@@ -437,5 +440,32 @@ describe('worldwide grosses', () => {
       [5, 'test_charlie', 450, 'yearly', 1],
     ])
     expect(pick(run(worldwideAlltime({ limit: 2, offset: 2 })), 'rank')).toEqual([[3], [4]])
+  })
+})
+
+describe('trade papers’ all-time lists', () => {
+  it('lists them newest first, with how many films have a page here', () => {
+    expect(pick(run(tradeLists()), 'list_date', 'list_title', 'films', 'on_site', 'smallest', 'all_rentals')).toEqual([
+      ['1980-01-02', 'All-Time Test Grossers', 3, 1, 100, true],
+      ['1970-01-07', 'All-Time Test Champs', 1, 1, 120, true],
+    ])
+  })
+
+  it('shows one list as printed, linking only films with a page', () => {
+    const rows = run(tradeList({ publication: 'Test Weekly', listDate: '1980-01-02' }))
+    expect(pick(rows, 'rank', 'title', 'amount_usd', 'title_id', 'film_title', 'notes')).toEqual([
+      [1, 'Test Film Echo', 200, 'test_echo', 'Test Film Echo', null],
+      [2, 'Old Test Picture', 150, null, null, null],
+      [3, 'Test Film Kilo', 100, null, null, 'Year as printed.'],
+    ])
+    expect(run(tradeList({ publication: 'Test Weekly', listDate: '1980-01-03' }))).toEqual([])
+  })
+
+  it('finds the lists a film is on, oldest first', () => {
+    expect(pick(run(filmTradeLists('test_echo')), 'list_date', 'rank', 'amount_usd', 'films')).toEqual([
+      ['1970-01-07', 1, 120, 1],
+      ['1980-01-02', 1, 200, 3],
+    ])
+    expect(run(filmTradeLists('test_alpha'))).toEqual([])
   })
 })
