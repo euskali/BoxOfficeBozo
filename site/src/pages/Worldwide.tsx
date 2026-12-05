@@ -100,11 +100,13 @@ export default function Worldwide() {
   const page = pageOf(params.get('page'))
   const offset = (page - 1) * WORLDWIDE_PAGE
   const list = useQuery(year === null ? worldwideAlltime({ offset }) : worldwideYear({ year, offset }))
-  const rows = list.rows ?? []
+  // While another year or page loads, useQuery still holds the last one's rows: show neither.
+  const loaded = list.rows !== undefined && !list.stale
+  const rows = loaded ? list.rows! : []
   const total = num(rows[0]?.total) ?? 0
   const info = year === null ? null : years.rows?.find((r) => num(r.year) === year)
   const rounded = rows.some((r) => r.is_rounded === true)
-  const capture = year !== null && !list.stale ? str(rows[0]?.capture_url) : null
+  const capture = year !== null ? str(rows[0]?.capture_url) : null
   const error = years.error ?? list.error
   const title = year === null ? 'Worldwide box office, all time' : `Worldwide box office, ${year}`
 
@@ -152,8 +154,8 @@ export default function Worldwide() {
       </div>
 
       {error && <ErrorBox error={error} />}
-      {!list.rows && !error && <LoadingBox what="the worldwide list" minHeight={600} />}
-      {list.rows && rows.length === 0 && (
+      {!loaded && !error && <LoadingBox what="the worldwide list" minHeight={600} />}
+      {loaded && rows.length === 0 && (
         <p>
           {year === null || yearList.length === 0 ? (
             <>

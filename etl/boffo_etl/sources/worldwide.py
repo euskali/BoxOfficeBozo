@@ -22,18 +22,27 @@ The newest capture of each page is read. The new site's pages change as films ke
 their capture lookups carry the month as a ``#tag`` (never sent) and are asked again each month;
 the old site's captures don't change. A page is cached reduced to the rows read from it, and a
 capture that isn't the expected chart (a redirect, an error page) is cached as unreadable, so it
-isn't fetched again, and the next newest is tried.
+isn't fetched again, and the next newest is tried, as it is when a capture can't be fetched at
+all (a 404). Only a capture the Wayback Machine was too busy to serve leaves the page for another
+pass. The cached captures carry ``PARSE_VERSION`` in their ``#tag``: bump it when the parsers
+change, so captures cached as unreadable are read again.
+
+A page that appears twice on the lifetime chart's two pages (captured on different days, a film
+mid-run can be on both) keeps its row from the newer capture.
 
 Matching to the published titles:
 
 * old site: the legacy id is a release's ``source_key``, which gives its title;
 * lifetime chart: the IMDb id is the ``title_id``;
-* new site yearly: a release group's id means nothing to us, so it's matched to a release by its
-  title (the release's own, or with its re-release label), its year (within one) and its domestic
-  gross. Our figure is the release's last total on the weekend chart, which a small film leaves
-  before its run ends, so for the same title it may be short of the chart's (down to
-  ``MIN_SHARE``); when one title only contains the other, or nearly matches it, the grosses must
-  agree within ``CLOSE``. A group with no domestic gross never opened in the US: nothing to match.
+* new site yearly, and the old site's rows whose legacy id isn't one of ours (from 2017 our
+  releases come from the new site, keyed by its ``rl`` ids): matched to a release by its title
+  (the release's own, or with its re-release label), its year (within one) and its domestic gross.
+  Our figure is the release's highest total on the weekend chart by the day the chart was
+  captured, which a small film leaves before its run ends, so for the same title it may be short
+  of the chart's (down to ``MIN_SHARE``); when one title only contains the other, or nearly
+  matches it, the grosses must agree within ``CLOSE``. The old site's rounding (to $0.1 million,
+  or $0.1 thousand) is allowed for. A row with no domestic gross never opened in the US: nothing
+  to match.
 
 Writes ``site/public/data/worldwide.parquet`` (one row per chart row) and
 ``data/build/worldwide_report.json``.
@@ -44,6 +53,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from bisect import bisect_right
 from collections import Counter
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -61,6 +71,7 @@ NEW_FIRST = 2019
 OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
 LIFETIME_PAGES = 2  # 200 films a page: the top 400
 CAPTURES_TRIED = 3  # the newest captures tried for a page before giving up on it
+PARSE_VERSION = 1  # bump when the parsers change, so cached captures are read again
 OWN_MINUTES = 30  # this step's own time budget a build (the first full read is about 90 requests)
 MIN_SHARE = 0.5  # our last charted total must be at least this share of the chart's domestic gross
 CLOSE = 0.02  # ...and no more than this over it; within this either way when the titles differ
@@ -284,52 +295,79 @@ class OutOfTime(Exception):
 
 
 def read_page(fetcher: Fetcher, page: dict, deadline: float) -> dict:
-    """The newest readable capture's rows: {"status", "rows", "captured", "capture_url", "error"}."""
-    def check_time() -> None:
-        if time.monotonic() > deadline:
+    """The newest readable capture's rows: {"status", "rows", "captured", "capture_url", "error"}.
+    Past the deadline only what's cached is read; anything else raises OutOfTime."""
+    def get(url: str, **kwargs) -> bytes:
+        if time.monotonic() > deadline and not fetcher.is_cached(url):
             raise OutOfTime
+        return fetcher.fetch(url, **kwargs).read_bytes()
 
-    check_time()
     cdx = archives.wayback_cdx_url(page["url"], to=page["to"]) + (f"#{page['tag']}" if page["tag"] else "")
-    captures = archives.parse_wayback_cdx(
-        fetcher.fetch(cdx, suffix=".json", validate=archives.validate_wayback_cdx).read_bytes())
+    captures = archives.parse_wayback_cdx(get(cdx, suffix=".json", validate=archives.validate_wayback_cdx))
     captures = sorted((c for c in captures if c.status in (None, 200) and c.is_html),
                       key=lambda c: c.timestamp, reverse=True)
     if not captures:
         return {"status": "no_capture", "rows": []}
-    errors = []
+    notes, busy = [], False
     for c in captures[:CAPTURES_TRIED]:
-        check_time()
-        body = fetcher.fetch(archives.wayback_raw_url(c), suffix=".json",
-                             reduce=reducer(page["kind"], page["year"])).read_bytes()
+        try:
+            body = get(f"{archives.wayback_raw_url(c)}#parse{PARSE_VERSION}", suffix=".json",
+                       reduce=reducer(page["kind"], page["year"]))
+        except FetchDisabledError:
+            raise
+        except FetchError as exc:
+            # Out of retries (the archive busy or down): another pass may get it. Anything else
+            # (a 404, a redirect off the allowlist) won't change, so on to the next capture.
+            busy = busy or exc.transient
+            notes.append(f"{c.ts14}: {exc}"[:200])
+            continue
         doc = json.loads(body)
         if doc.get("ok"):
             return {"status": "ok", "rows": doc["rows"], "captured": c.timestamp.date().isoformat(),
                     "capture_url": archives.wayback_view_url(c)}
-        errors.append(f"{c.ts14}: {doc.get('error')}")
-    return {"status": "unreadable", "rows": [], "error": "; ".join(errors)[:500]}
+        notes.append(f"{c.ts14}: {doc.get('error')}")
+    return {"status": "error" if busy else "unreadable", "rows": [], "error": "; ".join(notes)[:500]}
 
 
 # --- matching ------------------------------------------------------------------------------------
 
 def release_frame(site_dir: Path) -> pl.DataFrame:
-    """Each release with its title, year, re-release label and last total gross on our charts."""
+    """Each release with its title, year, re-release label, and its weekends on our charts with
+    its highest total by each (``days`` and ``totals``, oldest first)."""
     releases = pl.read_parquet(site_dir / "releases.parquet")
-    totals = (pl.scan_parquet(site_dir / "snapshots.parquet").group_by("release_id")
-              .agg(pl.col("total_gross").max().alias("gross")).collect())
+    weekly = (pl.scan_parquet(site_dir / "snapshots.parquet")
+              .filter(pl.col("total_gross").is_not_null())
+              .group_by("release_id")
+              .agg(pl.col("weekend_end").sort_by("weekend_end").alias("days"),
+                   pl.col("total_gross").sort_by("weekend_end").cum_max().alias("totals"))
+              .collect())
     year = pl.coalesce(pl.col("release_date"), pl.col("first_weekend")).dt.year()
-    return (releases.join(totals, on="release_id", how="left")
-            .select("release_id", "title_id", "source_key", "title", "label", year.alias("year"), "gross"))
+    return (releases.join(weekly, on="release_id", how="left")
+            .select("release_id", "title_id", "source_key", "title", "label", year.alias("year"), "days", "totals"))
 
 
-def _close(a: int | None, b: int | None, tol: float) -> bool:
-    return a is not None and b is not None and b > 0 and abs(a - b) <= tol * b
+def _gross_at(c: dict, day: date) -> int | None:
+    """A release's highest total on our charts on or before ``day``."""
+    i = bisect_right(c["days"], day) - 1
+    return c["totals"][i] if i >= 0 else None
 
 
-def _under(ours: int | None, theirs: int) -> bool:
+def _slack(row: dict) -> int:
+    """How far the old site's rounding can put a domestic figure off: half its last digit. A whole
+    tenth of a million may be "$0.9" (millions) or "$900.0k", so it gets the wider allowance."""
+    if not row["is_rounded"]:
+        return 0
+    return 50_000 if row["domestic"] % 100_000 == 0 else 50
+
+
+def _close(a: int | None, b: int | None, tol: float, slack: int = 0) -> bool:
+    return a is not None and b is not None and b > 0 and abs(a - b) <= tol * b + slack
+
+
+def _under(ours: int | None, theirs: int, slack: int = 0) -> bool:
     """Our total is the last one a release had on the weekend chart, so it can fall short of the
     final domestic gross (a small film drops off the chart early), but never by much more than half."""
-    return ours is not None and ours > 0 and theirs * MIN_SHARE <= ours <= theirs * (1 + CLOSE)
+    return ours is not None and ours > 0 and theirs * MIN_SHARE - slack <= ours <= theirs * (1 + CLOSE) + slack
 
 
 def _contains(a: str, b: str) -> bool:
@@ -337,10 +375,13 @@ def _contains(a: str, b: str) -> bool:
     return len(short) >= 4 and f" {short} " in f" {long} "
 
 
-def match_new(rows: list[dict], releases: pl.DataFrame) -> None:
-    """Match the new site's release groups to releases by title, year and domestic gross, in place."""
+_TITLE_YEAR = re.compile(r"\s*\((?:19|20)\d\d\)\s*$")  # "Alice in Wonderland (2010)"
+
+
+def match_titles(rows: list[dict], releases: pl.DataFrame) -> None:
+    """Match yearly chart rows to releases by title, year and domestic gross, in place."""
     by_year: dict[int, list[dict]] = {}
-    for r in releases.filter(pl.col("year").is_not_null() & pl.col("gross").is_not_null()).iter_rows(named=True):
+    for r in releases.filter(pl.col("year").is_not_null() & pl.col("days").is_not_null()).iter_rows(named=True):
         names = {match.norm(r["title"])}
         if r["label"]:
             names.add(match.norm(f"{r['title']} {r['label']}"))
@@ -349,21 +390,23 @@ def match_new(rows: list[dict], releases: pl.DataFrame) -> None:
         dom = row["domestic"]
         if dom is None:
             continue
-        name = match.norm(row["title"])
+        slack = _slack(row)
+        day = row["captured"]
+        name = match.norm(_TITLE_YEAR.sub("", row["title"]))
         nums = match.numbers(name)
         year = row["chart_year"]
         near = [c for y in (year - 1, year, year + 1) for c in by_year.get(y, [])]
         tiers = (
-            ("title_gross", lambda c: name in c["names"] and _under(c["gross"], dom)),
-            ("contained_gross", lambda c: _close(c["gross"], dom, CLOSE) and any(
+            ("title_gross", lambda c: name in c["names"] and _under(_gross_at(c, day), dom, slack)),
+            ("contained_gross", lambda c: _close(_gross_at(c, day), dom, CLOSE, slack) and any(
                 _contains(name, n) and match.numbers(n) == nums for n in c["names"])),
-            ("fuzzy_gross", lambda c: _close(c["gross"], dom, CLOSE) and any(
+            ("fuzzy_gross", lambda c: _close(_gross_at(c, day), dom, CLOSE, slack) and any(
                 fuzz.ratio(name, n) >= FUZZY_MIN and match.numbers(n) == nums for n in c["names"])),
         )
         for method, ok in tiers:
             found = [c for c in near if ok(c)]
             if found:
-                best = min(found, key=lambda c: abs(c["gross"] - dom))
+                best = min(found, key=lambda c: abs(_gross_at(c, day) - dom))
                 row.update(release_id=best["release_id"], title_id=best["title_id"], match_method=method)
                 break
 
@@ -380,7 +423,21 @@ def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame) -
             row.update(release_id=rid, title_id=tid, match_method="legacy_id")
         elif row["chart"] == LIFETIME and row["mojo_key"] in known:
             row.update(title_id=row["mojo_key"], match_method="imdb_id")
-    match_new([r for r in rows if r["site"] == "new" and r["chart"] == YEAR], releases)
+    match_titles([r for r in rows if r["chart"] == YEAR and r["match_method"] == "unmatched"], releases)
+
+
+def newest_lifetime_rows(rows: list[dict]) -> list[dict]:
+    """The lifetime chart's two pages are captured on different days, so a film mid-run can be on
+    both: keep its row from the newer capture (the better rank on a tie)."""
+    best: dict[str, dict] = {}
+    for r in rows:
+        if r["chart"] == LIFETIME:
+            k = r["mojo_key"] or r["title"]
+            b = best.get(k)
+            if b is None or (r["captured"], -(r["rank"] or 0)) > (b["captured"], -(b["rank"] or 0)):
+                best[k] = r
+    keep = {id(r) for r in best.values()}
+    return [r for r in rows if r["chart"] != LIFETIME or id(r) in keep]
 
 
 # --- the step ------------------------------------------------------------------------------------
@@ -412,22 +469,20 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     report_pages = []
     stopped = None
     for page in pages(today):
-        if stopped:
+        # Past the deadline, pages already cached are still read.
+        try:
+            res = read_page(fetcher, page, deadline)
+        except OutOfTime:
+            stopped = "time budget"
             res = {"status": "not_fetched", "rows": []}
-        else:
-            try:
-                res = read_page(fetcher, page, deadline)
-            except OutOfTime:
-                stopped = "time budget"
-                res = {"status": "not_fetched", "rows": []}
-            except FetchDisabledError:
-                res = {"status": "not_cached", "rows": []}
-            except FetchError as exc:
-                res = {"status": "error", "rows": [], "error": str(exc)[:300]}
+        except FetchDisabledError:
+            res = {"status": "not_cached", "rows": []}
+        except FetchError as exc:
+            res = {"status": "error", "rows": [], "error": str(exc)[:300]}
         results.append((page, res))
         report_pages.append({"page": f"{page['kind']} {page['key']}", "status": res["status"], "rows": len(res["rows"]),
                              "captured": res.get("captured"), "error": res.get("error")})
-    rows = build_rows([(p, r) for p, r in results if r["status"] == "ok"])
+    rows = newest_lifetime_rows(build_rows([(p, r) for p, r in results if r["status"] == "ok"]))
     if not rows and all(r["status"] == "not_cached" for _, r in results):
         raise FetchDisabledError("no worldwide chart is cached in data/raw/ (data is fetched in CI)")
     releases = release_frame(site_dir)

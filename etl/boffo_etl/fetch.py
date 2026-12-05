@@ -72,7 +72,13 @@ ENV_FLAG = "BOFFO_FETCH"
 
 
 class FetchError(Exception):
-    """Base class for fetch failures."""
+    """Base class for fetch failures. ``transient`` is true when the retries ran out on server
+    errors, rate limits or timeouts: the same request may work later. Otherwise (a 404, a redirect
+    off the allowlist, a refused body) it won't."""
+
+    def __init__(self, *args: object, transient: bool = False) -> None:
+        super().__init__(*args)
+        self.transient = transient
 
 
 class FetchDisabledError(FetchError):
@@ -245,7 +251,7 @@ class Fetcher:
                 self._sleep(delay)
                 continue
             return resp
-        raise FetchError(f"{url} failed after {MAX_ATTEMPTS} attempts: {last_exc}")
+        raise FetchError(f"{url} failed after {MAX_ATTEMPTS} attempts: {last_exc}", transient=True)
 
     @staticmethod
     def _read(resp: httpx.Response, limit: int) -> bytes:

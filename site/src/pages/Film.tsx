@@ -32,16 +32,16 @@ function letterOf(title: string): string {
 function Worldwide({ rows, title }: { rows: Row[]; title: unknown }) {
   return (
     <>
-      {rows.map((r) => {
+      {rows.map((r, i) => {
         const year = num(r.chart_year)
         const figure = <b>{wwMoney(num(r.worldwide), r.is_rounded === true)}</b>
         const named = str(r.title) !== String(title) ? <span className="text-muted"> as &ldquo;{str(r.title)}&rdquo;</span> : null
         return str(r.chart) === 'lifetime' ? (
-          <span key="lifetime" className="block">
+          <span key={i} className="block">
             {figure} lifetime, every run <span className="text-muted">(<Link to="/worldwide">all time</Link>)</span>
           </span>
         ) : (
-          <span key={`y${year}${str(r.title)}`} className="block">
+          <span key={i} className="block">
             {figure} on the <Link to={`/worldwide?year=${year}`}>{year} chart</Link>
             {named}
           </span>

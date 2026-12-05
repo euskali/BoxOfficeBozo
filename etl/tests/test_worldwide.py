@@ -6,14 +6,14 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 import polars as pl
 import pytest
 
 from bom_html import lifetime_worldwide_page, new_weekend_page, new_worldwide_page, old_worldwide_page
-from fake_archive import FakeArchive
+from fake_archive import FakeArchive, canonical
 from boffo_etl import fetch_status, paths
 from boffo_etl.fetch import FetchDisabledError, Fetcher
 from boffo_etl.sources import worldwide as ww
@@ -47,8 +47,9 @@ LIFETIME_ROWS = [
 ]
 
 
-def published(site) -> None:
-    """Our releases, their charted totals and titles: what the worldwide step matches against."""
+def published(site, extra: list[tuple] = (), weeks: dict[str, list[tuple[date, int]]] | None = None) -> None:
+    """Our releases, their charted totals and titles: what the worldwide step matches against. A
+    release's one weekend is two days after it opened unless ``weeks`` gives its (Sunday, total)s."""
     rel = [
         # release_id, title_id, source_key, title, label, release_date, gross
         ("legacy:testdino", "tt0000010", "testdino", "Test Dinosaur Picture", None, date(1993, 6, 11), 357_067_947),
@@ -59,12 +60,16 @@ def published(site) -> None:
         ("bom:rl4", "tt0000003", "rl4", "Test Space Picture", "2024 Re-release", date(2024, 9, 27), 12_085_180),
         ("bom:rl5", "tt0000005", "rl5", "Test Small Picture", None, date(2024, 12, 25), 1_812_328),
         ("bom:rl6", "tt0000006", "rl6", "Test Small Picture", None, date(2024, 3, 1), 400_000),  # another film
+        *extra,
     ]
     pl.DataFrame(
         [{"release_id": r[0], "title_id": r[1], "source_key": r[2], "title": r[3], "label": r[4], "release_date": r[5],
           "first_weekend": r[5]} for r in rel]
     ).write_parquet(site / "releases.parquet")
-    pl.DataFrame([{"release_id": r[0], "total_gross": r[6]} for r in rel]).write_parquet(site / "snapshots.parquet")
+    weeks = weeks or {}
+    pl.DataFrame([{"release_id": r[0], "weekend_end": day, "total_gross": total}
+                  for r in rel for day, total in weeks.get(r[0], [(r[5] + timedelta(days=2), r[6])])]
+                 ).write_parquet(site / "snapshots.parquet")
     titles = sorted({r[1] for r in rel})
     pl.DataFrame({"title_id": titles}).write_parquet(site / "titles.parquet")
 
@@ -207,3 +212,81 @@ def test_nothing_cached_offline(repo):
     published(site)
     with pytest.raises(FetchDisabledError):
         ww.run(Fetcher(), TODAY)
+
+
+def test_a_capture_that_cant_be_fetched_is_passed_over(setup):
+    fake, fetcher = setup
+    gone, busy = ww.NEW_URL.format(year=2022), ww.NEW_URL.format(year=2021)
+    # 2022: the newest capture is a 404, the next one is read.
+    fake.wayback.setdefault(canonical(gone), []).append(("20261110000000", gone))
+    fake.add_wayback(gone, "20261001000000", new_worldwide_page(2022, NEW_ROWS[:1]))
+    # 2021: one capture the archive is too busy to serve, one 404: another pass may do better.
+    fake.add_wayback(busy, "20261110000000", new_worldwide_page(2021, NEW_ROWS[:1]))
+    fake.wayback.setdefault(canonical(busy), []).append(("20261001000000", busy))
+    fake.fail.append(f"/web/20261110000000id_/{busy}")
+    ww.run(fetcher, TODAY)
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    status = {p["page"]: (p["status"], p["captured"]) for p in report["pages"]}
+    assert status["new 2022"] == ("ok", "2026-10-01")
+    assert status["new 2021"][0] == "error" and report["complete"] is False
+    # Once the archive answers, the next pass reads it.
+    fake.fail.clear()
+    ww.run(fetcher, TODAY)
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    assert report["complete"] is True
+
+
+def test_cached_pages_are_read_after_the_deadline(setup):
+    _, fetcher = setup
+    ww.run(fetcher, TODAY)
+    first = pl.read_parquet(paths.site_data() / "worldwide.parquet")
+    ww.run(fetcher, TODAY, deadline=time.monotonic() - 1)
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    assert report["complete"] is True and report["stopped"] is None
+    assert pl.read_parquet(paths.site_data() / "worldwide.parquet").height == first.height
+
+
+def test_a_film_on_both_lifetime_pages_keeps_its_newer_row(setup):
+    fake, fetcher = setup
+    fake.add_wayback(ww.lifetime_url(1), "20250601000000", lifetime_worldwide_page(
+        [{**LIFETIME_ROWS[0], "rank": 201, "ww": 900_000_000}]))
+    [out] = ww.run(fetcher, TODAY)
+    rows = pl.read_parquet(out).filter(pl.col("mojo_key") == "tt0000001").rows(named=True)
+    assert [(r["chart"], r["rank"], r["captured"]) for r in rows if r["chart"] == "lifetime"] == [
+        ("lifetime", 1, date(2026, 11, 15))]
+
+
+def test_old_site_rows_match_new_site_releases_by_title(repo, monkeypatch):
+    """From 2017 our releases are keyed by the new site's ids, so the old site's 2018 chart is
+    matched by title, allowing for its rounding to $0.1 million."""
+    monkeypatch.setenv("BOFFO_FETCH", "1")
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    published(site, extra=[("bom:rl7", "tt0000007", "rl7", "Test Late Picture", None, date(2018, 5, 4), 64_960_000)])
+    fake = FakeArchive()
+    url = ww.OLD_URL.format(year=2018)
+    fake.add_wayback(url, "20190915000000", old_worldwide_page(2018, [
+        {"rank": 1, "id": "testlate", "title": "Test Late Picture (2018)", "studio": "Uni.", "ww": 100_000_000,
+         "dom": 65_000_000, "os": 35_000_000}]))
+    fetcher = Fetcher(httpx.Client(transport=httpx.MockTransport(fake)), min_interval=0, sleep=lambda s: None)
+    [out] = ww.run(fetcher, TODAY)
+    row = pl.read_parquet(out).row(0, named=True)
+    assert (row["release_id"], row["match_method"], row["is_rounded"]) == ("bom:rl7", "title_gross", True)
+
+
+def test_a_film_still_running_matches_its_total_on_the_capture_day(repo, monkeypatch):
+    monkeypatch.setenv("BOFFO_FETCH", "1")
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    runner = ("bom:rl8", "tt0000008", "rl8", "Test Long Runner", None, date(2025, 6, 6), 0)
+    published(site, extra=[runner], weeks={"bom:rl8": [(date(2025, 6, 8), 20_000_000), (date(2025, 6, 29), 49_000_000),
+                                                       (date(2025, 8, 31), 80_000_000)]})
+    fake = FakeArchive()
+    url = ww.NEW_URL.format(year=2025)
+    fake.add_wayback(url, "20250701000000", new_worldwide_page(2025, [
+        {"rank": 1, "gr": "gr888", "title": "Test Long Runner", "ww": 90_000_000, "dom": 50_000_000,
+         "intl": 40_000_000}]))
+    fetcher = Fetcher(httpx.Client(transport=httpx.MockTransport(fake)), min_interval=0, sleep=lambda s: None)
+    [out] = ww.run(fetcher, date(2025, 7, 15))
+    row = pl.read_parquet(out).row(0, named=True)
+    assert (row["release_id"], row["match_method"]) == ("bom:rl8", "title_gross")
