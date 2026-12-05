@@ -128,6 +128,14 @@ A: A baseline is a film's domestic gross before 1982,
    price. About 145 older films have one: the bigger
    pre-1982 hits on Box Office Mojo's all-time charts.
 
+Q: What are the old all-time lists?
+A: Each January, Variety printed a list of the top
+   films of all time. We type these lists in from
+   scans in the Media History Digital Library, as
+   printed, and link the films we have pages for.
+   Their figures are rentals, not grosses, so they
+   stay on their own page and never mix with ours.
+
 Q: What about re-releases?
 A: Re-issues, anniversary runs and special editions
    add to the film's lifetime total, as Box Office

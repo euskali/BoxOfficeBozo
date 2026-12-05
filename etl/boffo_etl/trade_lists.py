@@ -1,0 +1,247 @@
+"""Phase 3: the trade papers' all-time lists on the site, matched to films.
+
+``data/manual/trade_alltime_lists.csv`` holds the lists as printed (Variety's All-Time Top
+Grossers of 5 Jan 1955 so far, typed in from the Media History Digital Library's scan). This
+step publishes them as ``site/public/data/trade_lists.parquet``, one row per film per list,
+with the Wikidata film each row is matched to, so the site can show a list and link the films
+it has.
+
+Variety printed its titles the way headlines are written: articles and short words dropped
+("How to Marry Millionaire", "Three Coins in Fountain"), long titles cut ("Snow White",
+"Four Horsemen"), numbers and words swapped ("Seven Brides for 7 Bros."), and now and then a
+misprint ("Snows of Kilmanjaro"). Each title is compared with every Wikidata film (its English
+label and aliases, from ``wikidata_films.parquet``) and every published title, in a squashed
+form: ``match.norm``, then "a", "an" and "the" dropped, numbers under 100 spelled out, "bros"
+read as "brothers", and the spaces taken out. Evidence, strongest first (``match_method``):
+
+1. ``title_year``: the same squashed title.
+2. ``short_title``: the printed title's words begin the film's ("Snow White" for Snow White
+   and the Seven Dwarfs).
+3. ``fuzzy``: a near-identical squashed title (rapidfuzz ratio of at least ``FUZZY_MIN``, same
+   numbers), for misprints.
+
+Only films published from ``YEARS_BEFORE`` years before the printed year to ``YEARS_AFTER``
+after count: Variety's year is usually the year of general release, which can be a year or two
+after the premiere (Duel in the Sun, 1946 premiere, printed as 1947). Of several films, the one
+with the most Wikidata sitelinks wins (these were the biggest hits of their day); a tie stays
+``unmatched``. A row whose printed year is far from the film's (The Paleface, printed as 1945)
+stays unmatched too: the notes say so, and nothing is guessed.
+
+The rows keep their figures as printed, with ``is_rental`` (the 1955 list is all rentals): the
+site shows them as rentals and never ranks them with grosses.
+
+Writes ``site/public/data/trade_lists.parquet`` and ``data/build/trade_lists_report.json``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import polars as pl
+from rapidfuzz import fuzz
+
+from . import match, paths
+from .manual import load_manual
+
+CSV = "trade_alltime_lists.csv"
+REPORT = "trade_lists_report.json"
+FUZZY_MIN = 90
+YEARS_BEFORE = 2
+YEARS_AFTER = 1
+
+SCHEMA = {
+    "publication": pl.String,
+    "list_date": pl.Date,
+    "list_title": pl.String,
+    "rank": pl.Int32,
+    "title": pl.String,  # as printed
+    "company": pl.String,  # as printed: "M-G", "20th", "Par"
+    "year": pl.Int32,  # as printed
+    "amount_usd": pl.Int64,
+    "is_rental": pl.Boolean,
+    "source": pl.String,
+    "source_url": pl.String,
+    "notes": pl.String,
+    "title_id": pl.String,  # the matched film's tt id (or bb_ id); NULL when unmatched
+    "wikidata_qid": pl.String,
+    "match_method": pl.String,
+}
+METHODS = {
+    "title_year": "the same title, give or take the words Variety dropped, published near the printed year",
+    "short_title": "the printed title begins the film's, published near the printed year",
+    "fuzzy": f"a near-identical title (ratio >= {FUZZY_MIN}), same numbers, published near the printed year",
+    "unmatched": "no film found, or a tie between films",
+}
+
+_STOP = {"a", "an", "the"}
+_WORDS = {"bros": "brothers"}
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+         "fifteen sixteen seventeen eighteen nineteen").split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _spell(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    tens, ones = divmod(n, 10)
+    return _TENS[tens - 2] + (_ONES[ones] if ones else "")
+
+
+def words(title: str | None) -> list[str]:
+    """The title's words, as compared: normalized, articles dropped, small numbers spelled out."""
+    out = []
+    for w in match.norm(title).split():
+        w = _WORDS.get(w, w)
+        if w.isdigit() and int(w) < 100:
+            w = _spell(int(w))
+        if w not in _STOP:
+            out.append(w)
+    return out
+
+
+def squash(title: str | None) -> str:
+    """The title as compared, with no spaces: "The Bachelor and the Bobby-Soxer" and Variety's
+    "Bachelor and Bobbysoxer" are both "bachelorandbobbysoxer"."""
+    return "".join(words(title))
+
+
+@dataclass
+class Film:
+    title_id: str
+    qid: str | None
+    sitelinks: int
+    years: set[int] = field(default_factory=set)
+    names: list[tuple[str, ...]] = field(default_factory=list)  # each name's words
+
+
+def load_films(films: pl.DataFrame | None, titles: pl.DataFrame) -> list[Film]:
+    """Every Wikidata film (label and aliases, every year it was published) and every published
+    title (its own title and year), one entry per title_id."""
+    by_id: dict[str, Film] = {}
+
+    def add(title_id: str, qid: str | None, sitelinks: int, years, names) -> None:
+        f = by_id.setdefault(title_id, Film(title_id, qid, sitelinks))
+        f.qid = f.qid or qid
+        f.sitelinks = max(f.sitelinks, sitelinks)
+        f.years.update(y for y in years if y is not None)
+        for n in names:
+            w = tuple(words(n))
+            if w and w not in f.names:
+                f.names.append(w)
+
+    if films is not None:
+        for r in films.select("qid", "tt", "label", "aliases", "sitelinks", "dates").iter_rows(named=True):
+            add(r["tt"] or f"bb_{r['qid'].lower()}", r["qid"], r["sitelinks"] or 0,
+                [d["year"] for d in r["dates"] or []], [r["label"], *(r["aliases"] or [])])
+    for r in titles.select("title_id", "wikidata_qid", "title", "year").iter_rows(named=True):
+        add(r["title_id"], r["wikidata_qid"], 0, [r["year"]], [r["title"]])
+    return list(by_id.values())
+
+
+class Index:
+    """The films' names by year published, for the years a printed year can mean."""
+
+    def __init__(self, films: list[Film]) -> None:
+        self.by_year: dict[int, list[tuple[tuple[str, ...], str, Film]]] = defaultdict(list)
+        self.flat: dict[tuple[int, str], list[Film]] = defaultdict(list)
+        for f in films:
+            for y in f.years:
+                for n in f.names:
+                    self.by_year[y].append((n, "".join(n), f))
+                    self.flat[(y, "".join(n))].append(f)
+
+    def years(self, year: int) -> range:
+        return range(year - YEARS_BEFORE, year + YEARS_AFTER + 1)
+
+
+def _best(found: list[Film]) -> Film | None:
+    """The film with the most sitelinks; None on a tie."""
+    unique = {f.title_id: f for f in found}
+    ranked = sorted(unique.values(), key=lambda f: (-f.sitelinks, f.title_id))
+    if not ranked or (len(ranked) > 1 and ranked[1].sitelinks == ranked[0].sitelinks):
+        return None
+    return ranked[0]
+
+
+def match_row(row: dict, index: Index) -> tuple[Film | None, str]:
+    printed = tuple(words(row["title"]))
+    if not printed or row.get("year") is None:
+        return None, "unmatched"
+    flat = "".join(printed)
+    years = index.years(row["year"])
+    tiers = (
+        ("title_year", lambda: [f for y in years for f in index.flat.get((y, flat), [])]),
+        ("short_title", lambda: [f for y in years for n, _, f in index.by_year.get(y, [])
+                                 if len(n) > len(printed) and n[:len(printed)] == printed]),
+    )
+    for method, found in tiers:
+        films = found()
+        if films:
+            best = _best(films)
+            return best, method if best else "unmatched"
+    nums = match.numbers(" ".join(printed))
+    scored: dict[str, tuple[float, Film]] = {}
+    for y in years:
+        for n, name, f in index.by_year.get(y, []):
+            score = fuzz.ratio(flat, name, score_cutoff=FUZZY_MIN)
+            if score and match.numbers(" ".join(n)) == nums and score > scored.get(f.title_id, (0.0,))[0]:
+                scored[f.title_id] = (score, f)
+    if scored:
+        top = max(s for s, _ in scored.values())
+        best = _best([f for s, f in scored.values() if s == top])
+        return best, "fuzzy" if best else "unmatched"
+    return None, "unmatched"
+
+
+def match_rows(rows: list[dict], films: pl.DataFrame | None, titles: pl.DataFrame) -> list[dict]:
+    index = Index(load_films(films, titles))
+    out = []
+    for r in rows:
+        film, method = match_row(r, index)
+        out.append({**r, "title_id": film.title_id if film else None,
+                    "wikidata_qid": film.qid if film else None, "match_method": method})
+    return out
+
+
+def _report(rows: list[dict], titles: pl.DataFrame, films_loaded: int) -> dict:
+    published = set(titles["title_id"].to_list())
+    lists = Counter(f"{r['publication']} {r['list_date']}" for r in rows)
+    unmatched = [r for r in rows if r["match_method"] == "unmatched"]
+    return {
+        "rows": len(rows),
+        "lists": dict(lists),
+        "wikidata_films": films_loaded,
+        "match_methods": dict(Counter(r["match_method"] for r in rows)),
+        "on_the_site": sum(1 for r in rows if r["title_id"] in published),
+        "unmatched": [f"{r['publication']} {r['list_date']} #{r['rank']}: {r['title']} ({r['year']})"
+                      for r in unmatched],
+        "matches": [f"#{r['rank']} {r['title']} ({r['year']}) -> {r['title_id']} {r['wikidata_qid'] or ''} "
+                    f"[{r['match_method']}]" for r in rows if r["title_id"]],
+    }
+
+
+def run() -> list[Path]:
+    """Build step, after the titles are published: write trade_lists.parquet (nothing when the CSV
+    has no rows: the site does without the table)."""
+    site_dir, build_dir = paths.site_data(), paths.data_build()
+    rows = load_manual(CSV)
+    if not rows:
+        print(f"  trade_lists: {CSV} has no rows, nothing to publish")
+        return []
+    titles = pl.read_parquet(site_dir / "titles.parquet", columns=["title_id", "wikidata_qid", "title", "year"])
+    films_path = build_dir / "wikidata_films.parquet"
+    films = pl.read_parquet(films_path) if films_path.is_file() else None
+    matched = match_rows(rows, films, titles)
+    out = site_dir / "trade_lists.parquet"
+    pl.DataFrame([{k: r.get(k) for k in SCHEMA} for r in matched], schema=SCHEMA).write_parquet(out)
+    report = _report(matched, titles, films.height if films is not None else 0)
+    build_dir.mkdir(parents=True, exist_ok=True)
+    (build_dir / REPORT).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"  trade_lists: {report['rows']} rows in {len(report['lists'])} list(s), matched against "
+          f"{report['wikidata_films']} Wikidata films; methods {report['match_methods']}; "
+          f"{report['on_the_site']} with a page on the site; unmatched: "
+          f"{'; '.join(report['unmatched'][:40]) or 'none'}")
+    return [out]

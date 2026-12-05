@@ -9,6 +9,7 @@ import Films from './pages/Films'
 import Game from './pages/Game'
 import Home from './pages/Home'
 import Leaderboard from './pages/Leaderboard'
+import Lists from './pages/Lists'
 import NotFound from './pages/NotFound'
 import People from './pages/People'
 import Person from './pages/Person'
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />
+        <Route path="lists" element={<Lists />} />
         <Route path="blankcheck" element={<BlankCheck />} />
         <Route path="game" element={<Game />} />
         <Route path="game/:titleId" element={<Game />} />

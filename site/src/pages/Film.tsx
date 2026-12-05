@@ -12,11 +12,12 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { film, filmCredits, filmRankTimeline, filmReleases, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
+import { film, filmCredits, filmRankTimeline, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
 import { FEED_NAMES, useEpisodes } from '../lib/blankCheck'
+import { listHref } from './Lists'
 
 const RankChart = lazy(() => import('../components/RankChart'))
 
@@ -51,7 +52,17 @@ function Worldwide({ rows, title }: { rows: Row[]; title: unknown }) {
   )
 }
 
-function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; cpiToday: ReturnType<typeof useCpiDollars> }) {
+function Facts({
+  f,
+  credits,
+  lists,
+  cpiToday,
+}: {
+  f: Row
+  credits: Row[] | undefined
+  lists: Row[] | undefined
+  cpiToday: ReturnType<typeof useCpiDollars>
+}) {
   const directors = credits?.filter((c) => c.role === 'director') ?? []
   const cast = credits?.filter((c) => c.role === 'actor').slice(0, STARRING) ?? []
   const qid = str(f.wikidata_qid)
@@ -105,6 +116,27 @@ function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; c
       </>,
     ],
   ]
+  if (lists?.length) {
+    rows.push([
+      'Old all-time lists',
+      <>
+        {lists.map((l) => (
+          <span key={`${String(l.publication)}|${String(l.list_date)}|${String(l.list_title)}`} className="block">
+            <Link to={listHref(String(l.publication), String(l.list_date), false)}>
+              {String(l.publication)}, {shortDay(String(l.list_date))}
+            </Link>
+            : #{num(l.rank)} of {num(l.films)}
+            {num(l.amount_usd) !== null && (
+              <>
+                , {money(num(l.amount_usd)!)}
+                {l.is_rental === true ? ' in rentals (not gross)' : ''}
+              </>
+            )}
+          </span>
+        ))}
+      </>,
+    ])
+  }
   if (episodes) {
     rows.push([
       'Blank Check',
@@ -303,6 +335,7 @@ export default function Film() {
   const timeline = useQuery(f ? filmRankTimeline({ titleId, measure }) : null)
   const weekends = useQuery(f ? filmWeekends({ titleId }) : null)
   const releases = useQuery(f ? filmReleases({ titleId }) : null)
+  const lists = useQuery(f ? filmTradeLists(titleId) : null)
   const error = filmQ.error ?? latestError ?? mine.error ?? slice.error ?? timeline.error ?? weekends.error ?? releases.error
 
   // boffo_etl/route_pages.py writes the same title into each film's page file.
@@ -353,7 +386,7 @@ export default function Film() {
 
       {f && (
         <>
-          <Facts f={f} credits={creditsQ.rows} cpiToday={cpiToday} />
+          <Facts f={f} credits={creditsQ.rows} lists={lists.rows} cpiToday={cpiToday} />
 
           <SectionBar>Time machine</SectionBar>
           {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} /> : <ControlsSlot />}

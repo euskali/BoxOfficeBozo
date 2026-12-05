@@ -16,7 +16,7 @@ Inspired by the Blank Check with Griffin & David crowd who miss the old Mojo cha
 
 ## Next up (December 2026)
 The MVP (Phase 1) is done and live. Next:
-- **Phase 3, Variety lists on the site:** match the titles of Variety's 5 Jan 1955 all-time list (`data/manual/trade_alltime_lists.csv`) to Wikidata films, then show rentals beside grosses with a toggle and an explainer. After that, transcribe the other anniversary-issue lists on MHDL (1949–1964).
+- **Phase 3, Variety lists on the site:** Variety's 5 Jan 1955 all-time list is on the Old all-time lists page (`/lists`, Dec 2026): as printed, its titles matched to Wikidata films, rentals explained and kept apart from grosses. Next, transcribe the other anniversary-issue lists on MHDL (1949–1964); the page takes each new list as it's added to `data/manual/trade_alltime_lists.csv`.
 - **Blank Check mode (Dec 2026):** marks for every film the podcast covered (the Blank Check wiki's list), a list at `/blankcheck`, and a Box Office Game page for each covered film's opening weekend (the top ten, with hints and the change from last week) (`/game/:titleId`, or any weekend at `/game`). Its taglines, plot summaries and studios come from TMDB once the `TMDB_API_TOKEN` secret is set; the TMDB logo still has to go on the About page before then.
 - **`PULL_TOKEN`:** set the Worker secret so `make pull-data` can copy the live tables for local work.
 - **Look:** keep it plain and real (`docs/DESIGN.md`). New pictures come only from real period clipart, with the source noted in `site/src/assets/icons/README.md`.
@@ -43,22 +43,22 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 3 — Deep history (pre-1982)
 - Transcribe Variety / Boxoffice annual "all-time champs" and year-end lists from the Media History Digital Library (Lantern), Boxoffice back issues on the Internet Archive, and Variety anniversary issues.
-  - Pilot done (Dec 2026): MHDL's terms allow it, and Variety's All-Time Top Grossers of 5 Jan 1955 (124 films, rentals) is in `data/manual/trade_alltime_lists.csv`, checked against the scan and validated by `manual.py`. MHDL has Variety's anniversary issues through January 1964, so up to 16 lists (1949–1964). Not on the site yet: matching the lists' titles to Wikidata films and showing rentals beside grosses come next.
+  - Pilot done (Dec 2026): MHDL's terms allow it, and Variety's All-Time Top Grossers of 5 Jan 1955 (124 films, rentals) is in `data/manual/trade_alltime_lists.csv`, checked against the scan and validated by `manual.py`. MHDL has Variety's anniversary issues through January 1964, so up to 16 lists (1949–1964). On the site since Dec 2026: the `/lists` page shows it as printed, with its titles matched to Wikidata films, and each film's page says where it stood.
 - Clearly separate **rentals** from **grosses**, with a toggle and an explainer.
 - Re-release history for the classics (Gone with the Wind, Snow White, Star Wars SE, E.T. 1985/2002) so their totals step up on the right dates.
 - Variety National Boxoffice Survey #1s (pre-1982) as "weekly #1" history.
 
 ## Phase 4 — Worldwide and finer grain
 - Lifetime worldwide totals as a separate, clearly approximate list.
-  - In review (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
+  - Live (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
 - International timelines where data exists (mostly 2000s+).
 - Daily granularity for the modern era (opening day, fastest to $X records as of a date).
 
 ## Phase 5 — Fun stuff
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
-  - In review (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
+  - Live (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
 - Milestone history: who held #1 all-time, and when it changed hands (a "succession of champions" timeline).
-  - In review (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
+  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
 - Studio, franchise and genre rollups as of a date.
 - Box Office Game–style quiz mode, e.g. "guess the top 5 all-time on July 4, 1993".
 - Shareable permalinks for any view (film + date + measure).

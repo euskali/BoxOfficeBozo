@@ -19,7 +19,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "filmography", "browse_films", "search_index", "search", "checks_summary",
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
-         "worldwide_alltime", "showdown")
+         "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -418,11 +418,12 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
+    from boffo_etl import trade_lists
     from boffo_etl.sources import blank_check, tmdb, worldwide
     optional = queries.optional_tables()
-    assert set(optional) == {"blank_check", "film_info", "worldwide"}
+    assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
-                         ("worldwide", worldwide.SCHEMA)):
+                         ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -526,3 +527,32 @@ def test_worldwide_alltime_lifetime_else_the_yearly_sum(con):
     assert rows[2]["domestic"] == 350 and rows[2]["international"] == 750 and rows[2]["is_rounded"] is True
     assert {r["total"] for r in rows} == {5}
     assert [r["rank"] for r in queries.worldwide_alltime(con, limit=2, offset=2)] == [3, 4]
+
+
+# --- Phase 3: the trade papers' all-time lists ------------------------------------------------
+
+def test_trade_lists_newest_first(con):
+    rows = queries.trade_lists(con)
+    assert [(str(r["list_date"]), r["list_title"], r["films"], r["on_site"], r["smallest"], r["all_rentals"])
+            for r in rows] == [
+        ("1980-01-02", "All-Time Test Grossers", 3, 1, 100, True),
+        ("1970-01-07", "All-Time Test Champs", 1, 1, 120, True),
+    ]
+
+
+def test_trade_list_links_only_films_with_a_page(con):
+    rows = queries.trade_list(con, "Test Weekly", "1980-01-02")
+    assert [(r["rank"], r["title"], r["amount_usd"], r["title_id"], r["film_title"], r["notes"]) for r in rows] == [
+        (1, "Test Film Echo", 200, "test_echo", "Test Film Echo", None),
+        (2, "Old Test Picture", 150, None, None, None),
+        (3, "Test Film Kilo", 100, None, None, "Year as printed."),  # matched, but no page here
+    ]
+    assert queries.trade_list(con, "Test Weekly", "1980-01-03") == []
+    assert queries.trade_list(con, "Other Weekly", "1980-01-02") == []
+
+
+def test_film_trade_lists_oldest_first(con):
+    rows = queries.film_trade_lists(con, "test_echo")
+    assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"], r["is_rental"]) for r in rows] == [
+        ("1970-01-07", 1, 120, 1, True), ("1980-01-02", 1, 200, 3, True)]
+    assert queries.film_trade_lists(con, "test_alpha") == []

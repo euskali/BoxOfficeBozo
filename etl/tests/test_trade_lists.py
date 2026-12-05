@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import csv
+import json
+from datetime import date
+
+import polars as pl
+import pytest
+
+from boffo_etl import paths, trade_lists
+from boffo_etl.manual import load_manual
+from boffo_etl.sources import wikidata as wd
+
+from conftest import REAL_REPO_ROOT
+from test_match import film
+
+FILMS = [
+    film("Q1", "Seven Brides for Seven Brothers", 1954, tt="tt0000001", sitelinks=40),
+    film("Q2", "The Bachelor and the Bobby-Soxer", 1947, tt="tt0000002", sitelinks=30),
+    film("Q3", "Snow White and the Seven Dwarfs", 1937, tt="tt0000003", sitelinks=90, aliases=["Snow White (1937)"]),
+    film("Q4", "Snow White", 1902, tt="tt0000004", sitelinks=2),  # far too early
+    film("Q5", "The Snows of Kilimanjaro", 1952, tt="tt0000005", sitelinks=35),
+    film("Q6", "Duel in the Sun", 1946, tt="tt0000006", sitelinks=40),  # premiered a year before Variety's 1947
+    film("Q7", "The Paleface", 1948, tt="tt0000007", sitelinks=25),  # Variety printed 1945
+    film("Q8", "Adventure", 1945, tt="tt0000008", sitelinks=30),
+    film("Q9", "Adventure", 1946, tt="tt0000009", sitelinks=3),  # a lesser film of the same name
+    film("Q10", "Twin Title", 1950, tt="tt0000010", sitelinks=5),
+    film("Q11", "Twin Title", 1950, tt="tt0000011", sitelinks=5),  # a tie: neither
+    film("Q12", "Picture 2", 1950, tt="tt0000012", sitelinks=5),  # a different number from Picture 3
+    film("Q13", "Ben-Hur: A Tale of the Christ", 1925, tt="tt0000013", sitelinks=50,
+         other=date(1926, 1, 8)),
+]
+TITLES = pl.DataFrame(
+    [
+        {"title_id": "tt0000001", "wikidata_qid": "Q1", "title": "Seven Brides for Seven Brothers", "year": 1954},
+        {"title_id": "bb_only_charts", "wikidata_qid": None, "title": "Only in Our Charts", "year": 1981},
+    ],
+    schema={"title_id": pl.String, "wikidata_qid": pl.String, "title": pl.String, "year": pl.Int32},
+)
+
+
+def wikidata_films() -> pl.DataFrame:
+    return wd.merge_items([{**f, "dates": list(f["dates"])} for f in FILMS])
+
+
+def row(title, year, rank=1):
+    return {"publication": "Variety", "list_date": None, "list_title": "All-Time Top Grossers", "rank": rank,
+            "title": title, "company": "M-G", "year": year, "amount_usd": 4_000_000, "is_rental": True,
+            "source": "Cite", "source_url": "https://example.org", "notes": None}
+
+
+@pytest.mark.parametrize("printed,title", [
+    ("Seven Brides for 7 Bros.", "Seven Brides for Seven Brothers"),
+    ("Bachelor and Bobbysoxer", "The Bachelor and the Bobby-Soxer"),
+    ("How to Marry Millionaire", "How to Marry a Millionaire"),
+    ("Weekend at Waldorf", "Week-End at the Waldorf"),
+    ("30 Seconds Over Tokyo", "Thirty Seconds Over Tokyo"),
+    ("Razor's Edge", "The Razor's Edge"),
+])
+def test_printed_titles_squash_to_the_film_title(printed, title):
+    assert trade_lists.squash(printed) == trade_lists.squash(title)
+
+
+def test_squash_keeps_the_words_that_matter():
+    assert trade_lists.squash("Picture 2") != trade_lists.squash("Picture 3")
+    assert trade_lists.squash("Snow White") != trade_lists.squash("Snow White and the Seven Dwarfs")
+
+
+def matched(rows):
+    out = trade_lists.match_rows(rows, wikidata_films(), TITLES)
+    return [(r["title"], r["title_id"], r["wikidata_qid"], r["match_method"]) for r in out]
+
+
+def test_rows_match_films_by_title_and_year():
+    assert matched([
+        row("Seven Brides for 7 Bros.", 1954),
+        row("Bachelor and Bobbysoxer", 1947),
+        row("Duel In the Sun", 1947),
+        row("Adventure", 1946),
+    ]) == [
+        ("Seven Brides for 7 Bros.", "tt0000001", "Q1", "title_year"),
+        ("Bachelor and Bobbysoxer", "tt0000002", "Q2", "title_year"),
+        ("Duel In the Sun", "tt0000006", "Q6", "title_year"),
+        ("Adventure", "tt0000008", "Q8", "title_year"),  # the better-known of the two
+    ]
+
+
+def test_a_cut_title_and_a_misprint_match():
+    assert matched([row("Snow White", 1937), row("Snows of Kilmanjaro", 1952), row("Ben Hur", 1926)]) == [
+        ("Snow White", "tt0000003", "Q3", "short_title"),
+        ("Snows of Kilmanjaro", "tt0000005", "Q5", "fuzzy"),
+        ("Ben Hur", "tt0000013", "Q13", "short_title"),
+    ]
+
+
+def test_nothing_is_guessed():
+    assert matched([
+        row("Paleface", 1945),  # the film is from 1948: too far from the printed year
+        row("Twin Title", 1950),  # a tie
+        row("Picture 3", 1950),  # not Picture 2
+        row("Nothing Like It", 1950),
+        row("Seven Brides for 7 Bros.", None),
+    ]) == [
+        ("Paleface", None, None, "unmatched"),
+        ("Twin Title", None, None, "unmatched"),
+        ("Picture 3", None, None, "unmatched"),
+        ("Nothing Like It", None, None, "unmatched"),
+        ("Seven Brides for 7 Bros.", None, None, "unmatched"),
+    ]
+
+
+def test_published_titles_match_without_wikidata():
+    out = trade_lists.match_rows([row("Only in Our Charts", 1981), row("Seven Brides for 7 Bros.", 1954)], None, TITLES)
+    assert [(r["title_id"], r["match_method"]) for r in out] == [
+        ("bb_only_charts", "title_year"), ("tt0000001", "title_year")]
+
+
+def test_every_method_is_described():
+    out = trade_lists.match_rows([row("Snow White", 1937), row("Snows of Kilmanjaro", 1952), row("x", 1950),
+                                  row("Duel in the Sun", 1947)], wikidata_films(), TITLES)
+    assert {r["match_method"] for r in out} == set(trade_lists.METHODS)
+
+
+def test_run_publishes_the_lists(repo):
+    manual = paths.data_manual() / trade_lists.CSV
+    header = manual.read_text(encoding="utf-8")
+    with manual.open("a", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Variety", "1955-01-05", "All-Time Top Grossers", 1, "Seven Brides for 7 Bros.", "M-G", 1954,
+                    5_600_000, "true", "Variety, 5 Jan 1955, p. 59", "https://example.org/59", ""])
+        w.writerow(["Variety", "1955-01-05", "All-Time Top Grossers", 2, "Nothing Like It", "Par", 1950,
+                    4_000_000, "true", "Variety, 5 Jan 1955, p. 63", "https://example.org/63", "As printed."])
+    assert header.startswith("publication,")
+    paths.site_data().mkdir(parents=True)
+    TITLES.with_columns(pl.lit(None, pl.Date).alias("release_date")).write_parquet(paths.site_data() / "titles.parquet")
+    paths.data_build().mkdir(parents=True)
+    wikidata_films().write_parquet(paths.data_build() / "wikidata_films.parquet")
+
+    [out] = trade_lists.run()
+    df = pl.read_parquet(out)
+    assert dict(df.schema) == trade_lists.SCHEMA
+    assert df.select("rank", "title", "title_id", "match_method", "is_rental", "notes").rows() == [
+        (1, "Seven Brides for 7 Bros.", "tt0000001", "title_year", True, None),
+        (2, "Nothing Like It", None, "unmatched", True, "As printed."),
+    ]
+    assert str(df["list_date"][0]) == "1955-01-05"
+    report = json.loads((paths.data_build() / trade_lists.REPORT).read_text(encoding="utf-8"))
+    assert report["match_methods"] == {"title_year": 1, "unmatched": 1}
+    assert report["on_the_site"] == 1
+    assert report["unmatched"] == ["Variety 1955-01-05 #2: Nothing Like It (1950)"]
+
+
+def test_the_real_list_reads():
+    rows = load_manual(trade_lists.CSV, REAL_REPO_ROOT / "data" / "manual")
+    assert rows and all(trade_lists.squash(r["title"]) for r in rows)
+    out = trade_lists.match_rows(rows, None, TITLES)  # no Wikidata here: just that it runs
+    assert len(out) == len(rows)
