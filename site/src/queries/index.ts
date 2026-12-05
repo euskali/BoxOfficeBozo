@@ -23,6 +23,10 @@ import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
+import worldwideAlltimeSql from './worldwide_alltime.sql?raw'
+import worldwideFilmSql from './worldwide_film.sql?raw'
+import worldwideYearSql from './worldwide_year.sql?raw'
+import worldwideYearsSql from './worldwide_years.sql?raw'
 import optionalTables from './optional_tables.json'
 
 export type Measure = 'nominal' | 'cpi' | 'admissions'
@@ -40,11 +44,13 @@ export const TABLES = [
   'cpi',
   'blank_check',
   'film_info',
+  'worldwide',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
 /**
- * Tables a build may not have published (the Blank Check wiki or TMDB couldn't be read yet): when
+ * Tables a build may not have published (the Blank Check wiki, TMDB or the archived worldwide charts
+ * couldn't be read yet): when
  * the manifest doesn't list one, it's created empty with these columns (optional_tables.json).
  */
 export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
@@ -248,3 +254,38 @@ export function game(o: { titleId: string | null; onDate?: Day | null; topN?: nu
 
 /** The game names the top ten. */
 export const GAME_TOP = 10
+
+// Worldwide grosses, from Box Office Mojo's worldwide charts as the Wayback Machine archived them.
+
+/** A film's worldwide rows: the lifetime chart's first, then each yearly chart it's on. */
+export function worldwideFilm(o: { titleId: string }): Query {
+  return { name: 'worldwide_film', sql: worldwideFilmSql, params: [o.titleId], tables: ['worldwide'] }
+}
+
+/** The years that have a worldwide chart, newest first. */
+export function worldwideYears(): Query {
+  return { name: 'worldwide_years', sql: worldwideYearsSql, params: [], tables: ['worldwide'] }
+}
+
+/** One year's worldwide chart, biggest first. */
+export function worldwideYear(o: { year: number; limit?: number; offset?: number }): Query {
+  return {
+    name: 'worldwide_year',
+    sql: worldwideYearSql,
+    params: [o.year, o.limit ?? WORLDWIDE_PAGE, o.offset ?? 0],
+    tables: ['worldwide', 'titles'],
+  }
+}
+
+/** Worldwide, all time: the lifetime chart's figure, else the sum of a film's yearly charts. */
+export function worldwideAlltime(o: { limit?: number; offset?: number } = {}): Query {
+  return {
+    name: 'worldwide_alltime',
+    sql: worldwideAlltimeSql,
+    params: [o.limit ?? WORLDWIDE_PAGE, o.offset ?? 0],
+    tables: ['worldwide', 'titles'],
+  }
+}
+
+/** Films a page on /worldwide. */
+export const WORLDWIDE_PAGE = 100

@@ -28,6 +28,7 @@ from .sources.cpi import SCHEMA as CPI_SCHEMA
 from .sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
+from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
 
 SEED = 1999
 FIRST_SUNDAY = date(1982, 1, 3)
@@ -193,8 +194,45 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
              "studios": f"{STUDIOS[n % len(STUDIOS)]}, Sample Studio Two", "genres": None, "fetched": None}
             for n, t in enumerate(titles) if t["title_id"].startswith("sample_") and n % 7 != 6]
 
+    # Worldwide: every sample release from 1989 on is on its year's chart with a made-up international
+    # gross on top (the old site's years rounded to $0.1 million), the five biggest films are on the
+    # lifetime chart too, and one film on a yearly chart never opened here.
+    dom = dict(snaps.group_by("release_id").agg(pl.col("total_gross").max()).iter_rows())
+    world = []
+    for r in releases:
+        year = r["release_date"].year
+        if year < 1989:
+            continue
+        d = dom[r["release_id"]]
+        i = int(d * rng.uniform(0.3, 2.0))
+        old = year <= 2018
+        rnd = (lambda v: int(round(v, -5))) if old else (lambda v: v)
+        world.append({"chart": "year", "chart_year": year, "title": r["title"], "studio": r["distributor"] if old else None,
+                      "mojo_key": r["release_id"], "title_id": r["title_id"], "release_id": r["release_id"],
+                      "worldwide": rnd(d + i), "domestic": rnd(d), "international": rnd(i), "is_rounded": old,
+                      "captured": date(2019, 9, 15) if old else LAST_SUNDAY, "capture_url": None,
+                      "match_method": "sample"})
+    world.append({**world[-1], "title": "Sample: Overseas Only", "studio": None, "mojo_key": "sample_abroad",
+                  "title_id": None, "release_id": None, "domestic": None, "match_method": "unmatched"})
+    world[-1]["worldwide"] = world[-1]["international"] = 90_000_000
+    sums: dict[str, list] = {}
+    for w in world:
+        if w["title_id"]:
+            s = sums.setdefault(w["title_id"], [w, 0, 0])
+            s[1] += w["worldwide"]
+            s[2] += w["domestic"] or 0
+    for w, total, d in sorted(sums.values(), key=lambda s: -s[1])[:5]:
+        world.append({**w, "chart": "lifetime", "mojo_key": w["title_id"], "release_id": None, "studio": None,
+                      "worldwide": int(total * 1.02), "domestic": d, "international": int(total * 1.02) - d,
+                      "is_rounded": False, "captured": LAST_SUNDAY, "match_method": "imdb_id"})
+    worldwide = (pl.DataFrame(world)
+                 .with_columns(pl.col("worldwide").rank("ordinal", descending=True).over("chart", "chart_year")
+                               .cast(pl.Int32).alias("rank"))
+                 .select(list(WORLDWIDE_SCHEMA)).cast(WORLDWIDE_SCHEMA))
+
     return {
         "blank_check": pl.DataFrame(covered, schema=BLANK_CHECK_SCHEMA),
+        "worldwide": worldwide,
         "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
         "releases": pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA),

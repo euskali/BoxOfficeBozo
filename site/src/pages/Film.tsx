@@ -12,7 +12,8 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { film, filmCredits, filmRankTimeline, filmReleases, filmWeekends, leaderboard, type Day } from '../queries'
+import { film, filmCredits, filmRankTimeline, filmReleases, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
+import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
 import { FEED_NAMES, useEpisodes } from '../lib/blankCheck'
@@ -27,12 +28,36 @@ function letterOf(title: string): string {
   return (LETTERS as readonly string[]).includes(c) ? c : '#'
 }
 
+/** Box Office Mojo's worldwide figures: its lifetime chart's (every run), then each yearly chart's. */
+function Worldwide({ rows, title }: { rows: Row[]; title: unknown }) {
+  return (
+    <>
+      {rows.map((r, i) => {
+        const year = num(r.chart_year)
+        const figure = <b>{wwMoney(num(r.worldwide), r.is_rounded === true)}</b>
+        const named = str(r.title) !== String(title) ? <span className="text-muted"> as &ldquo;{str(r.title)}&rdquo;</span> : null
+        return str(r.chart) === 'lifetime' ? (
+          <span key={i} className="block">
+            {figure} lifetime, every run <span className="text-muted">(<Link to="/worldwide">all time</Link>)</span>
+          </span>
+        ) : (
+          <span key={i} className="block">
+            {figure} on the <Link to={`/worldwide?year=${year}`}>{year} chart</Link>
+            {named}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
 function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; cpiToday: ReturnType<typeof useCpiDollars> }) {
   const directors = credits?.filter((c) => c.role === 'director') ?? []
   const cast = credits?.filter((c) => c.role === 'actor').slice(0, STARRING) ?? []
   const qid = str(f.wikidata_qid)
   const tt = str(f.title_id)?.startsWith('tt') ? str(f.title_id) : null
   const episodes = useEpisodes(f.title_id)
+  const ww = useQuery(worldwideFilm({ titleId: String(f.title_id) }))
   const rows: [string, ReactNode][] = [
     ['Released', str(f.release_date) ? longDay(str(f.release_date)!) : num(f.year)],
     ['Distributor', str(f.distributor) ?? '–'],
@@ -60,6 +85,7 @@ function Facts({ f, credits, cpiToday }: { f: Row; credits: Row[] | undefined; c
     ],
     ['Adjusted for inflation', `${measureValue('cpi', num(f.cume_cpi), cpiToday.factor)} (${cpiToday.label})`],
     ['Est. tickets sold', num(f.cume_admissions) === null ? '–' : count(num(f.cume_admissions)!)],
+    ['Worldwide', ww.error ? '–' : ww.rows === undefined || ww.stale ? '…' : ww.rows.length ? <Worldwide rows={ww.rows} title={f.title} /> : '–'],
     [
       'Charted',
       num(f.weekends)

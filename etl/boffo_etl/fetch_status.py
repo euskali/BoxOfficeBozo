@@ -13,6 +13,7 @@ anything is left that another pass could fetch:
 * the Blank Check wiki's film list, if this week's couldn't be fetched;
 * TMDB hints for the Box Office Game not all fetched yet (only with a TMDB token: without one
   there's nothing another pass could fetch);
+* worldwide chart pages not read yet, or whose fetch failed (pages never archived don't count);
 * a missing report (the step didn't run).
 
 Archived release pages aren't on the list: they are fetched a batch per run by design, so
@@ -36,7 +37,7 @@ from .sources import bom_weekend
 
 WEEKENDS_CSV = "bom_weekend_weekends.csv"
 REPORTS = ("bom_weekend_report.json", "wikidata_report.json", "cpi_report.json", "credits_report.json",
-           "blank_check_report.json", "tmdb_report.json")
+           "blank_check_report.json", "tmdb_report.json", "worldwide_report.json")
 # Weekend statuses that another run can still turn into a chart or an explained gap.
 UNFINISHED_WEEKENDS = (bom_weekend.PENDING, bom_weekend.ERROR, bom_weekend.UNCHECKED)
 
@@ -99,6 +100,12 @@ def unfinished(build_dir: Path | None = None) -> list[str]:
     if tm and tm.get("token") and not tm.get("complete", False):
         reasons.append(f"tmdb: hints for {tm.get('with_details')} of {tm.get('films')} game films, "
                        f"{tm.get('details_not_fetched')} not fetched yet ({(tm.get('fetch') or {}).get('stopped')})"[:300])
+
+    ww = _report(build_dir, "worldwide_report.json")
+    if ww and not ww.get("complete", False):
+        left = [p["page"] for p in ww.get("pages", []) if p.get("status") in ("not_fetched", "error", "not_cached")]
+        reasons.append(f"worldwide: {len(left)} chart page{'' if len(left) == 1 else 's'} not read yet, first "
+                       f"{left[0] if left else '?'} ({ww.get('stopped') or 'fetch errors'})"[:300])
     return reasons
 
 

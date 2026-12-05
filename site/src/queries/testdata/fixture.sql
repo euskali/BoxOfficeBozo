@@ -26,6 +26,12 @@
 -- with india 2nd), charlie 1991-01-06 (2nd, under bravo); delta has only a re-release, so no
 -- opening and no game unless a date is given. TMDB hints (film_info) for bravo (a tagline and one
 -- more, two studios) and charlie (genres only: titles has none for it).
+-- Worldwide (worldwide): delta is on the lifetime chart (5000: 1000 domestic, 4000 international),
+-- and so is "Test Abroad Hit" (3000), which never opened in the US (no title). Yearly charts:
+-- 1990 alpha 900 (old site, rounded) and "Test Import Picture" 100 (unmatched, no domestic); 1991
+-- bravo 1000 and charlie 450 (rounded); 1995 delta 4500; 1997 alpha's re-release 200. All time:
+-- delta 5000 (lifetime), Test Abroad Hit 3000 (lifetime), alpha 1100 (two yearly charts), bravo
+-- 1000, charlie 450; the unmatched yearly film isn't in it.
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -137,3 +143,25 @@ INSERT INTO film_info VALUES
      'A fictional overview. It has two sentences.', 'Test Studio One, Test Studio Two', 'Drama, Thriller',
      DATE '2026-12-01'),
     ('test_charlie', 9002, NULL, [], NULL, NULL, 'Comedy', DATE '2026-12-01');
+
+CREATE TABLE worldwide (chart VARCHAR, chart_year INTEGER, rank INTEGER, title VARCHAR, studio VARCHAR,
+                        mojo_key VARCHAR, title_id VARCHAR, release_id VARCHAR, worldwide BIGINT, domestic BIGINT,
+                        international BIGINT, is_rounded BOOLEAN, captured DATE, capture_url VARCHAR,
+                        match_method VARCHAR);
+INSERT INTO worldwide VALUES
+    ('lifetime', 1995, 1, 'Test Film Delta', NULL, 'tt_delta', 'test_delta', NULL, 5000, 1000, 4000, false,
+     DATE '2026-11-15', 'https://web.archive.org/web/1/example.invalid/lifetime', 'imdb_id'),
+    ('lifetime', 1996, 2, 'Test Abroad Hit', NULL, 'tt_abroad', NULL, NULL, 3000, NULL, 3000, false,
+     DATE '2026-11-15', 'https://web.archive.org/web/1/example.invalid/lifetime', 'unmatched'),
+    ('year', 1990, 1, 'Test Film Alpha', 'Fict.', 'testalpha', 'test_alpha', 'rel_alpha', 900, 300, 600, true,
+     DATE '2019-09-15', 'https://web.archive.org/web/1/example.invalid/1990', 'legacy_id'),
+    ('year', 1990, 2, 'Test Import Picture', 'Imp.', 'testimport', NULL, NULL, 100, NULL, 100, true,
+     DATE '2019-09-15', 'https://web.archive.org/web/1/example.invalid/1990', 'unmatched'),
+    ('year', 1991, 1, 'Test Film Bravo', 'Imag.', 'testbravo', 'test_bravo', 'rel_bravo', 1000, 400, 600, true,
+     DATE '2019-09-16', 'https://web.archive.org/web/1/example.invalid/1991', 'legacy_id'),
+    ('year', 1991, 2, 'Test Film Charlie', 'Fict.', 'testcharlie', 'test_charlie', 'rel_charlie', 450, 300, 150,
+     true, DATE '2019-09-16', 'https://web.archive.org/web/1/example.invalid/1991', 'legacy_id'),
+    ('year', 1995, 1, 'Test Film Delta', NULL, 'gr_delta', 'test_delta', 'rel_delta', 4500, 1000, 3500, false,
+     DATE '2026-11-20', 'https://web.archive.org/web/1/example.invalid/1995', 'title_gross'),
+    ('year', 1997, 1, 'Test Film Alpha Re-release', NULL, 'gr_alpha2', 'test_alpha', NULL, 200, 50, 150, false,
+     DATE '2026-11-20', 'https://web.archive.org/web/1/example.invalid/1997', 'title_gross');

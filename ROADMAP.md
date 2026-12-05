@@ -49,7 +49,8 @@ Detailed task list: `docs/MVP_PLAN.md`.
 - Variety National Boxoffice Survey #1s (pre-1982) as "weekly #1" history.
 
 ## Phase 4 — Worldwide and finer grain
-- Lifetime worldwide totals (TMDB if its terms allow a public site; cross-checked) as a separate, clearly approximate list.
+- Lifetime worldwide totals as a separate, clearly approximate list.
+  - In review (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
 - International timelines where data exists (mostly 2000s+).
 - Daily granularity for the modern era (opening day, fastest to $X records as of a date).
 

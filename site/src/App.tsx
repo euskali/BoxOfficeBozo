@@ -13,6 +13,7 @@ import People from './pages/People'
 import Person from './pages/Person'
 import Search from './pages/Search'
 import Weekend from './pages/Weekend'
+import Worldwide from './pages/Worldwide'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="person/:personId" element={<Person />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
+        <Route path="worldwide" element={<Worldwide />} />
         <Route path="blankcheck" element={<BlankCheck />} />
         <Route path="game" element={<Game />} />
         <Route path="game/:titleId" element={<Game />} />

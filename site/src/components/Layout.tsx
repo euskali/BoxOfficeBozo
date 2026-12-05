@@ -21,6 +21,7 @@ const BROWSE = [
   { to: '/leaderboard', label: 'All-time leaderboard' },
   { to: '/leaderboard?m=cpi', label: 'Adjusted for inflation' },
   { to: '/leaderboard?m=admissions', label: 'By tickets sold' },
+  { to: '/worldwide', label: 'Worldwide, all time' },
   { to: '/people', label: 'Top directors' },
   { to: '/people?role=actor', label: 'Top actors' },
   { to: '/weekend', label: 'Latest weekend chart' },
@@ -29,6 +30,10 @@ const BROWSE = [
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 5 2026',
+    text: "Worldwide grosses. There is a worldwide list, all time and by year since 1989, from Box Office Mojo's worldwide charts in the Wayback Machine. Film pages show it too.",
+  },
   {
     date: 'Dec 4 2026',
     text: 'Blank Check mode. Turn it on in the box at the side and every film the podcast covered gets its episode number, main feed or Patreon. There is a Box Office Game page for each of them too.',

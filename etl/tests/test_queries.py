@@ -18,7 +18,8 @@ NAMES = ("leaderboard", "film_rank_timeline", "person_totals", "weekend_chart", 
          "latest_date", "film", "film_credits", "film_releases", "film_weekends", "person",
          "filmography", "browse_films", "search_index", "search", "checks_summary",
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
-         "blank_check_marks", "game")
+         "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
+         "worldwide_alltime")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -346,10 +347,11 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
-    from boffo_etl.sources import blank_check, tmdb
+    from boffo_etl.sources import blank_check, tmdb, worldwide
     optional = queries.optional_tables()
-    assert set(optional) == {"blank_check", "film_info"}
-    for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA)):
+    assert set(optional) == {"blank_check", "film_info", "worldwide"}
+    for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
+                         ("worldwide", worldwide.SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -414,3 +416,42 @@ def test_game_without_a_film_plays_the_weekend_asked_for(con):
         ("test_charlie", False, None), ("test_bravo", False, None)]
     # last week's chart (Jan 6 1991) ended 7 days before
     assert [(r["last_rank"], r["last_weekend_gross"]) for r in rows] == [(2, 50), (1, 200)]
+
+
+# --- worldwide grosses --------------------------------------------------------------------------
+
+def test_worldwide_film_lifetime_first_then_each_yearly_chart(con):
+    rows = queries.worldwide_film(con, "test_delta")
+    assert [(r["chart"], r["chart_year"], r["worldwide"]) for r in rows] == [
+        ("lifetime", 1995, 5000), ("year", 1995, 4500)]
+    rows = queries.worldwide_film(con, "test_alpha")
+    assert [(r["chart_year"], r["title"], r["is_rounded"]) for r in rows] == [
+        (1990, "Test Film Alpha", True), (1997, "Test Film Alpha Re-release", False)]
+    assert queries.worldwide_film(con, "test_echo") == []
+
+
+def test_worldwide_years_newest_first(con):
+    assert [(r["year"], r["films"], r["matched"], r["is_rounded"]) for r in queries.worldwide_years(con)] == [
+        (1997, 1, 1, False), (1995, 1, 1, False), (1991, 2, 2, True), (1990, 2, 1, True)]
+
+
+def test_worldwide_year_biggest_first_with_unmatched_films(con):
+    rows = queries.worldwide_year(con, 1990)
+    assert [(r["rank"], r["title_id"], r["title"], r["worldwide"], r["domestic"], r["total"]) for r in rows] == [
+        (1, "test_alpha", "Test Film Alpha", 900, 300, 2), (2, None, "Test Import Picture", 100, None, 2)]
+    assert [r["rank"] for r in queries.worldwide_year(con, 1990, limit=1, offset=1)] == [2]
+    assert queries.worldwide_year(con, 1989) == []
+
+
+def test_worldwide_alltime_lifetime_else_the_yearly_sum(con):
+    rows = queries.worldwide_alltime(con)
+    assert [(r["rank"], r["title_id"], r["title"], r["worldwide"], r["basis"], r["charts"]) for r in rows] == [
+        (1, "test_delta", "Test Film Delta", 5000, "lifetime", 1),
+        (2, None, "Test Abroad Hit", 3000, "lifetime", 1),
+        (3, "test_alpha", "Test Film Alpha", 1100, "yearly", 2),
+        (4, "test_bravo", "Test Film Bravo", 1000, "yearly", 1),
+        (5, "test_charlie", "Test Film Charlie", 450, "yearly", 1),
+    ]
+    assert rows[2]["domestic"] == 350 and rows[2]["international"] == 750 and rows[2]["is_rounded"] is True
+    assert {r["total"] for r in rows} == {5}
+    assert [r["rank"] for r in queries.worldwide_alltime(con, limit=2, offset=2)] == [3, 4]
