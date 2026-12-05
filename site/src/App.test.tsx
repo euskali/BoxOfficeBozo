@@ -75,6 +75,36 @@ describe('Leaderboard', () => {
   })
 })
 
+describe('Every #1', () => {
+  it('lists each all-time #1, when it took over and for how long', async () => {
+    renderAt('/champions')
+    const table = await screen.findByRole('table', { name: /Every all-time #1 by box office gross/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r).slice(0, 5))).toEqual([
+      ['Jan 1 1982', 'Test Film Echo‡ (includes pre-1982 film rentals, not gross)', '1975', '$250', 'first #1 here'],
+      ['Jan 14 1990', 'Test Film Alpha', '1990', '$300', 'Test Film Echo'],
+      ['Jan 13 1991', 'Test Film Bravo', '1991', '$400', 'Test Film Alpha'],
+      ['Jun 4 1995', 'Test Film Delta', '1995', '$1,000', 'Test Film Bravo'],
+    ])
+    expect(bodyRows(table).map((r) => cells(r)[5])).toEqual(['8 years', '12 months', '4 years, 5 months', '0 days so far'])
+    expect(within(table).getByRole('link', { name: 'Jan 14 1990' })).toHaveAttribute('href', '/leaderboard?date=1990-01-14')
+    expect(screen.getByText(/changed hands/)).toHaveTextContent('The top spot changed hands 3 times after Fri Jan 1 1982.')
+  })
+
+  it('keeps the measure and years in its links', async () => {
+    renderAt('/champions?m=admissions&from=1990')
+    const table = await screen.findByRole('table', { name: /Every all-time #1 by estimated tickets sold, films released 1990 or later/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r).slice(0, 2))).toEqual([
+      ['Jan 7 1990', 'Test Film Alpha'],
+      ['Jan 13 1991', 'Test Film Bravo'],
+      ['Jun 4 1995', 'Test Film Delta'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Jan 13 1991' })).toHaveAttribute(
+      'href',
+      '/leaderboard?m=admissions&from=1990&date=1991-01-13',
+    )
+  })
+})
+
 describe('Film page', () => {
   it('shows the facts, the rank on the date with its neighbours, and every weekend', async () => {
     renderAt('/film/test_alpha?date=1991-01-13')

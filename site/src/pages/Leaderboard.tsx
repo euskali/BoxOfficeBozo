@@ -1,5 +1,4 @@
-import { useId, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { BaselineMark, FlagLegend } from '../components/Flags'
 import { FilmLink, hasBaseline, MeasureHeader, num } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
@@ -8,6 +7,7 @@ import PageHead from '../components/PageHead'
 import Pager from '../components/Pager'
 import RankChange from '../components/RankChange'
 import TableBox from '../components/TableBox'
+import YearFilter, { parseYear } from '../components/YearFilter'
 import ViewControls, { ControlsSlot } from '../components/ViewControls'
 import { useQuery } from '../db/useQuery'
 import { addYears } from '../lib/dates'
@@ -16,35 +16,6 @@ import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { leaderboard } from '../queries'
 
 const PAGE_SIZE = 100
-
-function parseYear(s: string | null): number | null {
-  if (!s || !/^\d{4}$/.test(s)) return null
-  return Number(s)
-}
-
-function YearFilter({ fromYear, toYear }: { fromYear: number | null; toYear: number | null }) {
-  const { link } = useView()
-  const navigate = useNavigate()
-  const fromId = useId()
-  const toId = useId()
-  function go(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    navigate(link({ from: parseYear(String(f.get('from') ?? '')), to: parseYear(String(f.get('to') ?? '')), page: null }))
-  }
-  return (
-    <form onSubmit={go} className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-bold">Released:</span>
-      <label htmlFor={fromId}>from</label>
-      <input id={fromId} key={`f${fromYear}`} name="from" type="number" min={1900} max={2100} defaultValue={fromYear ?? ''} className="w-[5.5em]" />
-      <label htmlFor={toId}>to</label>
-      <input id={toId} key={`t${toYear}`} name="to" type="number" min={1900} max={2100} defaultValue={toYear ?? ''} className="w-[5.5em]" />
-      <button type="submit" className="btn-bevel">
-        [ Filter ]
-      </button>
-    </form>
-  )
-}
 
 export default function Leaderboard() {
   const { params, measure, cpiBasis, link } = useView()
@@ -74,7 +45,8 @@ export default function Leaderboard() {
         <p>
           The top films of all time in US and Canadian theaters, as of the date you pick. You can rank them
           by gross, by gross adjusted for inflation, or by estimated tickets sold. Each film also shows how
-          far it moved in the year before that date.
+          far it moved in the year before that date. See also <Link to="/champions">every film that was #1</Link>{' '}
+          and when it took over.
         </p>
       </PageHead>
 

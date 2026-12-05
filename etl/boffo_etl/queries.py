@@ -73,6 +73,10 @@ def leaderboard(con, as_of: date | str, measure: str, limit: int = 100, offset: 
                                     _maybe_day(compare_to)])
 
 
+def champions(con, measure: str, from_year: int | None = None, to_year: int | None = None) -> list[dict]:
+    return run(con, "champions", [measure, from_year, to_year])
+
+
 def latest_date(con) -> date | None:
     return run(con, "latest_date", [])[0]["as_of"]
 

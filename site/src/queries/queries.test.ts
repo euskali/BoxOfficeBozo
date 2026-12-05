@@ -14,6 +14,7 @@ import {
   blankCheckFilms,
   blankCheckMarks,
   browseFilms,
+  champions,
   checksMissingWeekends,
   checksSummary,
   checksTotalsBackward,
@@ -80,6 +81,22 @@ describe('engine', () => {
   it('is the version engine.json pins, for the duckdb-wasm package.json pins', () => {
     expect(pkg.dependencies['@duckdb/duckdb-wasm']).toBe(engine['duckdb-wasm'])
     expect(toRows(conn.query('SELECT version() AS v'))[0]?.v).toBe(engine.engine)
+  })
+})
+
+describe('champions', () => {
+  it("lists each film that was the leaderboard's #1 and when it took over", () => {
+    expect(pick(run(champions({ measure: 'nominal' })), 'took_over', 'title_id', 'value', 'until', 'passed_id')).toEqual([
+      ['1982-01-01', 'test_echo', 250, '1990-01-14', null],
+      ['1990-01-14', 'test_alpha', 300, '1991-01-13', 'test_echo'],
+      ['1991-01-13', 'test_bravo', 400, '1995-06-04', 'test_alpha'],
+      ['1995-06-04', 'test_delta', 1000, null, 'test_bravo'],
+    ])
+    // foxtrot's CPI total goes missing on 1993-01-10, and there's no #1 until delta
+    expect(pick(run(champions({ measure: 'cpi', fromYear: 1993 })), 'took_over', 'title_id', 'until')).toEqual([
+      ['1993-01-03', 'test_foxtrot', '1993-01-10'],
+      ['1995-06-04', 'test_delta', null],
+    ])
   })
 })
 
