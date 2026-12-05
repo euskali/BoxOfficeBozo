@@ -50,15 +50,15 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 4 — Worldwide and finer grain
 - Lifetime worldwide totals as a separate, clearly approximate list.
-  - In review (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
+  - Live (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
 - International timelines where data exists (mostly 2000s+).
 - Daily granularity for the modern era (opening day, fastest to $X records as of a date).
 
 ## Phase 5 — Fun stuff
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
-  - In review (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
+  - Live (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
 - Milestone history: who held #1 all-time, and when it changed hands (a "succession of champions" timeline).
-  - In review (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
+  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
 - Studio, franchise and genre rollups as of a date.
 - Box Office Game–style quiz mode, e.g. "guess the top 5 all-time on July 4, 1993".
 - Shareable permalinks for any view (film + date + measure).
