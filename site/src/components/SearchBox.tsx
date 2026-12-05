@@ -26,8 +26,18 @@ function hitLabel(hit: Row): string {
 /**
  * Keyboard-first search over films and people (search.sql): type, arrow through the matches, Enter
  * to open one, or Enter with none picked for the full results page. Press "/" anywhere to jump here.
+ * With `onPick` it's a film picker instead: films only, and Enter hands the match to `onPick`.
  */
-export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }) {
+export default function SearchBox({
+  size = 'small',
+  label = 'Search films and people',
+  onPick,
+}: {
+  size?: 'small' | 'big'
+  label?: string
+  /** Pick a film instead of opening it (and leave "/" to the site's own search box). */
+  onPick?: (hit: Row) => void
+}) {
   const [text, setText] = useState('')
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
@@ -43,7 +53,7 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
   }, [text])
 
   const q = useQuery(typed ? search({ text: typed, limit: 6 }) : null)
-  const hits = typed && q.rows ? q.rows : []
+  const hits = typed && q.rows ? (onPick ? q.rows.filter((h) => h.kind === 'film') : q.rows) : []
   const showList = open && typed !== ''
 
   useEffect(() => setActive(-1), [typed])
@@ -51,14 +61,15 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
   function pick(hit: Row) {
     setOpen(false)
     setText('')
-    navigate(hitHref(hit))
+    if (onPick) onPick(hit)
+    else navigate(hitHref(hit))
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    const hit = active >= 0 ? hits[active] : undefined
+    const hit = active >= 0 ? hits[active] : onPick ? hits[0] : undefined
     if (hit) pick(hit)
-    else if (text.trim()) {
+    else if (text.trim() && !onPick) {
       setOpen(false)
       navigate(`/search?q=${encodeURIComponent(text.trim())}`)
     }
@@ -86,9 +97,9 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
   const people = hits.length - films
 
   return (
-    <form role="search" onSubmit={submit} className={size === 'big' ? 'search-big' : undefined}>
+    <form role="search" aria-label={label} onSubmit={submit} className={size === 'big' ? 'search-big' : undefined}>
       <label htmlFor={inputId} className="mb-1 block font-bold">
-        Search films and people
+        {label}
       </label>
       <div className="relative flex gap-1">
         <input
@@ -103,7 +114,7 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
           aria-describedby={helpId}
           autoComplete="off"
           spellCheck={false}
-          data-site-search=""
+          data-site-search={onPick ? undefined : ''}
           value={text}
           placeholder={size === 'big' ? 'e.g. Titanic, Tom Hanks' : undefined}
           onChange={(e) => {
@@ -119,7 +130,7 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
           className="w-full min-w-0 flex-1"
         />
         <button type="submit" className="btn-bevel">
-          [ Go ]
+          {onPick ? '[ Add ]' : '[ Go ]'}
         </button>
         <ul id={listId} role="listbox" aria-label="Matches" className="search-list" hidden={!showList}>
           {showList && hits.length === 0 && (
@@ -148,10 +159,12 @@ export default function SearchBox({ size = 'small' }: { size?: 'small' | 'big' }
         </ul>
       </div>
       <p id={helpId} className="mb-0 mt-1 text-small text-muted">
-        Arrow keys pick a match and Enter opens it. Press / to search from anywhere.
+        {onPick
+          ? 'Arrow keys pick a match and Enter adds it.'
+          : 'Arrow keys pick a match and Enter opens it. Press / to search from anywhere.'}
       </p>
       <p className="sr-only" role="status">
-        {showList && q.rows ? `${films} films and ${people} people found` : ''}
+        {showList && q.rows ? (onPick ? `${films} films found` : `${films} films and ${people} people found`) : ''}
       </p>
     </form>
   )

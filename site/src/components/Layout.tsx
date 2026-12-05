@@ -26,11 +26,16 @@ const BROWSE = [
   { to: '/people', label: 'Top directors' },
   { to: '/people?role=actor', label: 'Top actors' },
   { to: '/weekend', label: 'Latest weekend chart' },
+  { to: '/showdown', label: 'Showdown: films side by side' },
   { to: '/films', label: 'Films A to Z' },
 ]
 
 /** Newest first; the newest carries the NEW! badge. */
 const NEWS = [
+  {
+    date: 'Dec 5 2026',
+    text: 'Showdown. Put up to five films side by side and see how their totals grew week by week, with the week each one reached $100M, $200M and so on.',
+  },
   {
     date: 'Dec 5 2026',
     text: 'New page: every film that was #1 all time, and the day the next one passed it. It works by inflation and by tickets too, and for films from any years.',

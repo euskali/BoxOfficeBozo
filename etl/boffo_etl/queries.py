@@ -81,6 +81,10 @@ def latest_date(con) -> date | None:
     return run(con, "latest_date", [])[0]["as_of"]
 
 
+def showdown(con, title_ids: list[str], measure: str) -> list[dict]:
+    return run(con, "showdown", [",".join(title_ids), measure])
+
+
 def film_rank_timeline(con, title_id: str, measure: str) -> list[dict]:
     return run(con, "film_rank_timeline", [title_id, measure])
 

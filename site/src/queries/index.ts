@@ -23,6 +23,7 @@ import personSql from './person.sql?raw'
 import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
+import showdownSql from './showdown.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
 import worldwideAlltimeSql from './worldwide_alltime.sql?raw'
 import worldwideFilmSql from './worldwide_film.sql?raw'
@@ -116,6 +117,11 @@ export function champions(o: { measure: Measure; fromYear?: number | null; toYea
 
 export function latestDate(): Query {
   return { name: 'latest_date', sql: latestDateSql, params: [], tables: ['title_cume'] }
+}
+
+/** Several films' running totals week by week from their first chart (showdown.sql). */
+export function showdown(o: { titleIds: readonly string[]; measure: Measure }): Query {
+  return { name: 'showdown', sql: showdownSql, params: [o.titleIds.join(','), o.measure], tables: ['title_cume', 'titles'] }
 }
 
 export function filmRankTimeline(o: { titleId: string; measure: Measure }): Query {

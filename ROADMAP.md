@@ -56,6 +56,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 5 — Fun stuff
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
+  - In review (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
 - Milestone history: who held #1 all-time, and when it changed hands (a "succession of champions" timeline).
   - In review (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
 - Studio, franchise and genre rollups as of a date.
