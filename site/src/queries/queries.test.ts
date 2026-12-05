@@ -35,6 +35,10 @@ import {
   personTotals,
   search,
   weekendChart,
+  worldwideAlltime,
+  worldwideFilm,
+  worldwideYear,
+  worldwideYears,
   type Query,
 } from './index'
 
@@ -376,5 +380,45 @@ describe('Blank Check mode and the Box Office Game', () => {
       ['test_charlie', false, null, 2, 50],
       ['test_bravo', false, null, 1, 200],
     ])
+  })
+})
+
+describe('worldwide grosses', () => {
+  it('gives a film its lifetime row first, then each yearly chart', () => {
+    expect(pick(run(worldwideFilm({ titleId: 'test_delta' })), 'chart', 'chart_year', 'worldwide')).toEqual([
+      ['lifetime', 1995, 5000],
+      ['year', 1995, 4500],
+    ])
+    expect(pick(run(worldwideFilm({ titleId: 'test_alpha' })), 'chart_year', 'is_rounded')).toEqual([
+      [1990, true],
+      [1997, false],
+    ])
+  })
+
+  it('lists the years, newest first', () => {
+    expect(pick(run(worldwideYears()), 'year', 'films', 'matched')).toEqual([
+      [1997, 1, 1],
+      [1995, 1, 1],
+      [1991, 2, 2],
+      [1990, 2, 1],
+    ])
+  })
+
+  it('ranks a year, unmatched films too', () => {
+    expect(pick(run(worldwideYear({ year: 1990 })), 'rank', 'title_id', 'worldwide', 'domestic', 'total')).toEqual([
+      [1, 'test_alpha', 900, 300, 2],
+      [2, null, 100, null, 2],
+    ])
+  })
+
+  it('ranks all time from the lifetime chart, else the yearly sum', () => {
+    expect(pick(run(worldwideAlltime()), 'rank', 'title_id', 'worldwide', 'basis', 'charts')).toEqual([
+      [1, 'test_delta', 5000, 'lifetime', 1],
+      [2, null, 3000, 'lifetime', 1],
+      [3, 'test_alpha', 1100, 'yearly', 2],
+      [4, 'test_bravo', 1000, 'yearly', 1],
+      [5, 'test_charlie', 450, 'yearly', 1],
+    ])
+    expect(pick(run(worldwideAlltime({ limit: 2, offset: 2 })), 'rank')).toEqual([[3], [4]])
   })
 })

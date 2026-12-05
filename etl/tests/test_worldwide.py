@@ -1,0 +1,209 @@
+"""Worldwide grosses from archived Box Office Mojo worldwide charts, against a fake Wayback Machine
+(no network). The pages are synthetic (``bom_html``), shaped like the real ones; the films and
+figures are invented."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import date
+
+import httpx
+import polars as pl
+import pytest
+
+from bom_html import lifetime_worldwide_page, new_weekend_page, new_worldwide_page, old_worldwide_page
+from fake_archive import FakeArchive
+from boffo_etl import fetch_status, paths
+from boffo_etl.fetch import FetchDisabledError, Fetcher
+from boffo_etl.sources import worldwide as ww
+
+TODAY = date(2026, 12, 5)
+OLD_1993 = ww.OLD_URL.format(year=1993)
+NEW_2024 = ww.NEW_URL.format(year=2024)
+
+OLD_ROWS = [
+    {"rank": 1, "id": "testdino", "title": "Test Dinosaur Picture", "studio": "Uni.", "ww": 914_700_000,
+     "dom": 357_100_000, "os": 557_600_000},
+    {"rank": 2, "id": "testnanny", "title": "Test Nanny", "studio": "Fox", "ww": 441_300_000, "dom": 219_200_000,
+     "os": 222_100_000},
+    {"rank": 3, "id": "testimport", "title": "Test Import", "studio": "Mira.", "ww": 4_400, "dom": None, "os": 4_400},
+]
+NEW_ROWS = [
+    {"rank": 1, "gr": "gr111", "title": "Test Sequel 2", "ww": 1_698_863_816, "dom": 652_980_194,
+     "intl": 1_045_883_622},
+    {"rank": 2, "gr": "gr222", "title": "X-Test: Dark Phoenix", "ww": 252_442_974, "dom": 65_845_974,
+     "intl": 186_597_000},
+    {"rank": 3, "gr": "gr333", "title": "Test Space Picture 2024 Re-release", "ww": 30_000_000, "dom": 15_207_563,
+     "intl": 14_792_437},
+    {"rank": 4, "gr": "gr444", "title": "Test Abroad Hit", "ww": 20_000_000, "dom": None, "intl": 20_000_000},
+    {"rank": 5, "gr": "gr555", "title": "Test Small Picture", "ww": 2_000_000, "dom": 1_983_648, "intl": 16_352},
+]
+LIFETIME_ROWS = [
+    {"rank": 1, "tt": "tt0000001", "title": "Test Sequel 2", "ww": 1_700_000_000, "dom": 653_000_000,
+     "intl": 1_047_000_000, "year": 2024},
+    {"rank": 2, "tt": "tt0000999", "title": "Test Never Here", "ww": 900_000_000, "dom": 5_000_000,
+     "intl": 895_000_000, "year": 2023},
+]
+
+
+def published(site) -> None:
+    """Our releases, their charted totals and titles: what the worldwide step matches against."""
+    rel = [
+        # release_id, title_id, source_key, title, label, release_date, gross
+        ("legacy:testdino", "tt0000010", "testdino", "Test Dinosaur Picture", None, date(1993, 6, 11), 357_067_947),
+        ("legacy:testnanny", "tt0000011", "testnanny", "Test Nanny", None, date(1993, 11, 24), 219_195_243),
+        ("bom:rl1", "tt0000001", "rl1", "Test Sequel 2", None, date(2024, 6, 14), 652_980_194),
+        ("bom:rl2", "tt0000002", "rl2", "Dark Phoenix", None, date(2024, 6, 7), 65_845_974),
+        ("bom:rl3", "tt0000003", "rl3", "Test Space Picture", None, date(2014, 11, 7), 188_020_017),
+        ("bom:rl4", "tt0000003", "rl4", "Test Space Picture", "2024 Re-release", date(2024, 9, 27), 12_085_180),
+        ("bom:rl5", "tt0000005", "rl5", "Test Small Picture", None, date(2024, 12, 25), 1_812_328),
+        ("bom:rl6", "tt0000006", "rl6", "Test Small Picture", None, date(2024, 3, 1), 400_000),  # another film
+    ]
+    pl.DataFrame(
+        [{"release_id": r[0], "title_id": r[1], "source_key": r[2], "title": r[3], "label": r[4], "release_date": r[5],
+          "first_weekend": r[5]} for r in rel]
+    ).write_parquet(site / "releases.parquet")
+    pl.DataFrame([{"release_id": r[0], "total_gross": r[6]} for r in rel]).write_parquet(site / "snapshots.parquet")
+    titles = sorted({r[1] for r in rel})
+    pl.DataFrame({"title_id": titles}).write_parquet(site / "titles.parquet")
+
+
+@pytest.fixture
+def setup(repo, monkeypatch):
+    monkeypatch.setenv("BOFFO_FETCH", "1")
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    published(site)
+    fake = FakeArchive()
+    # The newest 1993 capture is the new site's domestic page the old URL redirected to in 2020;
+    # CDX is asked only for captures before the old site moved, so the 2019 one is read.
+    fake.add_wayback(OLD_1993, "20190915000000", old_worldwide_page(1993, OLD_ROWS))
+    fake.add_wayback(OLD_1993, "20190701000000", old_worldwide_page(1993, OLD_ROWS[:1]))
+    fake.add_wayback(OLD_1993, "20200725000000", "<html><h1>Domestic Box Office For 1993</h1></html>")
+    fake.add_wayback(NEW_2024, "20261115000000", new_worldwide_page(2024, NEW_ROWS))
+    fake.add_wayback(ww.lifetime_url(0), "20261115000000", lifetime_worldwide_page(LIFETIME_ROWS))
+    fetcher = Fetcher(httpx.Client(transport=httpx.MockTransport(fake)), min_interval=0, sleep=lambda s: None)
+    return fake, fetcher
+
+
+def test_money():
+    assert ww.old_money("$1,067.0") == 1_067_000_000
+    assert ww.old_money("$983.8") == 983_800_000
+    assert ww.old_money("$4.4k") == 4_400
+    assert ww.old_money("$0.5") == 500_000
+    assert ww.old_money("n/a") is None
+    assert ww.new_money("$2,799,439,100") == 2_799_439_100
+    assert ww.new_money("-") is None
+
+
+def test_parse_old():
+    rows = ww.parse_old(old_worldwide_page(1993, OLD_ROWS), 1993)
+    assert [(r["rank"], r["mojo_key"], r["studio"]) for r in rows] == [
+        (1, "testdino", "Uni."), (2, "testnanny", "Fox"), (3, "testimport", "Mira.")]
+    assert rows[0]["worldwide"] == 914_700_000 and rows[0]["international"] == 557_600_000
+    assert rows[2]["domestic"] is None and rows[2]["worldwide"] == 4_400
+
+
+def test_parse_old_refuses_another_page():
+    with pytest.raises(ww.NotAChart, match="1993 worldwide"):
+        ww.parse_old("<html><h1>Domestic Box Office For 1993</h1></html>", 1993)
+    with pytest.raises(ww.NotAChart):  # the right page for another year
+        ww.parse_old(old_worldwide_page(1994, OLD_ROWS), 1993)
+
+
+def test_parse_new():
+    rows = ww.parse_new(new_worldwide_page(2024, NEW_ROWS), 2024)
+    assert [r["mojo_key"] for r in rows] == ["gr111", "gr222", "gr333", "gr444", "gr555"]
+    assert rows[0]["worldwide"] == 1_698_863_816 and rows[0]["domestic"] == 652_980_194
+    assert rows[3]["domestic"] is None and rows[3]["international"] == 20_000_000
+
+
+def test_parse_new_refuses_the_domestic_chart():
+    page = new_weekend_page(2024, 1, "January 5-7, 2024", [{"rank": 1, "rl": "rl1", "title": "X", "gross": 1, "total": 1}])
+    with pytest.raises(ww.NotAChart):
+        ww.parse_new(page, 2024)
+
+
+def test_parse_lifetime_worldwide_only():
+    rows = ww.parse_lifetime(lifetime_worldwide_page(LIFETIME_ROWS))
+    assert [(r["mojo_key"], r["year"], r["worldwide"]) for r in rows] == [
+        ("tt0000001", 2024, 1_700_000_000), ("tt0000999", 2023, 900_000_000)]
+    with pytest.raises(ww.NotAChart, match="worldwide"):
+        ww.parse_lifetime(lifetime_worldwide_page(LIFETIME_ROWS, area="Domestic"))
+
+
+def test_run_reads_matches_and_writes(setup):
+    fake, fetcher = setup
+    [out] = ww.run(fetcher, TODAY)
+    df = pl.read_parquet(out)
+    by_key = {r["mojo_key"]: r for r in df.iter_rows(named=True)}
+
+    # Old site: the newest capture from before the move, matched by its film id, rounded.
+    dino = by_key["testdino"]
+    assert (dino["chart"], dino["chart_year"], dino["title_id"], dino["match_method"]) == (
+        "year", 1993, "tt0000010", "legacy_id")
+    assert dino["is_rounded"] and dino["captured"] == date(2019, 9, 15)
+    assert dino["capture_url"] == f"https://web.archive.org/web/20190915000000/{OLD_1993}"
+    assert by_key["testimport"]["match_method"] == "unmatched"
+
+    # New site: by title, year and domestic gross.
+    assert (by_key["gr111"]["title_id"], by_key["gr111"]["match_method"]) == ("tt0000001", "title_gross")
+    assert (by_key["gr222"]["title_id"], by_key["gr222"]["match_method"]) == ("tt0000002", "contained_gross")
+    # A re-release: the title with its label, our charted total short of the final one.
+    assert (by_key["gr333"]["release_id"], by_key["gr333"]["match_method"]) == ("bom:rl4", "title_gross")
+    # Never opened in the US.
+    assert by_key["gr444"]["match_method"] == "unmatched"
+    # Two films of that name: the gross picks the right one.
+    assert by_key["gr555"]["release_id"] == "bom:rl5"
+    assert not by_key["gr111"]["is_rounded"]
+
+    # Lifetime: by IMDb id, the film's own year.
+    assert (by_key["tt0000001"]["chart"], by_key["tt0000001"]["chart_year"]) == ("lifetime", 2024)
+    assert by_key["tt0000999"]["title_id"] is None
+
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    assert report["complete"] is True
+    assert report["page_status"]["ok"] == 3
+    assert not [r for r in fetch_status.unfinished(paths.data_build()) if r.startswith("worldwide")]
+
+    # A second run in the same month reads everything from the cache.
+    n = len(fake.requests)
+    ww.run(fetcher, TODAY)
+    assert len(fake.requests) == n
+    # Next month the new site's captures are looked up again; the old site's never are.
+    ww.run(fetcher, date(2027, 1, 4))
+    asked = fake.requests[n:]
+    assert any("year%2Fworld%2F2027" in u or "year/world/2027" in u for u in asked)
+    assert not any("yr%3D1993" in u or "yr=1993" in u for u in asked)
+
+
+def test_unreadable_capture_is_skipped_and_not_fetched_again(setup):
+    fake, fetcher = setup
+    bad = ww.NEW_URL.format(year=2023)
+    fake.add_wayback(bad, "20261101000000", "<html><h1>Robot check</h1></html>")
+    fake.add_wayback(bad, "20261001000000", new_worldwide_page(2023, NEW_ROWS[:1]))
+    ww.run(fetcher, TODAY)
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    page = next(p for p in report["pages"] if p["page"] == "new 2023")
+    assert (page["status"], page["captured"]) == ("ok", "2026-10-01")
+    n = len(fake.requests)
+    ww.run(fetcher, TODAY)
+    assert len(fake.requests) == n  # the robot check was cached as unreadable
+
+
+def test_time_budget(setup):
+    _, fetcher = setup
+    ww.run(fetcher, TODAY, deadline=time.monotonic() - 1)
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    assert report["stopped"] == "time budget" and report["complete"] is False
+    reasons = [r for r in fetch_status.unfinished(paths.data_build()) if r.startswith("worldwide")]
+    assert reasons and "time budget" in reasons[0]
+
+
+def test_nothing_cached_offline(repo):
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    published(site)
+    with pytest.raises(FetchDisabledError):
+        ww.run(Fetcher(), TODAY)

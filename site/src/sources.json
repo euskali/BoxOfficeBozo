@@ -27,7 +27,7 @@
       "label": "Internet Archive Wayback Machine",
       "url": "https://web.archive.org/",
       "terms": "Internet Archive Terms of Use",
-      "gives": "archived copies of Box Office Mojo's weekend charts and release pages, 2017 on, and of the pages our hand-curated figures cite.",
+      "gives": "archived copies of Box Office Mojo's weekend charts and release pages, 2017 on, its worldwide charts, 1989 on, and the pages our hand-curated figures cite.",
       "notice": "Box office figures, 2017–present: archived Box Office Mojo pages",
       "hosts": ["web.archive.org", "archive.org"],
       "cited_as": ["Box Office Mojo"],

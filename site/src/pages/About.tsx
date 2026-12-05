@@ -58,8 +58,20 @@ A: The site is open to the members of one Discord
 
 Q: What does "domestic" mean?
 A: The United States and Canada together, as the
-   weekend charts count it. Worldwide grosses aren't
-   covered.
+   weekend charts count it. Everything is domestic
+   except the Worldwide page.
+
+Q: Where do the worldwide grosses come from?
+A: From Box Office Mojo's worldwide charts, as the
+   Wayback Machine saved them: a chart a year since
+   1989, and the top 400 of its lifetime chart. The
+   old site's charts (1989-2018) gave millions to one
+   decimal, so those figures are rounded. Films in
+   the lifetime top 400 use its figure, which counts
+   every run. The rest add up the yearly charts
+   they're on. Box Office Mojo didn't track every
+   country, so international figures for older films
+   are often low. None are adjusted for inflation.
 
 Q: Where do the numbers come from, and on what terms?
 A: Nearly every box office figure is Box Office Mojo's,

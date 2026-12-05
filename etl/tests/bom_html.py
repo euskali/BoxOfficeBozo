@@ -188,3 +188,83 @@ def warc_record(html: str, *, status: int = 200, gzip_body: bool = False, chunke
     warc = (f"WARC/1.0\r\nWARC-Type: response\r\nWARC-Target-URI: https://www.boxofficemojo.com/x\r\n"
             f"Content-Length: {len(http)}\r\n\r\n").encode() + http + b"\r\n\r\n"
     return gzip.compress(warc)
+
+
+# --- worldwide charts (boffo_etl.sources.worldwide) ----------------------------------------------
+
+def old_money(v: int | None) -> str:
+    """The old site's worldwide figures: millions to one decimal, thousands under a million."""
+    if v is None:
+        return "n/a"
+    return f"${v / 1_000:,.1f}k" if v < 1_000_000 else f"${v / 1_000_000:,.1f}"
+
+
+def old_worldwide_page(year: int, rows: list[dict]) -> str:
+    """The old site's yearly worldwide chart. Row keys: rank, id, title, studio, ww, dom, os."""
+    def pct(part, whole):
+        return "n/a" if not part or not whole else f"{100 * part / whole:.1f}%"
+    sort = f"/yearly/chart/?view2=worldwide&yr={year}&sort={{}}&order=ASC&p=.htm"
+    head = ("<tr bgcolor=#dcdcdc>"
+            f'<td><font size="2"><a href="{sort.format("rank")}"><b>Rank</b></a></font></td>'
+            f'<td><font size="2"><a href="{sort.format("title")}"><b>Title</b> (click to view)</a></font></td>'
+            f'<td><font size="2"><a href="{sort.format("studio")}"><b>Studio*</b></a></font></td>'
+            f'<td><font size="2"><a href="{sort.format("wwgross")}"><b>Worldwide</b></a></font></td>'
+            f'<td colspan=2><font size="2"><a href="{sort.format("domgross")}"><b>Domestic</b> / %</a></font></td>'
+            f'<td colspan=2><font size="2"><a href="{sort.format("osgross")}"><b>Overseas</b> / %</a></font></td>')
+    body = "".join(
+        f'<tr bgcolor="#ffffff"><td><font size="2">{r["rank"]}</font>'
+        f'<td><font size="2"><a href="/movies/?id={r["id"]}.htm"><b>{r["title"]}</b></a></font>'
+        f'<td><font size="2">{r.get("studio", "Uni.")}</font>'
+        f'<td><font size="2"><b>{old_money(r["ww"])}</b></font>'
+        f'<td><font size="2">{old_money(r.get("dom"))}</font><td><font size="2">{pct(r.get("dom"), r["ww"])}</font>'
+        f'<td><font size="2">{old_money(r.get("os"))}</font><td><font size="2">{pct(r.get("os"), r["ww"])}</font>'
+        for r in rows)
+    return (f"<html><head><title>{year} Yearly Box Office Results - Box Office Mojo</title></head><body>"
+            '<table width="100%"><tr><td><h2>Yearly Box Office</h2>'
+            f"<h1>{year} WORLDWIDE GROSSES</h1>"
+            '<table border="0" cellspacing="1" cellpadding="5" width="98%">'
+            f"{head}{body}</table></td></tr></table></body></html>")
+
+
+def _mojo_table(head: list[str], body: list[str]) -> str:
+    ths = "".join(f'<th class="a-text-right mojo-sortable-column"><a title="{h}" href="?sort=x">'
+                  f'<span>{h}</span></a></th>' for h in head)
+    return ('<table class="a-bordered a-horizontal-stripes a-size-base a-span12 mojo-body-table '
+            f'mojo-table-annotated"><tr>{ths}</tr>{"".join(body)}</table>')
+
+
+def new_worldwide_page(year: int, rows: list[dict]) -> str:
+    """The new site's yearly worldwide chart. Row keys: rank, gr, title, ww, dom, intl."""
+    def pct(part, whole):
+        return "-" if part is None else f"{100 * part / whole:.1f}%"
+    body = [
+        f'<tr><td class="a-text-right mojo-header-column">{r["rank"]}</td>'
+        f'<td class="a-text-left mojo-cell-wide"><a class="a-link-normal" '
+        f'href="/releasegroup/{r["gr"]}/?ref_=bo_ydw_table_{r["rank"]}">{r["title"]}</a></td>'
+        f'<td class="mojo-field-type-money">{money(r["ww"])}</td><td>{money(r.get("dom"))}</td>'
+        f'<td>{pct(r.get("dom"), r["ww"])}</td><td>{money(r.get("intl"))}</td><td>{pct(r.get("intl"), r["ww"])}</td></tr>'
+        for r in rows]
+    table = _mojo_table(["Rank", "Release Group", "Worldwide", "Domestic", "%", "International", "%"], body)
+    return (f"<!doctype html><html><head><title>{year} Worldwide Box Office - Box Office Mojo</title></head>"
+            f'<body><main><h1 class="a-size-extra-large">{year} Worldwide Box Office</h1>{table}</main></body></html>')
+
+
+def lifetime_worldwide_page(rows: list[dict], *, area: str = "Worldwide") -> str:
+    """The new site's top lifetime grosses (area=XWW). Row keys: rank, tt, title, ww, dom, intl, year.
+    ``area="Domestic"`` gives the domestic chart's columns instead."""
+    if area == "Worldwide":
+        head = ["Rank", "Title", "Worldwide Lifetime Gross", "Domestic Lifetime Gross", "Domestic %",
+                "Foreign Lifetime Gross", "Foreign %", "Year"]
+    else:
+        head = ["Rank", "Title", "Lifetime Gross", "Year"]
+    body = []
+    for r in rows:
+        title = f'<td><a class="a-link-normal" href="/title/{r["tt"]}/?ref_=bo_cso_table_1">{r["title"]}</a></td>'
+        year = f'<td><a href="/year/world/{r["year"]}/">{r["year"]}</a></td>'
+        if area == "Worldwide":
+            body.append(f'<tr><td>{r["rank"]}</td>{title}<td>{money(r["ww"])}</td><td>{money(r.get("dom"))}</td>'
+                        f'<td>-</td><td>{money(r.get("intl"))}</td><td>-</td>{year}</tr>')
+        else:
+            body.append(f'<tr><td>{r["rank"]}</td>{title}<td>{money(r.get("dom"))}</td>{year}</tr>')
+    return ("<!doctype html><html><head><title>Top Lifetime Grosses - Box Office Mojo</title></head><body><main>"
+            f'<h2>Overall</h2><h1>Top Lifetime Grosses</h1>{_mojo_table(head, body)}</main></body></html>')

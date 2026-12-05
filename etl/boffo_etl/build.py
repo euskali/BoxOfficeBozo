@@ -16,7 +16,7 @@ import polars as pl
 from . import cume, match, paths
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import blank_check, bom_weekend, cpi, credits, stat695, tmdb, wikidata
+from .sources import blank_check, bom_weekend, cpi, credits, stat695, tmdb, wikidata, worldwide
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -177,6 +177,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"step cume: FAILED, {REQUIRE_DATA_FLAG}=1 and {exc}", file=sys.stderr)
                 return 1
             print(f"step cume: skipped, {exc}")
+        # Worldwide grosses from the archived worldwide charts, matched to the published titles. Like
+        # Blank Check mode it's optional: the site does without the table, so it never fails the build.
+        print("step worldwide: running")
+        try:
+            tables += [_table_entry(p) for p in worldwide.run(deadline=started + _build_minutes() * 60)]
+        except FetchDisabledError as exc:
+            print(f"step worldwide: skipped, {exc}")
         # Blank Check mode: the films the podcast covered, matched to the published titles. A fan
         # wiki that's down never fails the build: the site does without the table (it's optional),
         # and fetch_status asks the next pass to try again.

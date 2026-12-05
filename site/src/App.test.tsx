@@ -166,6 +166,45 @@ describe('Blank Check mode', () => {
   })
 })
 
+describe('Worldwide', () => {
+  it('ranks all time by the lifetime chart, else the yearly charts added up', async () => {
+    renderAt('/worldwide')
+    const table = await screen.findByRole('table', { name: 'Worldwide box office, all time' }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r).slice(0, 4))).toEqual([
+      ['1', 'Test Film Delta', '1995', '$5,000'],
+      ['2', 'Test Abroad Hit', '1996', '$3,000'],
+      ['3', 'Test Film Alpha (2 runs)', '1990', '$1.1k'],
+      ['4', 'Test Film Bravo', '1991', '$1.0k'],
+      ['5', 'Test Film Charlie', '1991', '$0.5k'],
+    ])
+    expect(cells(bodyRows(table)[0]!).slice(4)).toEqual(['$1,000', '20.0%', '$4,000', '80.0%'])
+    expect(within(table).getByRole('link', { name: 'Test Film Delta' })).toHaveAttribute('href', '/film/test_delta')
+    expect(within(table).queryByRole('link', { name: 'Test Abroad Hit' })).toBeNull()
+    expect(screen.getByRole('link', { name: '1990' })).toHaveAttribute('href', '/worldwide?year=1990')
+  })
+
+  it('shows one year, films that never opened here too', async () => {
+    renderAt('/worldwide?year=1990')
+    const table = await screen.findByRole('table', { name: 'Worldwide box office, 1990' }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'Test Film Alpha', '1990', '$0.9k', '$0.3k', '33.3%', '$0.6k', '66.7%'],
+      ['2', 'Test Import Picture', '–', '$0.1k', '–', '–', '$0.1k', '100.0%'],
+    ])
+    expect(await screen.findByText(/films on Box Office Mojo’s 1990 worldwide chart/, {}, TIMEOUT)).toHaveTextContent(
+      '2 films on Box Office Mojo’s 1990 worldwide chart, archived Sep 15 2019. 1 of them are films in our charts',
+    )
+  })
+
+  it('gives a film page its worldwide row', async () => {
+    renderAt('/film/test_alpha')
+    const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    const row = within(facts).getByRole('rowheader', { name: 'Worldwide' }).closest('tr')!
+    await waitFor(() => expect(row).toHaveTextContent('$0.9k on the 1990 chart'), TIMEOUT)
+    expect(row).toHaveTextContent('$200 on the 1997 chart as “Test Film Alpha Re-release”')
+    expect(within(row).getByRole('link', { name: '1997 chart' })).toHaveAttribute('href', '/worldwide?year=1997')
+  })
+})
+
 describe('Box Office Game', () => {
   it('shows the opening weekend with hints, one tagline at a time', async () => {
     const user = userEvent.setup()

@@ -36,6 +36,8 @@ def done(repo):
     _write(build, "blank_check_report.json", {"week": "2026-W48", "this_week": True, "stale_reason": None})
     _write(build, "tmdb_report.json", {"token": True, "complete": True, "films": 10, "with_details": 10,
                                        "details_not_fetched": 0, "fetch": {"stopped": None}})
+    _write(build, "worldwide_report.json", {"complete": True, "stopped": None, "pages": [
+        {"page": "old 1989", "status": "ok"}, {"page": "lifetime lifetime-2", "status": "no_capture"}]})
     return build
 
 
@@ -101,3 +103,10 @@ def test_main_writes_the_github_output(done, tmp_path, monkeypatch, capsys):
     assert fetch_status.main([]) == 0  # unfinished isn't an error
     assert "weekend charts: 1 weekend not fetched yet (1 pending), first 2026W01" in capsys.readouterr().out
     assert out.read_text(encoding="utf-8") == "complete=true\ncomplete=false\n"
+
+
+def test_unread_worldwide_pages_are_unfinished(done):
+    _write(done, "worldwide_report.json", {"complete": False, "stopped": "time budget", "pages": [
+        {"page": "old 1989", "status": "ok"}, {"page": "old 1990", "status": "not_fetched"},
+        {"page": "new 2026", "status": "error"}, {"page": "lifetime lifetime-2", "status": "no_capture"}]})
+    assert fetch_status.unfinished() == ["worldwide: 2 chart pages not read yet, first old 1990 (time budget)"]

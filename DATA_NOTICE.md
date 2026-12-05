@@ -22,6 +22,7 @@ These are all the sources the data build uses. The site's About page and footer 
 
 ### Box office figures, 2017–present: archived Box Office Mojo pages
 - **What:** weekend chart figures read from archived copies of Box Office Mojo pages held by the Internet Archive's Wayback Machine (https://web.archive.org) and Common Crawl (https://commoncrawl.org). Each figure records the archive capture it came from.
+- **Worldwide:** worldwide, domestic and international grosses from archived copies of Box Office Mojo's yearly worldwide charts (1989 on) and the top 400 of its lifetime worldwide chart, from the Wayback Machine. Each row records its capture. The old site's charts (1989–2018) gave millions to one decimal, and the site shows them that way.
 - **We never fetch boxofficemojo.com or imdb.com directly.** IMDb's Conditions of Use (https://www.imdb.com/conditions) prohibit robots and scraping on its sites, and our fetcher blocks those hosts.
 - **Terms:** Internet Archive Terms of Use (https://archive.org/about/terms.php). Common Crawl Terms of Use (https://commoncrawl.org/terms-of-use), which note that crawled content may be subject to its owners' own terms. Rights in the original pages stay with their owners.
 - **Our use:** the same as above, facts and our own calculations only.

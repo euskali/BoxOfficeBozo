@@ -1,0 +1,456 @@
+"""Worldwide grosses from Box Office Mojo's worldwide charts, as the Wayback Machine archived them.
+
+Box Office Mojo itself is never fetched. Three kinds of page are read:
+
+* **The old site's yearly worldwide chart**, 1989 to 2018
+  (``/yearly/chart/?view2=worldwide&yr=1993&p=.htm``): every film it tracked that year, with its
+  rank, title (linking ``/movies/?id=<legacy id>.htm``, the ids stat695 uses), studio, and
+  worldwide, domestic and overseas grosses in millions of dollars to one decimal ("$983.8"), in
+  thousands ("$4.4k"), or "n/a". The old site moved in October 2019 and these URLs redirect to
+  the new one after that, so only captures from before ``OLD_SITE_END`` are asked for.
+* **The new site's yearly worldwide chart**, 2019 on (``/year/world/2019/``): the year's top 200
+  release groups (``/releasegroup/gr…/``) with worldwide, domestic and international grosses to
+  the dollar, "-" where there's none. The new site has these pages back to 1977, but before 1999
+  most films have no international figure on them (6 of 1993's top 50 do), so the old site's
+  charts are read through 2018.
+* **The new site's lifetime worldwide chart** (``/chart/ww_top_lifetime_gross/?area=XWW``), every
+  run of a film counted, with its IMDb id and year: the first ``LIFETIME_PAGES`` pages of 200.
+  The later pages are rarely archived (in Dec 2026 the newest capture of 401-600 was from July
+  2024), so the list would mix dates.
+
+The newest capture of each page is read. The new site's pages change as films keep earning, so
+their capture lookups carry the month as a ``#tag`` (never sent) and are asked again each month;
+the old site's captures don't change. A page is cached reduced to the rows read from it, and a
+capture that isn't the expected chart (a redirect, an error page) is cached as unreadable, so it
+isn't fetched again, and the next newest is tried.
+
+Matching to the published titles:
+
+* old site: the legacy id is a release's ``source_key``, which gives its title;
+* lifetime chart: the IMDb id is the ``title_id``;
+* new site yearly: a release group's id means nothing to us, so it's matched to a release by its
+  title (the release's own, or with its re-release label), its year (within one) and its domestic
+  gross. Our figure is the release's last total on the weekend chart, which a small film leaves
+  before its run ends, so for the same title it may be short of the chart's (down to
+  ``MIN_SHARE``); when one title only contains the other, or nearly matches it, the grosses must
+  agree within ``CLOSE``. A group with no domestic gross never opened in the US: nothing to match.
+
+Writes ``site/public/data/worldwide.parquet`` (one row per chart row) and
+``data/build/worldwide_report.json``.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections import Counter
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+import polars as pl
+from rapidfuzz import fuzz
+
+from .. import archives, htmltables, match, paths
+from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
+
+REPORT = "worldwide_report.json"
+OLD_FIRST, OLD_LAST = 1989, 2018
+NEW_FIRST = 2019
+OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
+LIFETIME_PAGES = 2  # 200 films a page: the top 400
+CAPTURES_TRIED = 3  # the newest captures tried for a page before giving up on it
+OWN_MINUTES = 30  # this step's own time budget a build (the first full read is about 90 requests)
+MIN_SHARE = 0.5  # our last charted total must be at least this share of the chart's domestic gross
+CLOSE = 0.02  # ...and no more than this over it; within this either way when the titles differ
+FUZZY_MIN = 92
+
+OLD_URL = "http://www.boxofficemojo.com/yearly/chart/?view2=worldwide&yr={year}&p=.htm"
+NEW_URL = "https://www.boxofficemojo.com/year/world/{year}/"
+LIFETIME_URL = "https://www.boxofficemojo.com/chart/ww_top_lifetime_gross/?area=XWW"
+
+YEAR, LIFETIME = "year", "lifetime"
+SCHEMA = {
+    "chart": pl.String,  # "year" (a yearly chart) or "lifetime"
+    "chart_year": pl.Int32,  # the yearly chart's year; on the lifetime chart, the film's year
+    "rank": pl.Int32,
+    "title": pl.String,  # as the chart has it
+    "studio": pl.String,  # the old site's studio column (abbreviated, "BV"); NULL on the new site
+    "mojo_key": pl.String,  # legacy id (old site), release group gr… (new yearly) or IMDb tt… (lifetime)
+    "title_id": pl.String,  # NULL when no title matched
+    "release_id": pl.String,  # yearly charts, when matched to a release
+    "worldwide": pl.Int64,
+    "domestic": pl.Int64,
+    "international": pl.Int64,
+    "is_rounded": pl.Boolean,  # the old site's figures: rounded to $0.1 million (or $0.1 thousand)
+    "captured": pl.Date,
+    "capture_url": pl.String,
+    "match_method": pl.String,
+}
+METHODS = {
+    "legacy_id": "the old site's film id is one of our releases",
+    "imdb_id": "the IMDb id is one of our titles",
+    "title_gross": "same title (or title and re-release label), year within one, our last charted total "
+                   "between half of its domestic gross and 2% over it",
+    "contained_gross": "one title is the other with more words (Dark Phoenix, X-Men: Dark Phoenix), "
+                       "year within one, domestic gross within 2%",
+    "fuzzy_gross": "near-identical title, year within one, domestic gross within 2%",
+    "unmatched": "no title matched (often a film that never opened in the US)",
+}
+
+
+class NotAChart(ValueError):
+    """The capture isn't the expected worldwide chart (a redirect or an error page, say)."""
+
+
+# --- pages ---------------------------------------------------------------------------------------
+
+def month_tag(today: date) -> str:
+    return f"{today.year}-{today.month:02d}"
+
+
+def lifetime_url(page: int) -> str:
+    return LIFETIME_URL if page == 0 else f"{LIFETIME_URL}&offset={page * 200}"
+
+
+def pages(today: date) -> list[dict]:
+    """Every page to read: kind, year (or lifetime page), target URL, and the CDX window and tag."""
+    out = [{"kind": "old", "key": str(y), "year": y, "url": OLD_URL.format(year=y), "to": OLD_SITE_END,
+            "tag": None} for y in range(OLD_FIRST, OLD_LAST + 1)]
+    tag = month_tag(today)
+    out += [{"kind": "new", "key": str(y), "year": y, "url": NEW_URL.format(year=y), "to": None, "tag": tag}
+            for y in range(NEW_FIRST, today.year + 1)]
+    out += [{"kind": "lifetime", "key": f"lifetime-{p + 1}", "year": None, "url": lifetime_url(p), "to": None,
+             "tag": tag} for p in range(LIFETIME_PAGES)]
+    return out
+
+
+# --- values --------------------------------------------------------------------------------------
+
+_OLD_MONEY = re.compile(r"^\$(?P<n>[\d,]*\.?\d+)(?P<k>k)?$")
+_NEW_MONEY = re.compile(r"^\$[\d,]+$")
+_LEGACY_RE = re.compile(r"/movies/\?id=(?P<id>[^&#]+?)\.htm", re.I)
+_GROUP_RE = re.compile(r"/releasegroup/(?P<id>gr\d+)")
+_TT_RE = re.compile(r"/title/(?P<id>tt\d+)")
+
+
+def old_money(text: str) -> int | None:
+    """'$1,067.0' is millions, '$4.4k' thousands, 'n/a' none."""
+    m = _OLD_MONEY.match(text.strip())
+    if not m:
+        return None
+    try:
+        n = Decimal(m["n"].replace(",", ""))
+    except InvalidOperation:
+        return None
+    return int(n * (1_000 if m["k"] else 1_000_000))
+
+
+def new_money(text: str) -> int | None:
+    text = text.strip()
+    return int(text[1:].replace(",", "")) if _NEW_MONEY.match(text) else None
+
+
+def _int(text: str) -> int | None:
+    text = text.strip().replace(",", "")
+    return int(text) if text.isdigit() else None
+
+
+def _link(cell: htmltables.Cell, pattern: re.Pattern) -> str | None:
+    for href, _ in cell.links:
+        m = pattern.search(href)
+        if m:
+            return m["id"]
+    return None
+
+
+def _h1(page: htmltables.Page) -> str:
+    return next((text for tag, text in page.headings if tag == "h1"), "")
+
+
+# --- parsers -------------------------------------------------------------------------------------
+
+def parse_old(html: str, year: int) -> list[dict]:
+    """The old site's yearly worldwide chart: Rank, Title, Studio, Worldwide, Domestic / %, Overseas / %."""
+    page = htmltables.parse(html)
+    if f"{year} worldwide grosses" not in _h1(page).lower():
+        raise NotAChart(f"not the old site's {year} worldwide chart (h1 {_h1(page)!r}, title {page.title!r})")
+    rows = []
+    for table in page.tables:
+        head = next((r for r in table.rows if r.cells and r.cells[0].text.lower() == "rank"), None)
+        names = [c.text.lower() for c in head.cells] if head else []
+        if len(names) < 6 or names[3] != "worldwide" or not names[4].startswith("domestic") \
+                or not names[5].startswith("overseas"):
+            continue
+        for r in table.rows:
+            cells = r.cells
+            if len(cells) < 8 or _int(cells[0].text) is None:
+                continue
+            rows.append({"rank": _int(cells[0].text), "title": cells[1].text,
+                         "mojo_key": _link(cells[1], _LEGACY_RE), "studio": cells[2].text or None,
+                         "worldwide": old_money(cells[3].text), "domestic": old_money(cells[4].text),
+                         "international": old_money(cells[6].text), "year": year})
+        if rows:
+            break
+    if not rows:
+        raise NotAChart(f"the old site's {year} worldwide chart has no rows")
+    return rows
+
+
+def _body_table(page: htmltables.Page) -> tuple[htmltables.Table, dict[str, int]] | None:
+    for table in page.tables:
+        if "mojo-body-table" not in table.classes or not table.rows:
+            continue
+        head = table.rows[0]
+        index: dict[str, int] = {}
+        for i, c in enumerate(head.cells):
+            name = c.text.lower()
+            if name == "%":  # the share after Domestic, then after International
+                name = "domestic %" if "domestic %" not in index else "international %"
+            index.setdefault(name, i)
+        return table, index
+    return None
+
+
+def parse_new(html: str, year: int) -> list[dict]:
+    """The new site's yearly worldwide chart: Rank, Release Group, Worldwide, Domestic, %, International, %."""
+    page = htmltables.parse(html)
+    if _h1(page).strip().lower() != f"{year} worldwide box office":
+        raise NotAChart(f"not the new site's {year} worldwide chart (h1 {_h1(page)!r})")
+    found = _body_table(page)
+    need = ("rank", "release group", "worldwide", "domestic", "international")
+    if found is None or any(n not in found[1] for n in need):
+        raise NotAChart(f"the {year} worldwide chart has no table with {', '.join(need)}")
+    table, ix = found
+    rows = []
+    for r in table.rows[1:]:
+        cells = r.cells
+        if len(cells) <= max(ix[n] for n in need) or _int(cells[ix["rank"]].text) is None:
+            continue
+        group = cells[ix["release group"]]
+        rows.append({"rank": _int(cells[ix["rank"]].text), "title": group.text, "mojo_key": _link(group, _GROUP_RE),
+                     "studio": None, "worldwide": new_money(cells[ix["worldwide"]].text),
+                     "domestic": new_money(cells[ix["domestic"]].text),
+                     "international": new_money(cells[ix["international"]].text), "year": year})
+    if not rows:
+        raise NotAChart(f"the {year} worldwide chart has no rows")
+    return rows
+
+
+def parse_lifetime(html: str) -> list[dict]:
+    """The new site's top lifetime grosses, worldwide: Rank, Title, Worldwide/Domestic/Foreign Lifetime Gross, Year."""
+    page = htmltables.parse(html)
+    if _h1(page).strip().lower() != "top lifetime grosses":
+        raise NotAChart(f"not the top lifetime grosses chart (h1 {_h1(page)!r})")
+    found = _body_table(page)
+    need = ("rank", "title", "worldwide lifetime gross", "domestic lifetime gross", "foreign lifetime gross", "year")
+    if found is None or any(n not in found[1] for n in need):
+        raise NotAChart("the lifetime chart isn't the worldwide one (no Worldwide Lifetime Gross column)")
+    table, ix = found
+    rows = []
+    for r in table.rows[1:]:
+        cells = r.cells
+        if len(cells) <= max(ix[n] for n in need) or _int(cells[ix["rank"]].text) is None:
+            continue
+        title = cells[ix["title"]]
+        rows.append({"rank": _int(cells[ix["rank"]].text), "title": title.text, "mojo_key": _link(title, _TT_RE),
+                     "studio": None, "worldwide": new_money(cells[ix["worldwide lifetime gross"]].text),
+                     "domestic": new_money(cells[ix["domestic lifetime gross"]].text),
+                     "international": new_money(cells[ix["foreign lifetime gross"]].text),
+                     "year": _int(cells[ix["year"]].text)})
+    if not rows:
+        raise NotAChart("the lifetime chart has no rows")
+    return rows
+
+
+def reducer(kind: str, year: int | None):
+    """What gets cached for a capture: its rows, or why it isn't the chart (so it's skipped next time)."""
+    def reduce(body: bytes) -> bytes:
+        html = archives.decode_html(body)
+        try:
+            rows = (parse_old(html, year) if kind == "old" else parse_new(html, year) if kind == "new"
+                    else parse_lifetime(html))
+        except NotAChart as exc:
+            return json.dumps({"ok": False, "error": str(exc)[:300]}).encode("utf-8")
+        return json.dumps({"ok": True, "rows": rows}, ensure_ascii=False).encode("utf-8")
+    return reduce
+
+
+# --- fetching ------------------------------------------------------------------------------------
+
+class OutOfTime(Exception):
+    pass
+
+
+def read_page(fetcher: Fetcher, page: dict, deadline: float) -> dict:
+    """The newest readable capture's rows: {"status", "rows", "captured", "capture_url", "error"}."""
+    def check_time() -> None:
+        if time.monotonic() > deadline:
+            raise OutOfTime
+
+    check_time()
+    cdx = archives.wayback_cdx_url(page["url"], to=page["to"]) + (f"#{page['tag']}" if page["tag"] else "")
+    captures = archives.parse_wayback_cdx(
+        fetcher.fetch(cdx, suffix=".json", validate=archives.validate_wayback_cdx).read_bytes())
+    captures = sorted((c for c in captures if c.status in (None, 200) and c.is_html),
+                      key=lambda c: c.timestamp, reverse=True)
+    if not captures:
+        return {"status": "no_capture", "rows": []}
+    errors = []
+    for c in captures[:CAPTURES_TRIED]:
+        check_time()
+        body = fetcher.fetch(archives.wayback_raw_url(c), suffix=".json",
+                             reduce=reducer(page["kind"], page["year"])).read_bytes()
+        doc = json.loads(body)
+        if doc.get("ok"):
+            return {"status": "ok", "rows": doc["rows"], "captured": c.timestamp.date().isoformat(),
+                    "capture_url": archives.wayback_view_url(c)}
+        errors.append(f"{c.ts14}: {doc.get('error')}")
+    return {"status": "unreadable", "rows": [], "error": "; ".join(errors)[:500]}
+
+
+# --- matching ------------------------------------------------------------------------------------
+
+def release_frame(site_dir: Path) -> pl.DataFrame:
+    """Each release with its title, year, re-release label and last total gross on our charts."""
+    releases = pl.read_parquet(site_dir / "releases.parquet")
+    totals = (pl.scan_parquet(site_dir / "snapshots.parquet").group_by("release_id")
+              .agg(pl.col("total_gross").max().alias("gross")).collect())
+    year = pl.coalesce(pl.col("release_date"), pl.col("first_weekend")).dt.year()
+    return (releases.join(totals, on="release_id", how="left")
+            .select("release_id", "title_id", "source_key", "title", "label", year.alias("year"), "gross"))
+
+
+def _close(a: int | None, b: int | None, tol: float) -> bool:
+    return a is not None and b is not None and b > 0 and abs(a - b) <= tol * b
+
+
+def _under(ours: int | None, theirs: int) -> bool:
+    """Our total is the last one a release had on the weekend chart, so it can fall short of the
+    final domestic gross (a small film drops off the chart early), but never by much more than half."""
+    return ours is not None and ours > 0 and theirs * MIN_SHARE <= ours <= theirs * (1 + CLOSE)
+
+
+def _contains(a: str, b: str) -> bool:
+    short, long = sorted((a, b), key=len)
+    return len(short) >= 4 and f" {short} " in f" {long} "
+
+
+def match_new(rows: list[dict], releases: pl.DataFrame) -> None:
+    """Match the new site's release groups to releases by title, year and domestic gross, in place."""
+    by_year: dict[int, list[dict]] = {}
+    for r in releases.filter(pl.col("year").is_not_null() & pl.col("gross").is_not_null()).iter_rows(named=True):
+        names = {match.norm(r["title"])}
+        if r["label"]:
+            names.add(match.norm(f"{r['title']} {r['label']}"))
+        by_year.setdefault(r["year"], []).append({**r, "names": names})
+    for row in rows:
+        dom = row["domestic"]
+        if dom is None:
+            continue
+        name = match.norm(row["title"])
+        nums = match.numbers(name)
+        year = row["chart_year"]
+        near = [c for y in (year - 1, year, year + 1) for c in by_year.get(y, [])]
+        tiers = (
+            ("title_gross", lambda c: name in c["names"] and _under(c["gross"], dom)),
+            ("contained_gross", lambda c: _close(c["gross"], dom, CLOSE) and any(
+                _contains(name, n) and match.numbers(n) == nums for n in c["names"])),
+            ("fuzzy_gross", lambda c: _close(c["gross"], dom, CLOSE) and any(
+                fuzz.ratio(name, n) >= FUZZY_MIN and match.numbers(n) == nums for n in c["names"])),
+        )
+        for method, ok in tiers:
+            found = [c for c in near if ok(c)]
+            if found:
+                best = min(found, key=lambda c: abs(c["gross"] - dom))
+                row.update(release_id=best["release_id"], title_id=best["title_id"], match_method=method)
+                break
+
+
+def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame) -> None:
+    """Fill title_id, release_id and match_method on every row, in place."""
+    legacy = {k: (rid, tid) for k, rid, tid in releases.select("source_key", "release_id", "title_id").iter_rows()
+              if k}
+    known = set(titles["title_id"].to_list())
+    for row in rows:
+        row.update(title_id=None, release_id=None, match_method="unmatched")
+        if row["site"] == "old" and row["mojo_key"] in legacy:
+            rid, tid = legacy[row["mojo_key"]]
+            row.update(release_id=rid, title_id=tid, match_method="legacy_id")
+        elif row["chart"] == LIFETIME and row["mojo_key"] in known:
+            row.update(title_id=row["mojo_key"], match_method="imdb_id")
+    match_new([r for r in rows if r["site"] == "new" and r["chart"] == YEAR], releases)
+
+
+# --- the step ------------------------------------------------------------------------------------
+
+def build_rows(results: list[tuple[dict, dict]]) -> list[dict]:
+    out = []
+    for page, res in results:
+        for r in res["rows"]:
+            out.append({
+                "chart": LIFETIME if page["kind"] == "lifetime" else YEAR,
+                "chart_year": r["year"], "rank": r["rank"], "title": r["title"], "studio": r.get("studio"),
+                "mojo_key": r["mojo_key"], "worldwide": r["worldwide"], "domestic": r["domestic"],
+                "international": r["international"], "is_rounded": page["kind"] == "old",
+                "captured": date.fromisoformat(res["captured"]), "capture_url": res["capture_url"],
+                "site": "old" if page["kind"] == "old" else "new",
+            })
+    return out
+
+
+def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: float | None = None) -> list[Path]:
+    """Build step, after the titles are published: read every chart page (fetching what's missing),
+    match its rows to our titles, write worldwide.parquet."""
+    fetcher = fetcher or default_fetcher
+    today = today or datetime.now(timezone.utc).date()
+    own = time.monotonic() + OWN_MINUTES * 60
+    deadline = own if deadline is None else min(own, deadline)
+    site_dir, build_dir = paths.site_data(), paths.data_build()
+    results: list[tuple[dict, dict]] = []
+    report_pages = []
+    stopped = None
+    for page in pages(today):
+        if stopped:
+            res = {"status": "not_fetched", "rows": []}
+        else:
+            try:
+                res = read_page(fetcher, page, deadline)
+            except OutOfTime:
+                stopped = "time budget"
+                res = {"status": "not_fetched", "rows": []}
+            except FetchDisabledError:
+                res = {"status": "not_cached", "rows": []}
+            except FetchError as exc:
+                res = {"status": "error", "rows": [], "error": str(exc)[:300]}
+        results.append((page, res))
+        report_pages.append({"page": f"{page['kind']} {page['key']}", "status": res["status"], "rows": len(res["rows"]),
+                             "captured": res.get("captured"), "error": res.get("error")})
+    rows = build_rows([(p, r) for p, r in results if r["status"] == "ok"])
+    if not rows and all(r["status"] == "not_cached" for _, r in results):
+        raise FetchDisabledError("no worldwide chart is cached in data/raw/ (data is fetched in CI)")
+    releases = release_frame(site_dir)
+    titles = pl.read_parquet(site_dir / "titles.parquet", columns=["title_id"])
+    match_rows(rows, releases, titles)
+    df = pl.DataFrame([{k: r.get(k) for k in SCHEMA} for r in rows], schema=SCHEMA)
+    out = site_dir / "worldwide.parquet"
+    df.write_parquet(out)
+
+    status = Counter(p["status"] for p in report_pages)
+    methods = Counter(r["match_method"] for r in rows)
+    retry = ("not_fetched", "error", "not_cached")
+    report = {
+        "as_of": today.isoformat(), "rows": len(rows), "pages": report_pages, "page_status": dict(status),
+        "match_methods": dict(methods), "stopped": stopped,
+        # Complete: nothing left that another pass could fetch (pages never archived don't count).
+        "complete": not any(p["status"] in retry for p in report_pages),
+    }
+    build_dir.mkdir(parents=True, exist_ok=True)
+    (build_dir / REPORT).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    matched = sum(n for m, n in methods.items() if m != "unmatched")
+    print(f"  worldwide: {len(rows)} chart rows from {status.get('ok', 0)} of {len(report_pages)} pages "
+          f"({', '.join(f'{n} {s}' for s, n in sorted(status.items()))}); {matched} matched to a title "
+          f"({', '.join(f'{m} {n}' for m, n in sorted(methods.items()))})"
+          + (f"; stopped: {stopped}" if stopped else ""))
+    return [out]
