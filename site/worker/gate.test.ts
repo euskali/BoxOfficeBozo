@@ -401,7 +401,16 @@ describe('next', () => {
     ['https://evil.example/', '/'],
     ['/auth/start', '/'],
     ['leaderboard', '/'],
-  ])('%s -> %s', (next, safe) => {
+    // Browsers drop tabs and newlines in a URL, so these are "//evil.example" to them.
+    ['/\t/evil.example', '/'],
+    ['/\t\\evil.example', '/'],
+    ['/\n/evil.example', '/'],
+    ['/\r\n/evil.example', '/'],
+    ['/./auth/callback', '/'],
+    ['/films/../auth/start', '/'],
+    ['/films?q=jaws#top', '/films?q=jaws#top'],
+    ['/game/tt0099685?date=1990-07-15&play=1', '/game/tt0099685?date=1990-07-15&play=1'],
+  ])('%j -> %s', (next, safe) => {
     expect(safeNext(next)).toBe(safe)
   })
 })

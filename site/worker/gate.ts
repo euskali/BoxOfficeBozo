@@ -383,12 +383,26 @@ function sessionDays(env: Env): number {
   return Number.isFinite(d) && d > 0 ? d : 7
 }
 
-/** Only paths on this site, never another host, and never back into the login itself. */
+/**
+ * Only paths on this site, never another host, and never back into the login itself. The text is
+ * read the way a browser reads a Location header: browsers drop tabs and newlines and treat a
+ * backslash as a slash, so "/\t/evil.example" is "//evil.example" to them. What comes back is the
+ * parsed path, query and fragment, already percent-encoded.
+ */
 export function safeNext(next: string | null): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/'
-  if (next.startsWith('/auth/')) return '/'
-  return next
+  if (!next || !next.startsWith('/')) return '/'
+  let url: URL
+  try {
+    url = new URL(next, NEXT_BASE)
+  } catch {
+    return '/'
+  }
+  if (url.origin !== NEXT_BASE) return '/'
+  const path = url.pathname + url.search + url.hash
+  return path.startsWith('/auth/') ? '/' : path
 }
+
+const NEXT_BASE = 'https://next.invalid'
 
 function isPageLoad(request: Request): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false

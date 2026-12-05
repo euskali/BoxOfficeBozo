@@ -91,6 +91,13 @@ def _hostname(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().rstrip(".")
 
 
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """Scheme, host and port: where a token may go is the origin it was first sent to."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    return scheme, _hostname(url), parts.port or {"http": 80, "https": 443}.get(scheme)
+
+
 def check_url_policy(url: str) -> str:
     """Validate scheme and host. Returns the host. Raises on violation."""
     parts = urlsplit(url)
@@ -272,8 +279,8 @@ class Fetcher:
                         raise FetchError(f"{current} redirected without a Location header")
                     target = urljoin(current, location)
                     check_url_policy(target)  # reject before spending a request
-                    if secret and _hostname(target) != _hostname(current):  # keep a token on its own host
-                        raise FetchError(f"{current} redirected a request with a token to another host")
+                    if secret and _origin(target) != _origin(current):  # keep a token on its own origin
+                        raise FetchError(f"{current} redirected a request with a token to {target}")
                     current = target
                     continue
                 if resp.status_code not in accept:
@@ -346,10 +353,13 @@ class Fetcher:
         the week asks the same question again on a schedule.
 
         ``auth`` holds headers that carry a secret (an API token). They're sent
-        with the request but kept out of the cache key and the meta file, and
-        never follow a redirect to another host.
+        with the request but kept out of the cache key and the meta file, go
+        only over https, and never follow a redirect to another scheme, host or
+        port.
         """
         check_url_policy(url)  # policy first, even for cached URLs
+        if auth and urlsplit(url).scheme.lower() != "https":
+            raise FetchError(f"{url} isn't https; a token goes only over https")
         key = url if post is None else _post_key(url, post)
         cached = self._find_cached(key)
         if cached is not None:
