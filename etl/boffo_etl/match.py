@@ -342,6 +342,14 @@ def _root(members: list[dict]) -> dict:
     return min(originals or members, key=lambda m: (m.get("first_weekend") or date.max, m["release_id"]))
 
 
+def _rerun_first(members: list[dict], root: dict) -> bool:
+    """A re-release charted before the root opened, so the root isn't the film's first run: the
+    film is older than our charts. Apocalypse Now's 1987 re-issue ran before Redux, its 2001 cut."""
+    opened = _first_seen(root)
+    return opened is not None and any(
+        m.get("is_rerelease") and _first_seen(m) is not None and _first_seen(m) < opened for m in members)
+
+
 @dataclass
 class MatchResult:
     assign: dict[str, Assign]
@@ -571,7 +579,9 @@ def _apply_label_overrides(releases: pl.DataFrame, overrides: dict[str, dict]) -
 
 def build_titles(rels: list[dict], assign: dict[str, Assign], films: FilmIndex,
                  baseline: list[dict]) -> pl.DataFrame:
-    """One row per title_id: the original release's facts, or Wikidata's for re-release-only titles.
+    """One row per title_id: the original release's facts, or Wikidata's for re-release-only titles
+    and for titles whose "original" charted after one of their re-releases (an older film's new cut
+    or restoration, like Apocalypse Now Redux).
 
     An original with no release date of its own is dated by its opening (a late run's, from its
     weeks counter) or by Wikidata's US date when that's within a year of it: Box Office Mojo's
@@ -599,7 +609,7 @@ def build_titles(rels: list[dict], assign: dict[str, Assign], films: FilmIndex,
             originals = [m for m in members if not m.get("is_rerelease")]
             root = _root(members)
             us = film.us_date if film else None
-            if originals:
+            if originals and not _rerun_first(members, root):
                 title = root["title"]
                 rd = root.get("release_date")
                 opened = _first_seen(root)
