@@ -178,9 +178,22 @@
     background: var(--color-page);
     box-shadow: var(--shadow-lift);
   }
+  /*
+   * Separate borders, not collapsed: with collapsed borders and a sticky header row, Chrome drew
+   * the rows above a scroll box's top edge when it was scrolled near the bottom. Each cell draws
+   * its right and bottom hairline and the table its top and left, so lines stay single.
+   */
+  .grid-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    border-top: var(--border-hairline) solid var(--color-edge);
+    border-left: var(--border-hairline) solid var(--color-edge);
+  }
   .grid-table th,
   .grid-table td {
-    border: var(--border-hairline) solid var(--color-edge);
+    border: 0 solid var(--color-edge);
+    border-right-width: var(--border-hairline);
+    border-bottom-width: var(--border-hairline);
     /* 3px keeps rows >= 24px apart, so each row's link is a big enough touch target */
     padding: var(--cell-pad-y) var(--cell-pad-x);
     text-align: left;
