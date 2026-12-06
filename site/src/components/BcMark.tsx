@@ -1,4 +1,5 @@
-import { episodeLabel, FEED_NAMES, useEpisodes, wikiUrl, type Episode } from '../lib/blankCheck'
+import { Link } from 'react-router'
+import { episodeLabel, FEED_NAMES, useEpisodes, useHasGame, wikiUrl, type Episode } from '../lib/blankCheck'
 
 /** One episode's mark: a pill linking to its page on the Blank Check wiki. */
 export function EpisodeMark({ e }: { e: Episode }) {
@@ -16,15 +17,29 @@ export function EpisodeMark({ e }: { e: Episode }) {
   )
 }
 
-/** In Blank Check mode, the marks of a film the podcast covered: one per episode. */
-export default function BcMark({ titleId }: { titleId: unknown }) {
+/** A button to a film's Box Office Game. */
+export function GameButton({ titleId, title }: { titleId: string; title: unknown }) {
+  return (
+    <Link className="bc-game" to={`/game/${encodeURIComponent(titleId)}`} aria-label={`Box Office Game for ${String(title ?? titleId)}`}>
+      Game
+    </Link>
+  )
+}
+
+/**
+ * In Blank Check mode, the marks of a film the podcast covered: one per episode, then a button
+ * to its Box Office Game if it has one.
+ */
+export default function BcMark({ titleId, title }: { titleId: unknown; title?: unknown }) {
   const episodes = useEpisodes(titleId)
+  const hasGame = useHasGame(titleId)
   if (!episodes) return null
   return (
     <span className="bc-marks">
       {episodes.map((e) => (
         <EpisodeMark key={`${e.feed}${e.episode}`} e={e} />
       ))}
+      {hasGame && <GameButton titleId={String(titleId)} title={title} />}
     </span>
   )
 }

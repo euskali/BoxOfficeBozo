@@ -447,9 +447,10 @@ def test_blank_check_films_lists_every_episode_with_its_opening(con):
 
 
 def test_blank_check_marks_list_matched_episodes_main_feed_first(con):
-    assert [(r["title_id"], r["episode"], r["feed"]) for r in queries.blank_check_marks(con)] == [
-        ("test_alpha", "101", "main"), ("test_charlie", "102", "main"), ("test_charlie", "SF050", "patreon"),
-        ("test_delta", "103", "main")]
+    assert [(r["title_id"], r["episode"], r["feed"], r["has_game"]) for r in queries.blank_check_marks(con)] == [
+        ("test_alpha", "101", "main", True), ("test_charlie", "102", "main", True),
+        ("test_charlie", "SF050", "patreon", True),
+        ("test_delta", "103", "main", False)]  # Delta charted only in a re-release: no opening weekend, no game
 
 
 def test_game_plays_the_opening_weekend_with_hints(con):

@@ -12,21 +12,20 @@ import { useQuery } from '../db/useQuery'
 import { FEED_NAMES, type Episode, type Feed } from '../lib/blankCheck'
 import { FIRST_DAY, parseDay, today } from '../lib/dates'
 import { count, longDay, money, pctChange, shortDay } from '../lib/format'
-import { afterFirstSentence, BLANK, blankTitle, firstSentence } from '../lib/sentence'
+import { afterFirstSentence, firstSentence } from '../lib/sentence'
 import { blankCheckMarks, film, game, GAME_TOP } from '../queries'
 
 /** The hints, in the order the game gives them: the vaguest first. */
 const HINTS = ['Genre', 'Distributor', 'Studio', 'Tagline', 'Story', 'Directed by', 'Starring'] as const
 type Hint = (typeof HINTS)[number]
-type Hide = (s: string) => string
 
 /** A film's taglines, one at a time: "1 of 3 ›" swaps the next one in where the first was. */
-function Taglines({ lines, hide }: { lines: string[]; hide: Hide }) {
+function Taglines({ lines }: { lines: string[] }) {
   const [i, setI] = useState(0)
   const n = lines.length
   return (
     <>
-      <q>{hide(lines[i] ?? '')}</q>
+      <q>{lines[i] ?? ''}</q>
       {n > 1 && (
         <>
           {' '}
@@ -45,15 +44,15 @@ function Taglines({ lines, hide }: { lines: string[]; hide: Hide }) {
 }
 
 /** The first sentence of the plot, and the rest behind "more". */
-function Story({ text, hide }: { text: string; hide: Hide }) {
+function Story({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   const rest = afterFirstSentence(text)
   return (
     <>
-      {hide(firstSentence(text))}
+      {firstSentence(text)}
       {rest &&
         (open ? (
-          <> {hide(rest)}</>
+          <> {rest}</>
         ) : (
           <>
             {' '}
@@ -66,35 +65,28 @@ function Story({ text, hide }: { text: string; hide: Hide }) {
   )
 }
 
-function hintValues(r: Row, hide: Hide): Record<Hint, ReactNode | null> {
+function hintValues(r: Row): Record<Hint, ReactNode | null> {
   const taglines = [str(r.tagline), ...(Array.isArray(r.other_taglines) ? (r.other_taglines as unknown[]) : [])].filter(
     (t): t is string => typeof t === 'string' && t.length > 0,
   )
   const overview = str(r.overview)
-  const text = (v: unknown) => (str(v) ? hide(str(v)!) : null)
   return {
     Genre: str(r.genres),
     Distributor: str(r.distributor),
-    Studio: text(r.studios),
-    Tagline: taglines.length ? <Taglines lines={taglines} hide={hide} /> : null,
-    Story: overview ? <Story text={overview} hide={hide} /> : null,
+    Studio: str(r.studios),
+    Tagline: taglines.length ? <Taglines lines={taglines} /> : null,
+    Story: overview ? <Story text={overview} /> : null,
     'Directed by': str(r.directors),
     Starring: str(r.starring),
   }
 }
 
 /** One place on the chart: its numbers, then the hints, in a box. */
-function Place({ r, play, lastWeek }: { r: Row; play: boolean; lastWeek: boolean }) {
-  const [shown, setShown] = useState(false)
-  const [hints, setHints] = useState(1)
+function Place({ r, lastWeek }: { r: Row; lastWeek: boolean }) {
   const title = str(r.title) ?? str(r.charted_title) ?? '?'
-  const charted = str(r.charted_title)
   const year = num(r.year)
-  const hidden = play && !shown
-  const hide: Hide = (s) => (hidden ? blankTitle(charted ? blankTitle(s, charted) : s, title) : s)
-  const values = hintValues(r, hide)
+  const values = hintValues(r)
   const available = HINTS.filter((h) => values[h] !== null)
-  const visible = hidden ? available.slice(0, hints) : available
   const rank = num(r.rank)
   const weeks = num(r.weeks)
   const theaters = num(r.theaters)
@@ -105,17 +97,10 @@ function Place({ r, play, lastWeek }: { r: Row; play: boolean; lastWeek: boolean
   const change = pctChange(gross, lastGross)
   const isFilm = r.is_film === true
   return (
-    <section className={`box mb-3${isFilm && !hidden ? ' game-film' : ''}`} aria-label={`Number ${rank ?? '?'}`}>
+    <section className={`box mb-3${isFilm ? ' game-film' : ''}`} aria-label={`Number ${rank ?? '?'}`}>
       <h3 className="bar game-bar m-0 text-body">
-        {rank ?? '–'}.{' '}
-        {hidden ? (
-          <span aria-label="Title hidden">{BLANK}</span>
-        ) : str(r.title_id) ? (
-          <FilmLink id={r.title_id} title={title} />
-        ) : (
-          title
-        )}
-        {!hidden && year !== null && ` (${year})`}
+        {rank ?? '–'}. {str(r.title_id) ? <FilmLink id={r.title_id} title={title} /> : title}
+        {year !== null && ` (${year})`}
         {weeks === 1 && (
           <>
             {' '}
@@ -150,7 +135,7 @@ function Place({ r, play, lastWeek }: { r: Row; play: boolean; lastWeek: boolean
               </td>
             </tr>
           )}
-          {visible.map((h) => (
+          {available.map((h) => (
             <tr key={h}>
               <th scope="row">{h}</th>
               <td>{values[h]}</td>
@@ -164,21 +149,7 @@ function Place({ r, play, lastWeek }: { r: Row; play: boolean; lastWeek: boolean
           )}
         </tbody>
       </table>
-      {hidden && (
-        <p className="m-0 p-2">
-          {hints < available.length && (
-            <>
-              <button type="button" className="btn-bevel" onClick={() => setHints(hints + 1)}>
-                [ Another hint ]
-              </button>{' '}
-            </>
-          )}
-          <button type="button" className="btn-bevel" onClick={() => setShown(true)}>
-            [ Show the title ]
-          </button>
-        </p>
-      )}
-      {isFilm && !hidden && <p className="m-0 px-2 py-1 text-small font-bold">The film this game is for.</p>}
+      {isFilm && <p className="m-0 px-2 py-1 text-small font-bold">The film this game is for.</p>}
     </section>
   )
 }
@@ -200,13 +171,12 @@ function episodeOf(r: Row): Episode {
 
 export default function Game() {
   const { titleId = null } = useParams()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
   const dateId = useId()
   const asked = parseDay(params.get('date'))
   // with no film, the latest weekend unless a date was asked for
   const onDate = asked ?? (titleId ? null : today())
-  const play = params.get('play') === '1'
   const filmQ = useQuery(titleId ? film({ titleId }) : null)
   const gameQ = useQuery(game({ titleId, onDate }))
   const marksQ = useQuery(titleId ? blankCheckMarks() : null)
@@ -232,31 +202,14 @@ export default function Game() {
   function at(date: string | null): string {
     const p = new URLSearchParams()
     if (date) p.set('date', date)
-    if (play) p.set('play', '1')
     const q = p.toString()
     return q ? `${base}?${q}` : base
-  }
-  function setPlay(on: boolean) {
-    const p = new URLSearchParams(params)
-    if (on) p.set('play', '1')
-    else p.delete('play')
-    setParams(p, { replace: true })
   }
   function go(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const v = new FormData(e.currentTarget).get('date')
     if (typeof v === 'string' && v) navigate(at(v))
   }
-  const choice = (on: boolean, label: string) =>
-    play === on ? (
-      <b aria-current="true" className="current-choice">
-        {label}
-      </b>
-    ) : (
-      <button type="button" className="link-button" onClick={() => setPlay(on)}>
-        {label}
-      </button>
-    )
 
   const heading = filmName
     ? `Box Office Game: ${filmName}`
@@ -278,9 +231,8 @@ export default function Game() {
       >
         <p>
           {titleId
-            ? 'The top ten films on the weekend this one opened, with hints for each. Name them in order.'
-            : 'The top ten films on any weekend since 1982, with hints for each. Name them in order.'}{' '}
-          Hide the titles to play along, then ask for hints one at a time.
+            ? 'The top ten films on the weekend this one opened, with hints for each.'
+            : 'The top ten films on any weekend since 1982, with hints for each.'}
         </p>
       </PageHead>
 
@@ -307,12 +259,7 @@ export default function Game() {
 
       {!notFound && !error && (
         <div className="box controls mb-3 p-2">
-          <p className="m-0">
-            <span className="font-bold">Titles:</span> {choice(false, 'Show')}
-            <span aria-hidden="true"> | </span>
-            {choice(true, 'Hide (play along)')}
-          </p>
-          <form onSubmit={go} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <form onSubmit={go} className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span>
               <label htmlFor={dateId} className="mr-1 font-bold">
                 Weekend:
@@ -369,13 +316,13 @@ export default function Game() {
             {gameQ.stale && <span className="font-normal"> (updating…)</span>}
           </h2>
           {top.map((r) => (
-            <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} lastWeek={lastWeek} />
+            <Place key={`${weekend}|${String(r.release_id)}`} r={r} lastWeek={lastWeek} />
           ))}
           {below.length > 0 && (
             <>
               <h2 className="sub-bar">And where it placed</h2>
               {below.map((r) => (
-                <Place key={`${weekend}|${String(r.release_id)}|${play}`} r={r} play={play} lastWeek={lastWeek} />
+                <Place key={`${weekend}|${String(r.release_id)}`} r={r} lastWeek={lastWeek} />
               ))}
             </>
           )}

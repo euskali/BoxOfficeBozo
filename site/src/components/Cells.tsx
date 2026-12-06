@@ -6,13 +6,14 @@ import BcMark from './BcMark'
 
 /**
  * A film link: "Titanic" (the year goes in its own column or after it). In Blank Check mode a film
- * the podcast covered gets its episode marks after the link, unless `marks` is false.
+ * the podcast covered gets its episode marks and a Box Office Game button after the link, unless
+ * `marks` is false.
  */
 export function FilmLink({ id, title, marks = true }: { id: unknown; title: unknown; marks?: boolean }) {
   return (
     <>
       <Link to={`/film/${encodeURIComponent(String(id))}`}>{String(title ?? id)}</Link>
-      {marks && <BcMark titleId={id} />}
+      {marks && <BcMark titleId={id} title={title} />}
     </>
   )
 }
