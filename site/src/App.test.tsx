@@ -270,6 +270,7 @@ describe('Blank Check mode', () => {
       ['SF050', 'Test Film Charlie'],
       ['SF025', 'A Test TV Episode (Test Anthology)'],
     ])
+    expect(screen.getByText(/isn’t affiliated with Blank Check with Griffin & David, its hosts or its wiki/)).toBeInTheDocument()
   })
 
   it('marks covered films everywhere once ?bc=1 turns it on, and remembers it', async () => {
@@ -540,6 +541,7 @@ describe('Static pages', () => {
     const notes = document.querySelector('pre.notes')!.textContent!.replace(/\s+/g, ' ')
     const credits = screen.getByTestId('footer-credits')
     expect(within(credits).getAllByRole('link')).toHaveLength(SOURCES.length)
+    expect(credits).toHaveTextContent('Not affiliated with IMDb, Box Office Mojo, The Numbers, or the Blank Check podcast.')
     for (const s of SOURCES) {
       expect(notes).toContain(`* ${s.label}: ${s.gives} Terms: ${s.terms}.`)
       expect(within(credits).getByRole('link', { name: s.label })).toHaveAttribute('href', s.url)

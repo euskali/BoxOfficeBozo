@@ -245,7 +245,7 @@ export default function Layout() {
               {s.footer_note && ` (${s.footer_note})`}
             </Fragment>
           ))}
-          . Not affiliated with IMDb, Box Office Mojo, or The Numbers.
+          . Not affiliated with IMDb, Box Office Mojo, The Numbers, or the Blank Check podcast.
         </p>
         <p>
           <a href={NOTICE_URL}>Data Notice</a> | <a href={REPO_URL}>GitHub repo</a>

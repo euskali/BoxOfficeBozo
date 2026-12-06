@@ -123,6 +123,9 @@ export default function BlankCheck() {
           with how it opened and what it made. Each film that opened in our charts has a Box Office Game: the top ten
           of its opening weekend, linked from the film&rsquo;s page.
         </p>
+        <p className="text-small">
+          BoxOfficeBozo isn&rsquo;t affiliated with Blank Check with Griffin &amp; David, its hosts or its wiki.
+        </p>
         <p>
           Blank Check mode is {on ? 'on' : 'off'}.{' '}
           <button type="button" className="link-button" onClick={() => setBlankCheckMode(!on)}>
