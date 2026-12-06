@@ -67,8 +67,9 @@ disc image.
   says nothing about using the art.
 - **The Professional Fonts & Clip Art CD-ROM v1.0** (1994;
   [archive.org/details/the-professional-fonts-clip-art-cd-rom-v-1.0](https://archive.org/details/the-professional-fonts-clip-art-cd-rom-v-1.0)),
-  a disc of BBS shareware packs. The folder our picture is in has a file list and no terms. Some
-  other packs on the disc are shareware that ask you to register if you use their art.
+  a disc of BBS shareware packs. The open clapperboard's folder has a file list and no terms. The
+  question mark is from TRAXX Productions' pack, whose README says that if you use the disk and
+  like the art you "should register your disk" for $20. Nobody has.
 - **Clipart Cornucopia** (Walnut Creek CDROM, 1994;
   [archive.org/details/Clip-Art_Cornucopeia_CD-ROM_February_1994](https://archive.org/details/Clip-Art_Cornucopeia_CD-ROM_February_1994)).
   Its README lets the disc's buyers use the pictures "for their personal and business uses
@@ -90,6 +91,8 @@ own 16 colours. Nothing was redrawn.
 | `clipart/clapper-open.gif` | Home directory: Showdown | 54x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/GRAPHICS/CLAPPER2.PCX` |
 | `clipart/globe.gif` | Home directory: Worldwide box office | 42x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/WRLDMAPS/GLOBE.PCX`, in colour |
 | `clipart/mic.gif` | Home directory: Films covered on Blank Check | 25x52 | Clipart Cornucopia `IMAGES/ELECTRIC/MIC1B4.PCX` (its light grey is paper) |
+| `clipart/camera.gif` | Home directory: Old all-time lists | 80x52 | Clipart Cornucopia `IMAGES/PHOTOGRY/CLAP1A1.PCX` (its light grey is paper) |
+| `clipart/question.gif` | Home directory: The Box Office Game | 53x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/TRAXXPCX/QUEST1.PCX` |
 
 ## Our own (hand-made pixel SVGs, 16x16)
 

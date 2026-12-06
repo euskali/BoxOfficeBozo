@@ -71,7 +71,9 @@ describe('Home', () => {
       'Weekend charts',
       'Worldwide box office',
       'Old leaderboards',
+      'Old all-time lists',
       'Films covered on Blank Check',
+      'The Box Office Game',
       'About the data',
     ])
     for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
@@ -83,6 +85,11 @@ describe('Home', () => {
       'href',
       '/blankcheck?feed=main',
     )
+    expect(within(dir).getByRole('link', { name: 'Variety, Jan 5 1955' })).toHaveAttribute(
+      'href',
+      '/lists?paper=Variety&date=1955-01-05',
+    )
+    expect(within(dir).getByRole('link', { name: 'Latest weekend' })).toHaveAttribute('href', '/game?play=1')
   })
 })
 
