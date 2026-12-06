@@ -16,7 +16,7 @@ Inspired by the Blank Check with Griffin & David crowd who miss the old Mojo cha
 
 ## Next up (December 2026)
 The MVP (Phase 1) is done and live. Next:
-- **Phase 3, Variety lists on the site:** Variety's 5 Jan 1955 all-time list is on the Old all-time lists page (`/lists`, Dec 2026): as printed, its titles matched to Wikidata films, rentals explained and kept apart from grosses. Next, transcribe the other anniversary-issue lists on MHDL (1949–1964); the page takes each new list as it's added to `data/manual/trade_alltime_lists.csv`.
+- **Phase 3, Variety lists on the site:** Variety's January all-time lists, 1949 to 1980, are on the Old all-time lists page (`/lists`, Dec 2026): 1955 whole, the others their top ten, as printed, titles matched to Wikidata films, rentals explained and kept apart from grosses. Each list's #1 is on Every #1 (`/champions`), with the rentals drawn dashed on the record chart. Next, the rest of the lists past the top ten, a year at a time; the pages take each one as it's added to `data/manual/trade_alltime_lists.csv`.
 - **Blank Check mode (Dec 2026):** marks for every film the podcast covered (the Blank Check wiki's list), a list at `/blankcheck`, and a Box Office Game page for each covered film's opening weekend (the top ten, with hints and the change from last week) (`/game/:titleId`, or any weekend at `/game`). Every film page with an opening weekend in our charts links to its game, in the mode or not. The game shows every title and hint; the play-along mode that hid them was taken out (Dec 2026) and may come back. Its taglines, plot summaries and studios come from TMDB once the `TMDB_API_TOKEN` secret is set; the TMDB logo still has to go on the About page before then.
 - **`PULL_TOKEN`:** set the Worker secret so `make pull-data` can copy the live tables for local work.
 - **Look:** keep it plain and real (`docs/DESIGN.md`). New pictures come only from real period clipart, with the source noted in `site/src/assets/icons/README.md`.
@@ -43,7 +43,8 @@ Detailed task list: `docs/MVP_PLAN.md`.
 
 ## Phase 3 — Deep history (pre-1982)
 - Transcribe Variety / Boxoffice annual "all-time champs" and year-end lists from the Media History Digital Library (Lantern), Boxoffice back issues on the Internet Archive, and Variety anniversary issues.
-  - Pilot done (Dec 2026): MHDL's terms allow it, and Variety's All-Time Top Grossers of 5 Jan 1955 (124 films, rentals) is in `data/manual/trade_alltime_lists.csv`, checked against the scan and validated by `manual.py`. MHDL has Variety's anniversary issues through January 1964, so up to 16 lists (1949–1964). On the site since Dec 2026: the `/lists` page shows it as printed, with its titles matched to Wikidata films, and each film's page says where it stood.
+  - Pilot done (Dec 2026): MHDL's terms allow it, and Variety's All-Time Top Grossers of 5 Jan 1955 (124 films, rentals) is in `data/manual/trade_alltime_lists.csv`, checked against the scan and validated by `manual.py`. On the site since Dec 2026: the `/lists` page shows it as printed, with its titles matched to Wikidata films, and each film's page says where it stood.
+  - Then (Dec 2026) the top ten of every other January list from 1949 to 1980: 1949–54 from MHDL, 1956–80 from World Radio History's scans of the anniversary issues. Their #1s give Every #1 its history before 1982.
 - Clearly separate **rentals** from **grosses**, with a toggle and an explainer.
 - Re-release history for the classics (Gone with the Wind, Snow White, Star Wars SE, E.T. 1985/2002) so their totals step up on the right dates.
 - Variety National Boxoffice Survey #1s (pre-1982) as "weekly #1" history.

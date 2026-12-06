@@ -13,17 +13,46 @@ import { tradeList, tradeLists } from '../queries'
 /** The distributors as Variety abbreviated them in its lists. */
 export const COMPANIES: Record<string, string> = {
   'M-G': 'Metro-Goldwyn-Mayer',
+  MGM: 'Metro-Goldwyn-Mayer',
+  Metro: 'Metro-Goldwyn-Mayer',
+  'MGM/UA': 'Metro-Goldwyn-Mayer and United Artists',
+  'MGM-UA': 'Metro-Goldwyn-Mayer and United Artists',
   '20th': '20th Century-Fox',
+  '20': '20th Century-Fox',
+  Fox: '20th Century-Fox',
+  '20th-Fox': '20th Century-Fox',
   Par: 'Paramount',
+  'Par.': 'Paramount',
   Col: 'Columbia',
   U: 'Universal',
+  Univ: 'Universal',
+  'Univ.': 'Universal',
   WB: 'Warner Bros.',
+  Warners: 'Warner Bros.',
   RKO: 'RKO Radio',
   UA: 'United Artists',
+  BV: 'Buena Vista',
+  Avemb: 'Avco Embassy',
+  AvcoEmb: 'Avco Embassy',
   Rep: 'Republic',
   'E-L': 'Eagle-Lion',
   SRO: 'Selznick Releasing Organization',
   "C'rama": 'Cinerama',
+}
+
+/** The credit each scan library asks for, by the host its scans are cited from. */
+const CREDITS: Record<string, { name: string; url: string; words: string }> = {
+  'lantern.mediahist.org': { name: 'Media History Digital Library', url: 'https://mediahist.org/', words: 'Courtesy of the' },
+  'www.worldradiohistory.com': { name: 'World Radio History', url: 'https://www.worldradiohistory.com/', words: 'Scans from' },
+}
+
+function hostOf(url: string | null): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).hostname
+  } catch {
+    return null
+  }
 }
 
 /** The link to one list: the newest needs no parameters. */
@@ -148,7 +177,11 @@ export default function Lists() {
   const loaded = list.rows !== undefined && !list.stale
   const rows = loaded ? list.rows! : []
   const rentals = shown?.all_rentals === true
+  const whole = shown?.whole_list !== false
   const name = shown ? `${String(shown.publication)}, ${shortDay(String(shown.list_date))}` : null
+  // the picker: each paper's lists oldest first, by year (by date when a paper has two in a year)
+  const papers = [...new Set(all.map((l) => String(l.publication)))].sort()
+  const credits = [...new Set(rows.map((r) => hostOf(str(r.source_url))))].flatMap((h) => (h && CREDITS[h] ? [CREDITS[h]] : []))
 
   return (
     <>
@@ -179,26 +212,36 @@ export default function Lists() {
       )}
 
       {all.length > 1 && (
-        <div className="box controls mb-3 p-2">
-          <p className="m-0">
-            <span className="font-bold">List:</span>{' '}
-            {all.map((l, i) => {
-              const label = `${String(l.publication)}, ${shortDay(String(l.list_date))}`
-              return (
-                <span key={`${String(l.publication)}|${String(l.list_date)}`}>
-                  {i > 0 && <span aria-hidden="true"> | </span>}
-                  {l === shown ? (
-                    <b aria-current="true" className="current-choice">
-                      {label}
-                    </b>
-                  ) : (
-                    <Link to={listHref(String(l.publication), String(l.list_date), i === 0)}>{label}</Link>
-                  )}
-                </span>
-              )
-            })}
-          </p>
-        </div>
+        <nav aria-label="Lists" className="box controls mb-3 p-2">
+          {papers.map((paper) => {
+            const mine = all.filter((l) => String(l.publication) === paper).reverse()
+            const years = mine.map((l) => String(l.list_date).slice(0, 4))
+            return (
+              <p key={paper} className="m-0">
+                <span className="font-bold">{paper}:</span>{' '}
+                {mine.map((l, i) => {
+                  const day = String(l.list_date)
+                  const label = years.filter((y) => y === years[i]).length > 1 ? shortDay(day) : years[i]
+                  const full = `${paper}, ${shortDay(day)}`
+                  return (
+                    <span key={day}>
+                      {i > 0 && <span aria-hidden="true"> | </span>}
+                      {l === shown ? (
+                        <b aria-current="true" aria-label={full} className="current-choice">
+                          {label}
+                        </b>
+                      ) : (
+                        <Link to={listHref(paper, day, l === all[0])} aria-label={full}>
+                          {label}
+                        </Link>
+                      )}
+                    </span>
+                  )
+                })}
+              </p>
+            )
+          })}
+        </nav>
       )}
 
       {shown && (
@@ -207,8 +250,15 @@ export default function Lists() {
             {name}: {String(shown.list_title)}
           </h2>
           <p>
-            {num(shown.films)} films with {money(num(shown.smallest) ?? 0)} or more
-            {rentals ? ' in rentals' : ''}. {num(shown.on_site) === 0 ? 'None' : num(shown.on_site)} of them{' '}
+            {whole ? (
+              <>
+                {num(shown.films)} films with {money(num(shown.smallest) ?? 0)} or more
+                {rentals ? ' in rentals' : ''}.
+              </>
+            ) : (
+              <>Only the top of this list is typed in here: {num(shown.films)} films.</>
+            )}{' '}
+            {num(shown.on_site) === 0 ? 'None' : num(shown.on_site)} of them{' '}
             {num(shown.on_site) === 1 ? 'has' : 'have'} a page here; their titles are links. Our charts start in 1982,
             so an older film has a page only if it came back to theaters after that or we have a total for it.
           </p>
@@ -241,9 +291,11 @@ export default function Lists() {
                   </li>
                 ))}
               </ul>
-              <p className="text-small">
-                Courtesy of the <a href="https://mediahist.org/">Media History Digital Library</a>.
-              </p>
+              {credits.map((c) => (
+                <p key={c.name} className="text-small">
+                  {c.words} <a href={c.url}>{c.name}</a>.
+                </p>
+              ))}
             </>
           )}
         </section>

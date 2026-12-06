@@ -20,6 +20,7 @@ import filmographySql from './filmography.sql?raw'
 import gameSql from './game.sql?raw'
 import latestDateSql from './latest_date.sql?raw'
 import leaderboardSql from './leaderboard.sql?raw'
+import listChampionsSql from './list_champions.sql?raw'
 import personSql from './person.sql?raw'
 import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
@@ -335,4 +336,9 @@ export function tradeList(o: { publication: string; listDate: Day }): Query {
 /** The all-time lists a film is on, oldest first, with its rank and figure. */
 export function filmTradeLists(titleId: string): Query {
   return { name: 'film_trade_lists', sql: filmTradeListsSql, params: [titleId], tables: ['trade_lists'] }
+}
+
+/** The #1 of each trade paper all-time list, oldest first, numbered into runs (list_champions.sql). */
+export function listChampions(): Query {
+  return { name: 'list_champions', sql: listChampionsSql, params: [], tables: ['trade_lists', 'titles'] }
 }

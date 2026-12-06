@@ -1,8 +1,9 @@
 """Phase 3: the trade papers' all-time lists on the site, matched to films.
 
-``data/manual/trade_alltime_lists.csv`` holds the lists as printed (Variety's All-Time Top
-Grossers of 5 Jan 1955 so far, typed in from the Media History Digital Library's scan). This
-step publishes them as ``site/public/data/trade_lists.parquet``, one row per film per list,
+``data/manual/trade_alltime_lists.csv`` holds the lists as printed: Variety's January all-time
+lists from 1949 to 1980, typed in from scans (the Media History Digital Library's and World
+Radio History's). The 1955 list is typed in whole; the others only their top ten and any tied
+with the tenth (``whole_list`` false), enough to follow the all-time #1. This step publishes them as ``site/public/data/trade_lists.parquet``, one row per film per list,
 with the Wikidata film each row is matched to, so the site can show a list and link the films
 it has.
 
@@ -27,7 +28,7 @@ with the most Wikidata sitelinks wins (these were the biggest hits of their day)
 ``unmatched``. A row whose printed year is far from the film's (The Paleface, printed as 1945)
 stays unmatched too: the notes say so, and nothing is guessed.
 
-The rows keep their figures as printed, with ``is_rental`` (the 1955 list is all rentals): the
+The rows keep their figures as printed, with ``is_rental`` (every list so far is rentals): the
 site shows them as rentals and never ranks them with grosses.
 
 Writes ``site/public/data/trade_lists.parquet`` and ``data/build/trade_lists_report.json``.
@@ -62,6 +63,7 @@ SCHEMA = {
     "year": pl.Int32,  # as printed
     "amount_usd": pl.Int64,
     "is_rental": pl.Boolean,
+    "whole_list": pl.Boolean,  # false: only the top of the list is typed in
     "source": pl.String,
     "source_url": pl.String,
     "notes": pl.String,

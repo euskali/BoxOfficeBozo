@@ -138,11 +138,23 @@
       "label": "Media History Digital Library",
       "url": "https://mediahist.org/",
       "terms": "public domain scans, free to reuse with credit",
-      "gives": "scans of old trade papers like Variety. We've typed in Variety's all-time list from January 1955: it's on the Old all-time lists page.",
+      "gives": "scans of old trade papers like Variety. We've typed in Variety's all-time list from January 1955, and the top of its January lists from 1949 to 1954: they're on the Old all-time lists page.",
       "notice": "Pre-1982 all-time lists: Variety, via the Media History Digital Library",
       "hosts": [],
       "cited_as": ["Variety"],
       "citation_hosts": ["lantern.mediahist.org"]
+    },
+    {
+      "id": "worldradiohistory",
+      "name": "World Radio History",
+      "label": "World Radio History",
+      "url": "https://www.worldradiohistory.com/",
+      "terms": "a free library of scanned trade papers, not to be resold or redistributed",
+      "gives": "scans of Variety's anniversary issues. We've typed in the top of Variety's January all-time lists from 1956 to 1980: they're on the Old all-time lists page, and their #1s are on Every #1.",
+      "notice": "Pre-1982 all-time lists: Variety, via World Radio History",
+      "hosts": [],
+      "cited_as": ["Variety"],
+      "citation_hosts": ["www.worldradiohistory.com"]
     }
   ]
 }

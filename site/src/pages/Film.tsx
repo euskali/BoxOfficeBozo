@@ -18,6 +18,7 @@ import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
 import { FEED_NAMES, useEpisodes } from '../lib/blankCheck'
 import { listHref } from './Lists'
+import ListRanks from '../components/ListRanks'
 
 const RankChart = lazy(() => import('../components/RankChart'))
 
@@ -123,22 +124,27 @@ function Facts({
   if (lists?.length) {
     rows.push([
       'Old all-time lists',
-      <>
-        {lists.map((l) => (
-          <span key={`${String(l.publication)}|${String(l.list_date)}|${String(l.list_title)}`} className="block">
-            <Link to={listHref(String(l.publication), String(l.list_date), false)}>
-              {String(l.publication)}, {shortDay(String(l.list_date))}
-            </Link>
-            : #{num(l.rank)} of {num(l.films)}
-            {num(l.amount_usd) !== null && (
-              <>
-                , {money(num(l.amount_usd)!)}
-                {l.is_rental === true ? ' in rentals (not gross)' : ''}
-              </>
-            )}
-          </span>
-        ))}
-      </>,
+      lists.length > 3 ? (
+        <ListRanks lists={lists} />
+      ) : (
+        <>
+          {lists.map((l) => (
+            <span key={`${String(l.publication)}|${String(l.list_date)}|${String(l.list_title)}`} className="block">
+              <Link to={listHref(String(l.publication), String(l.list_date), false)}>
+                {String(l.publication)}, {shortDay(String(l.list_date))}
+              </Link>
+              : #{num(l.rank)}
+              {l.whole_list === false ? '' : ` of ${num(l.films)}`}
+              {num(l.amount_usd) !== null && (
+                <>
+                  , {money(num(l.amount_usd)!)}
+                  {l.is_rental === true ? ' in rentals (not gross)' : ''}
+                </>
+              )}
+            </span>
+          ))}
+        </>
+      ),
     ])
   }
   if (episodes) {

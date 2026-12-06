@@ -124,16 +124,17 @@ def test_id_override_and_groups(repo):
 LIST = "Variety,1955-01-05,All-Time Top Grossers"
 
 
-def alltime(rank: int, amount: int, year: str = "1950", rental: str = "true", title: str = "") -> str:
-    return f"{LIST},{rank},{title or f'Film {rank}'},M-G,{year},{amount},{rental},Cite,https://example.org,"
+def alltime(rank: int, amount: int, year: str = "1950", rental: str = "true", title: str = "",
+            whole: str = "true") -> str:
+    return f"{LIST},{rank},{title or f'Film {rank}'},M-G,{year},{amount},{rental},{whole},Cite,https://example.org,"
 
 
 def test_alltime_list_rules(repo):
     write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9000000), alltime(3, 4000000, year=""))
     assert validate_manual_dir(repo / "data" / "manual") == []
     rows = load_manual("trade_alltime_lists.csv", repo / "data" / "manual")
-    assert [(r["rank"], r["amount_usd"], r["year"], r["is_rental"]) for r in rows] == [
-        (1, 9000000, 1950, True), (2, 9000000, 1950, True), (3, 4000000, None, True)]
+    assert [(r["rank"], r["amount_usd"], r["year"], r["is_rental"], r["whole_list"]) for r in rows] == [
+        (1, 9000000, 1950, True, True), (2, 9000000, 1950, True, True), (3, 4000000, None, True, True)]
     assert str(rows[0]["list_date"]) == "1955-01-05"
     for bad in [
         alltime(1, 0),
@@ -141,6 +142,7 @@ def test_alltime_list_rules(repo):
         alltime(0, 9000000),
         alltime(1, 9000000, year="1956"),  # a year after the list's date
         alltime(1, 9000000, rental="maybe"),
+        alltime(1, 9000000, whole=""),  # whole_list is required
         alltime(1, 9000000).replace("1955-01-05", "Jan 5 1955"),
         alltime(1, 9000000).replace(",Cite,", ",TODO,"),
         alltime(1, 9000000).replace(",https://example.org,", ",,"),  # source_url is required
@@ -159,11 +161,27 @@ def test_alltime_list_runs_from_rank_1_biggest_first(repo):
     assert errors(validate_manual_dir(path))
     write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9500000))
     es = errors(validate_manual_dir(path))
-    assert len(es) == 1 and es[0].line == 3 and "bigger than the rank above it (9000000)" in es[0].message
+    assert len(es) == 1 and es[0].line == 3 and "bigger than the figure above it (9000000)" in es[0].message
     # Two lists in one file are checked apart.
     other = alltime(1, 2000000).replace("1955-01-05", "1956-01-04")
     write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 8000000), other)
     assert validate_manual_dir(path) == []
+    # A figure the scan doesn't give as one number is left blank, and the notes say why; the
+    # figures around it are still checked against each other.
+    blank = alltime(2, 0).replace(",0,true,", ",,true,")
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), blank, alltime(3, 8000000))
+    assert any("notes must say why" in e.message for e in errors(validate_manual_dir(path)))
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), blank + "Printed as a range.", alltime(3, 8000000))
+    assert validate_manual_dir(path) == []
+    assert [r["amount_usd"] for r in load_manual("trade_alltime_lists.csv", path)] == [9000000, None, 8000000]
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), blank + "Printed as a range.", alltime(3, 9500000))
+    assert any("bigger than the figure above it (9000000)" in e.message for e in errors(validate_manual_dir(path)))
+    # A list is typed in whole or only its top: it says so the same way on every row.
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000, whole="false"), alltime(2, 8000000, whole="false"))
+    assert validate_manual_dir(path) == []
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 8000000, whole="false"))
+    es = errors(validate_manual_dir(path))
+    assert len(es) == 1 and "whole_list must be the same" in es[0].message
 
 
 def test_committed_alltime_lists_are_complete():
@@ -175,7 +193,7 @@ def test_committed_alltime_lists_are_complete():
     rows = load_manual("trade_alltime_lists.csv", REAL_REPO_ROOT / "data" / "manual")
     variety = [r for r in rows if (r["publication"], str(r["list_date"])) == ("Variety", "1955-01-05")]
     assert [r["rank"] for r in variety] == list(range(1, 125))
-    assert all(r["is_rental"] and r["amount_usd"] >= 4000000 for r in variety)
+    assert all(r["is_rental"] and r["whole_list"] and r["amount_usd"] >= 4000000 for r in variety)
     assert (variety[0]["title"], variety[0]["amount_usd"]) == ("Gone With the Wind", 33500000)
     assert (variety[-1]["title"], variety[-1]["amount_usd"]) == ("Sabrina", 4000000)
     assert {r["source_url"] for r in variety if r["rank"] <= 61} == {

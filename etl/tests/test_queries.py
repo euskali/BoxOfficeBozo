@@ -19,7 +19,8 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "filmography", "browse_films", "search_index", "search", "checks_summary",
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
-         "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists")
+         "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
+         "list_champions")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -539,10 +540,12 @@ def test_worldwide_alltime_lifetime_else_the_yearly_sum(con):
 
 def test_trade_lists_newest_first(con):
     rows = queries.trade_lists(con)
-    assert [(str(r["list_date"]), r["list_title"], r["films"], r["on_site"], r["smallest"], r["all_rentals"])
-            for r in rows] == [
-        ("1980-01-02", "All-Time Test Grossers", 3, 1, 100, True),
-        ("1970-01-07", "All-Time Test Champs", 1, 1, 120, True),
+    assert [(str(r["list_date"]), r["list_title"], r["films"], r["on_site"], r["smallest"], r["all_rentals"],
+             r["whole_list"]) for r in rows] == [
+        ("1980-01-02", "All-Time Test Grossers", 3, 1, 100, True, True),
+        ("1970-01-07", "All-Time Test Champs", 1, 1, 120, True, False),  # only its top typed in
+        ("1965-01-06", "All-Time Test Champs", 1, 0, 110, True, False),
+        ("1960-01-06", "All-Time Test Champs", 1, 0, 90, True, False),
     ]
 
 
@@ -557,8 +560,36 @@ def test_trade_list_links_only_films_with_a_page(con):
     assert queries.trade_list(con, "Other Weekly", "1980-01-02") == []
 
 
+def test_list_champions_runs_and_passes(con):
+    rows = queries.list_champions(con)
+    assert [(str(r["list_date"]), r["run"], r["title"], r["amount_usd"], r["title_id"], r["passed"], r["passed_id"])
+            for r in rows] == [
+        ("1960-01-06", 1, "Old Test Picture", 90, None, None, None),
+        # unmatched, so told apart by the printed title: case and a leading "The" don't count
+        ("1965-01-06", 1, "The Old Test Picture", 110, None, None, None),
+        ("1970-01-07", 2, "Test Film Echo", 120, "test_echo", "The Old Test Picture", None),
+        ("1980-01-02", 2, "Test Film Echo", 200, "test_echo", None, None),
+    ]
+    assert all(r["is_rental"] for r in rows)
+    assert rows[2]["film_title"] == "Test Film Echo" and rows[2]["film_year"] == 1975
+
+
+def test_list_champions_names_a_passed_film_by_its_page():
+    c = duckdb.connect()
+    c.execute("CREATE TABLE titles (title_id VARCHAR, title VARCHAR, year INTEGER)")
+    c.execute("INSERT INTO titles VALUES ('test_a', 'The Test Film', 1950), ('test_b', 'Test Film Two', 1960)")
+    c.execute("CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, "
+              "title VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, title_id VARCHAR, "
+              "wikidata_qid VARCHAR)")
+    c.execute("INSERT INTO trade_lists VALUES "
+              "('Test Weekly', DATE '1960-01-06', 'Champs', 1, 'TEST FILM', 1950, 90, true, 'test_a', NULL), "
+              "('Test Weekly', DATE '1965-01-06', 'Champs', 1, 'Test Film Two', 1960, 110, true, 'test_b', NULL)")
+    rows = queries.list_champions(c)
+    assert [(r["passed"], r["passed_id"]) for r in rows] == [(None, None), ("The Test Film", "test_a")]
+
+
 def test_film_trade_lists_oldest_first(con):
     rows = queries.film_trade_lists(con, "test_echo")
-    assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"], r["is_rental"]) for r in rows] == [
-        ("1970-01-07", 1, 120, 1, True), ("1980-01-02", 1, 200, 3, True)]
+    assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"], r["is_rental"], r["whole_list"])
+            for r in rows] == [("1970-01-07", 1, 120, 1, True, False), ("1980-01-02", 1, 200, 3, True, True)]
     assert queries.film_trade_lists(con, "test_alpha") == []

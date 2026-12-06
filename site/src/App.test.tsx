@@ -77,7 +77,7 @@ describe('Home', () => {
     ])
     for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
     expect(within(dir).queryByRole('link', { name: /Showdown|Blank Check/ })).toBeNull()
-    expect(within(dir).getByRole('link', { name: 'Variety, Jan 5 1955' })).toHaveAttribute(
+    expect(within(dir).getByRole('link', { name: /^1955/ })).toHaveAttribute(
       'href',
       '/lists?paper=Variety&date=1955-01-05',
     )
@@ -118,6 +118,29 @@ describe('Every #1', () => {
     expect(within(table).getByRole('link', { name: 'Jan 14 1990' })).toHaveAttribute('href', '/leaderboard?date=1990-01-14')
     expect(screen.getByText(/changed hands/)).toHaveTextContent('The top spot changed hands 3 times after Fri Jan 1 1982.')
     expect(await screen.findByTestId('record-chart', {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('shows the #1 of the trade papers’ lists before 1982, as rentals', async () => {
+    renderAt('/champions')
+    const table = await screen.findByRole('table', { name: /The #1 film on Variety’s all-time lists/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['Test Weekly, Jan 6 1960', 'Old Test Picture', '1950', '$90', 'first list here', '1960 to 1965 (2 lists)'],
+      ['Test Weekly, Jan 7 1970', 'Test Film Echo', '1975', '$120', 'The Old Test Picture', '1970 to 1980 (2 lists)'],
+    ])
+    expect(within(table).getByRole('columnheader', { name: 'Rentals then' })).toBeInTheDocument()
+    expect(within(table).getByRole('link', { name: 'Test Weekly, Jan 7 1970' })).toHaveAttribute(
+      'href',
+      '/lists?paper=Test%20Weekly&date=1970-01-07',
+    )
+    expect(within(table).getByRole('link', { name: 'Test Film Echo' })).toHaveAttribute('href', '/film/test_echo')
+    expect(screen.getByText(/Rentals, not grosses/)).toBeInTheDocument()
+  })
+
+  it('leaves the lists out with another measure or years set', async () => {
+    renderAt('/champions?m=admissions')
+    await screen.findByRole('table', { name: /Every all-time #1 by estimated tickets sold/ }, TIMEOUT)
+    expect(screen.queryByRole('table', { name: /Variety’s all-time lists/ })).toBeNull()
+    expect(screen.getByText(/Variety's lists from before 1982 show/)).toBeInTheDocument()
   })
 
   it('keeps the measure and years in its links', async () => {
@@ -406,6 +429,12 @@ describe('Old all-time lists', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Test Weekly, Jan 7 1970: All-Time Test Champs' }, TIMEOUT),
     ).toBeInTheDocument()
+    expect(screen.getByText(/Only the top of this list is typed in here: 1 films/)).toBeInTheDocument()
+    // the picker gives each list its year, the one shown in bold
+    const picker = screen.getByRole('navigation', { name: 'Lists' })
+    expect(picker).toHaveTextContent('Test Weekly: 1960 | 1965 | 1970 | 1980')
+    expect(within(picker).getByLabelText('Test Weekly, Jan 7 1970')).toHaveAttribute('aria-current', 'true')
+    expect(within(picker).getByRole('link', { name: 'Test Weekly, Jan 2 1980' })).toHaveAttribute('href', '/lists')
   })
 
   it('says when there is no list from a date', async () => {
@@ -418,7 +447,8 @@ describe('Old all-time lists', () => {
     const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
     const row = await within(facts).findByRole('row', { name: /Old all-time lists/ }, TIMEOUT)
     expect(cells(row)[1]).toBe(
-      'Test Weekly, Jan 7 1970: #1 of 1, $120 in rentals (not gross)Test Weekly, Jan 2 1980: #1 of 3, $200 in rentals (not gross)',
+      // the 1970 list is only its top, so no "of"
+      'Test Weekly, Jan 7 1970: #1, $120 in rentals (not gross)Test Weekly, Jan 2 1980: #1 of 3, $200 in rentals (not gross)',
     )
   })
 })
