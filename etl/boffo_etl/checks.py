@@ -830,6 +830,32 @@ def check_tmdb_report() -> list[Issue]:
     return issues
 
 
+# --- Distributors' full names -----------------------------------------------------
+
+DISTRIBUTORS_REPORT = "distributors_report.json"
+
+
+def check_distributors_report() -> list[Issue]:
+    """The old site's distributor abbreviations: those with no full name yet, and names to look at."""
+    r = _report(DISTRIBUTORS_REPORT)
+    if r is None:
+        return []
+    print(f"distributors: full names for {r['named']} of {r['abbreviations']} abbreviations "
+          f"({r['named_gross_share']:.2%} of their gross); status {r['status']}")
+    issues: list[Issue] = []
+    unnamed = [(n["charted"], n["status"]) for n in r["names"] if n["status"] != "ok"]
+    if unnamed:
+        issues.append(Issue("warning", DISTRIBUTORS_REPORT, 0, f"{len(unnamed)} distributor abbreviations stay as "
+                            "charted, no archived film page named them (yet), biggest first, "
+                            + _examples(unnamed, lambda x: f"{x[0]} ({x[1]})")))
+    doubtful = [(d["charted"], d["name"]) for d in r["doubtful"]]
+    if doubtful:
+        issues.append(Issue("warning", DISTRIBUTORS_REPORT, 0, f"{len(doubtful)} full names don't have their "
+                            "abbreviation's letters in order (check it's the same company), "
+                            + _examples(doubtful, lambda x: f"{x[0]} = {x[1]}", limit=20)))
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Each check is a zero-argument callable returning a list of Issue. Checks must
 # flag anomalies, never silently fix them.
@@ -865,6 +891,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_title_cume,
     check_blank_check_report,
     check_tmdb_report,
+    check_distributors_report,
 ]
 
 

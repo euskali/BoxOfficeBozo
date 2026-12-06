@@ -16,10 +16,10 @@
 --
 -- The hints: starring lists the top 4 billed actors' names in billing order, directors the
 -- film's directors' names, and starring_ids / director_ids their person_ids in the same order, for
--- links. distributor is the release's as charted, genres Box Office Mojo's (from the 1982-2016
--- charts) else TMDB's, and studios, tagline, other_taglines and overview come from TMDB
--- (film_info.parquet). title is the film's (titles.parquet); charted_title the release's title as
--- the chart printed it.
+-- links. distributor is the release's (spelled out: Buena Vista for the old charts' BV), genres Box
+-- Office Mojo's (from the 1982-2016 charts) else TMDB's, and studios, tagline, other_taglines and
+-- overview come from TMDB (film_info.parquet). title is the film's (titles.parquet); charted_title
+-- the release's title as the chart printed it.
 WITH opening AS (
     SELECT o.w
     FROM (

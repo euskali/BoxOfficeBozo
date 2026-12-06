@@ -64,6 +64,7 @@ from rapidfuzz import fuzz
 
 from .. import archives, htmltables, match, paths
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
+from . import distributors
 
 REPORT = "worldwide_report.json"
 OLD_FIRST, OLD_LAST = 1989, 2018
@@ -87,7 +88,8 @@ SCHEMA = {
     "chart_year": pl.Int32,  # the yearly chart's year; on the lifetime chart, the film's year
     "rank": pl.Int32,
     "title": pl.String,  # as the chart has it
-    "studio": pl.String,  # the old site's studio column (abbreviated, "BV"); NULL on the new site
+    "studio": pl.String,  # the old site's studio column, spelled out like the releases' ("Buena Vista"
+                          # for "BV") where the distributors step found the name; NULL on the new site
     "mojo_key": pl.String,  # legacy id (old site), release group gr… (new yearly) or IMDb tt… (lifetime)
     "title_id": pl.String,  # NULL when no title matched
     "release_id": pl.String,  # yearly charts, when matched to a release
@@ -489,6 +491,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     titles = pl.read_parquet(site_dir / "titles.parquet", columns=["title_id"])
     match_rows(rows, releases, titles)
     df = pl.DataFrame([{k: r.get(k) for k in SCHEMA} for r in rows], schema=SCHEMA)
+    df = distributors.apply(df, distributors.names_table(), column="studio", charted=None)
     out = site_dir / "worldwide.parquet"
     df.write_parquet(out)
 

@@ -38,6 +38,8 @@ def done(repo):
                                        "details_not_fetched": 0, "fetch": {"stopped": None}})
     _write(build, "worldwide_report.json", {"complete": True, "stopped": None, "pages": [
         {"page": "old 1989", "status": "ok"}, {"page": "lifetime lifetime-2", "status": "no_capture"}]})
+    _write(build, "distributors_report.json", {"complete": True, "stopped": None, "names": [
+        {"charted": "BV", "status": "ok"}, {"charted": "Tiny", "status": "no_page"}]})
     return build
 
 
@@ -110,3 +112,10 @@ def test_unread_worldwide_pages_are_unfinished(done):
         {"page": "old 1989", "status": "ok"}, {"page": "old 1990", "status": "not_fetched"},
         {"page": "new 2026", "status": "error"}, {"page": "lifetime lifetime-2", "status": "no_capture"}]})
     assert fetch_status.unfinished() == ["worldwide: 2 chart pages not read yet, first old 1990 (time budget)"]
+
+
+def test_unread_distributor_names_are_unfinished(done):
+    _write(done, "distributors_report.json", {"complete": False, "stopped": "time budget", "names": [
+        {"charted": "BV", "status": "ok"}, {"charted": "TriS", "status": "not_fetched"},
+        {"charted": "Tiny", "status": "no_page"}, {"charted": "Orion", "status": "error"}]})
+    assert fetch_status.unfinished() == ["distributors: 2 abbreviations not spelled out yet, first TriS (time budget)"]

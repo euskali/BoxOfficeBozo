@@ -147,7 +147,7 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                              "last_weekend": sunday + timedelta(days=7 * (weekends - 1)), "weekends": weekends,
                              "is_rerelease": label is not None, "rerelease_reason": "sample" if label else None,
                              "parent_release_id": f"sample:{tid}" if label else None, "group_source": "auto",
-                             "bom_release_id": None, "match_method": SOURCE})
+                             "bom_release_id": None, "distributor_charted": studio, "match_method": SOURCE})
 
     snaps = (pl.DataFrame(snapshots, schema=SNAPSHOT_SCHEMA)
              .with_columns(pl.col("weekend_gross").rank("ordinal", descending=True).over("weekend_end")
