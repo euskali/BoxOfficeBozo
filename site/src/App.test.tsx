@@ -267,12 +267,13 @@ describe('Blank Check mode', () => {
       'href',
       'https://blank-check.fandom.com/wiki/Test_Film_Charlie_Commentary',
     )
-    expect(within(charlie).getByRole('link', { name: 'Box Office Game for Test Film Charlie' })).toHaveAttribute(
-      'href',
-      '/game/test_charlie',
-    )
+    const game = within(charlie).getByRole('link', { name: 'Box Office Game for Test Film Charlie' })
+    expect(game).toHaveAttribute('href', '/game/test_charlie')
+    // the link is the question mark picture, with no words of its own
+    expect(game.textContent).toBe('')
+    expect(game.querySelector('img')).not.toBeNull()
     unmount()
-    // the mode is remembered; Delta was covered but has no opening weekend, so no game button
+    // the mode is remembered; Delta was covered but has no opening weekend, so no game link
     const later = renderAt('/weekend?date=1995-06-04')
     const chart = await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
     const delta = bodyRows(chart).find((r) => r.textContent?.includes('Test Film Delta'))!

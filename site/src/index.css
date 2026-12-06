@@ -517,27 +517,17 @@
   a.bc-mark:hover {
     text-decoration: underline;
   }
-  /* after the marks, a button to the film's Box Office Game: a small pill like the nav's */
-  .bc-game,
-  .bc-game:visited {
+  /* after the marks, a link to the film's Box Office Game: the home page's question mark, as tall as a mark */
+  .bc-game {
     display: inline-block;
     margin-left: 3px;
-    font-size: var(--text-small);
-    font-weight: bold;
-    font-variant: normal;
-    letter-spacing: 0;
-    line-height: 1.3;
-    padding: 0 6px;
-    border: var(--border-hairline) solid var(--color-edge);
-    border-radius: var(--radius-pill);
-    background: var(--color-face);
-    color: var(--color-ink);
-    text-decoration: none;
-    white-space: nowrap;
-    vertical-align: 1px;
+    line-height: 0;
+    vertical-align: middle;
   }
-  .bc-game:hover {
-    text-decoration: underline;
+  .bc-game img {
+    display: block;
+    width: 14px;
+    height: 14px;
   }
   /* links in a box's blue header bar */
   .bar a,

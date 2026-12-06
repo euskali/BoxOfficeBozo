@@ -35,7 +35,7 @@ const BROWSE = [
 const NEWS = [
   {
     date: 'Dec 5 2026',
-    text: "In Blank Check mode, each film the podcast covered that opened in our charts has a Game button after its episode marks. It goes straight to that film's Box Office Game, which now shows all the titles and hints.",
+    text: "In Blank Check mode, each film the podcast covered that opened in our charts has a little question mark after its episode marks. It goes straight to that film's Box Office Game, which now shows all the titles and hints.",
   },
   {
     date: 'Dec 5 2026',
