@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { EpisodeMark } from '../components/BcMark'
-import { FilmLink, num, str } from '../components/Cells'
+import { FilmLink, num, PersonLink, str } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { EstimateMark } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -65,6 +65,24 @@ function Story({ text }: { text: string }) {
   )
 }
 
+/** Names linked to their person pages, from a list of names and a list of their ids in the same order. */
+function PeopleLinks({ names, ids }: { names: unknown; ids: unknown }) {
+  const n = Array.isArray(names) ? names : []
+  const id = Array.isArray(ids) ? ids : []
+  return (
+    <>
+      {n.map((name, i) => (
+        <Fragment key={String(id[i] ?? i)}>
+          {i > 0 && ', '}
+          {id[i] != null ? <PersonLink id={id[i]} name={name} /> : String(name)}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+const hasNames = (v: unknown) => Array.isArray(v) && v.length > 0
+
 function hintValues(r: Row): Record<Hint, ReactNode | null> {
   const taglines = [str(r.tagline), ...(Array.isArray(r.other_taglines) ? (r.other_taglines as unknown[]) : [])].filter(
     (t): t is string => typeof t === 'string' && t.length > 0,
@@ -76,8 +94,8 @@ function hintValues(r: Row): Record<Hint, ReactNode | null> {
     Studio: str(r.studios),
     Tagline: taglines.length ? <Taglines lines={taglines} /> : null,
     Story: overview ? <Story text={overview} /> : null,
-    'Directed by': str(r.directors),
-    Starring: str(r.starring),
+    'Directed by': hasNames(r.directors) ? <PeopleLinks names={r.directors} ids={r.director_ids} /> : null,
+    Starring: hasNames(r.starring) ? <PeopleLinks names={r.starring} ids={r.starring_ids} /> : null,
   }
 }
 
@@ -231,7 +249,7 @@ export default function Game() {
       >
         <p>
           {titleId
-            ? 'The top ten films on the weekend this one opened, with hints for each.'
+            ? 'The top ten films on the weekend this one opened.'
             : 'The top ten films on any weekend since 1982, with hints for each.'}
         </p>
       </PageHead>

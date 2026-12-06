@@ -464,12 +464,12 @@ def test_game_plays_the_opening_weekend_with_hints(con):
     assert bravo["weekend_end"] == date(1991, 1, 6) and bravo["opening_weekend"] == date(1991, 1, 6)
     assert (bravo["prev_weekend_end"], bravo["next_weekend_end"]) == (date(1990, 1, 14), date(1991, 1, 13))
     assert bravo["last_rank"] is None  # the chart before ended a year earlier, not last week
-    assert bravo["starring"] == "Test Actor Eleven"  # billed 5th, Test Actor Ten isn't top 4
-    assert bravo["directors"] == "Test Director Two"
+    assert (bravo["starring"], bravo["starring_ids"]) == (["Test Actor Eleven"], ["P11"])  # Ten, billed 5th, is past the top 4
+    assert (bravo["directors"], bravo["director_ids"]) == (["Test Director Two"], ["P2"])
     assert (bravo["genres"], bravo["distributor"]) == ("Drama", "Imaginary Films")  # Mojo's genre first
     assert (bravo["tagline"], bravo["other_taglines"]) == ("A test tagline.", ["Another test tagline."])
     assert bravo["studios"] == "Test Studio One, Test Studio Two" and bravo["tmdb_id"] == 9001
-    assert (charlie["genres"], charlie["tagline"], charlie["starring"]) == ("Comedy", None, "Test Actor Twelve")
+    assert (charlie["genres"], charlie["tagline"], charlie["starring"]) == ("Comedy", None, ["Test Actor Twelve"])
 
 
 def test_game_adds_the_film_below_the_top_places(con):

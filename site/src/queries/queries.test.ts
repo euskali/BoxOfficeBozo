@@ -397,8 +397,8 @@ describe('Blank Check mode and the Box Office Game', () => {
       [2, 'test_charlie', true, '1991-01-06', '1991-01-06'],
     ])
     expect(pick(rows, 'tagline', 'other_taglines', 'studios', 'genres', 'starring')).toEqual([
-      ['A test tagline.', ['Another test tagline.'], 'Test Studio One, Test Studio Two', 'Drama', 'Test Actor Eleven'],
-      [null, [], null, 'Comedy', 'Test Actor Twelve'],
+      ['A test tagline.', ['Another test tagline.'], 'Test Studio One, Test Studio Two', 'Drama', ['Test Actor Eleven']],
+      [null, [], null, 'Comedy', ['Test Actor Twelve']],
     ])
     expect(pick(run(game({ titleId: 'test_charlie', topN: 1 })), 'rank', 'is_film')).toEqual([
       [1, false],
