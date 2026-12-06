@@ -89,7 +89,7 @@ describe('Home', () => {
       'href',
       '/lists?paper=Variety&date=1955-01-05',
     )
-    expect(within(dir).getByRole('link', { name: 'Latest weekend' })).toHaveAttribute('href', '/game?play=1')
+    expect(within(dir).getByRole('link', { name: 'Latest weekend' })).toHaveAttribute('href', '/game')
   })
 })
 
@@ -267,7 +267,18 @@ describe('Blank Check mode', () => {
       'href',
       'https://blank-check.fandom.com/wiki/Test_Film_Charlie_Commentary',
     )
+    expect(within(charlie).getByRole('link', { name: 'Box Office Game for Test Film Charlie' })).toHaveAttribute(
+      'href',
+      '/game/test_charlie',
+    )
     unmount()
+    // the mode is remembered; Delta was covered but has no opening weekend, so no game button
+    const later = renderAt('/weekend?date=1995-06-04')
+    const chart = await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
+    const delta = bodyRows(chart).find((r) => r.textContent?.includes('Test Film Delta'))!
+    expect(await within(delta).findByRole('link', { name: /Blank Check Ep\. 103/ }, TIMEOUT)).toBeInTheDocument()
+    expect(within(delta).queryByRole('link', { name: /Box Office Game/ })).toBeNull()
+    later.unmount()
     renderAt('/weekend?date=1991-01-13&bc=0')
     await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
     expect(screen.queryByRole('link', { name: /Blank Check Ep\. 102/ })).toBeNull()
@@ -335,17 +346,22 @@ describe('Box Office Game', () => {
     expect(within(second).getByRole('row', { name: /^Genre/ })).toHaveTextContent('Comedy')
   })
 
-  it('hides the titles to play along and gives hints one at a time', async () => {
-    const user = userEvent.setup()
+  it('shows every title and hint, even from an old play-along link', async () => {
     renderAt('/game/test_charlie?play=1')
     const first = await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
-    expect(within(first).queryByRole('link', { name: 'Test Film Bravo' })).toBeNull()
-    expect(within(first).getAllByRole('row').map((r) => r.querySelector('th')?.textContent)).toEqual(['Weekend', 'Genre'])
-    await user.click(within(first).getByRole('button', { name: '[ Another hint ]' }))
-    expect(within(first).getByRole('row', { name: /^Distributor/ })).toHaveTextContent('Imaginary Films')
-    await user.click(within(first).getByRole('button', { name: '[ Show the title ]' }))
     expect(within(first).getByRole('link', { name: 'Test Film Bravo' })).toBeInTheDocument()
-    expect(within(first).getAllByRole('row')).toHaveLength(8)
+    expect(within(first).getAllByRole('row').map((r) => r.querySelector('th')?.textContent)).toEqual([
+      'Weekend',
+      'Genre',
+      'Distributor',
+      'Studio',
+      'Tagline',
+      'Story',
+      'Directed by',
+      'Starring',
+    ])
+    expect(screen.queryByText(/play along/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Another hint|Show the title/ })).toBeNull()
   })
 
   it('plays any weekend without a film, and says when a film has no opening', async () => {

@@ -311,9 +311,9 @@ function Directory() {
       pic: PICS.question,
       main: { to: '/game', label: 'The Box Office Game' },
       sub: [
-        { to: '/game?play=1', label: 'Latest weekend' },
-        { to: `/game?date=${ago(10)}&play=1`, label: '10 years ago' },
-        { to: `/game?date=${ago(30)}&play=1`, label: '30 years ago' },
+        { to: '/game', label: 'Latest weekend' },
+        { to: `/game?date=${ago(10)}`, label: '10 years ago' },
+        { to: `/game?date=${ago(30)}`, label: '30 years ago' },
       ],
     },
     {

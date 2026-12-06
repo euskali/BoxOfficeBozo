@@ -373,11 +373,11 @@ describe('Blank Check mode and the Box Office Game', () => {
   })
 
   it('marks matched episodes, the main feed first', () => {
-    expect(pick(run(blankCheckMarks()), 'title_id', 'episode', 'feed')).toEqual([
-      ['test_alpha', '101', 'main'],
-      ['test_charlie', '102', 'main'],
-      ['test_charlie', 'SF050', 'patreon'],
-      ['test_delta', '103', 'main'],
+    expect(pick(run(blankCheckMarks()), 'title_id', 'episode', 'feed', 'has_game')).toEqual([
+      ['test_alpha', '101', 'main', true],
+      ['test_charlie', '102', 'main', true],
+      ['test_charlie', 'SF050', 'patreon', true],
+      ['test_delta', '103', 'main', false], // only a re-release charted: no opening weekend, no game
     ])
   })
 
