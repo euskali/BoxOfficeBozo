@@ -171,7 +171,7 @@ describe('film_rank_timeline', () => {
 })
 
 describe('person_totals', () => {
-  it('sums every director and the top-billed actors', () => {
+  it('sums every director, and each actor’s films from Starring lists or the top billed', () => {
     expect(pick(run(personTotals({ asOf: '1995-06-04', role: 'director', measure: 'nominal' })), 'person_id', 'rank', 'value', 'titles')).toEqual([
       ['P1', 1, 1600, 3],
       ['P2', 2, 1400, 2],
@@ -182,7 +182,12 @@ describe('person_totals', () => {
       ['P11', 700],
       ['P12', 550],
     ])
-    expect(run(personTotals({ asOf: '1995-06-04', role: 'actor', measure: 'nominal', topBilled: 5 }))[0]?.value).toBe(1700)
+    // Charlie has no Starring list, so its top N billed count: P12 is 3rd
+    expect(pick(run(personTotals({ asOf: '1995-06-04', role: 'actor', measure: 'nominal', fallbackBilled: 2 })), 'person_id', 'value')).toEqual([
+      ['P10', 1300],
+      ['P11', 700],
+      ['P12', 250],
+    ])
   })
 
   it('gives one person their rank among all peers', () => {
@@ -277,7 +282,7 @@ describe('person pages', () => {
     expect(pick(rows, 'title_id', 'billing', 'counted', 'value', 'all_time_rank')).toEqual([
       ['test_alpha', 1, true, 300, 3],
       ['test_bravo', 5, false, 400, 2],
-      ['test_delta', 4, true, 1000, 1],
+      ['test_delta', 6, true, 1000, 1],
     ])
     expect(pick(run(filmography({ personId: 'P12', asOf: '1995-06-04', measure: 'cpi' })), 'title_id', 'value', 'all_time_rank', 'baseline', 'baseline_is_rental')).toEqual([
       ['test_echo', 600, 2, true, true],

@@ -161,6 +161,18 @@ describe('Film page', () => {
     expect(screen.getByRole('link', { name: 'Test Director One' })).toHaveAttribute('href', '/person/P1')
   })
 
+  it('stars the actors in its Wikipedia Starring list', async () => {
+    renderAt('/film/test_bravo')
+    const row = await screen.findByRole('row', { name: /^Starring/ }, TIMEOUT)
+    await waitFor(() => expect(cells(row)).toEqual(['Starring', 'Test Actor Eleven']), TIMEOUT) // Ten is billed 5th, not on the list
+  })
+
+  it('stars its top billed when it has no Starring list', async () => {
+    renderAt('/film/test_charlie')
+    const row = await screen.findByRole('row', { name: /^Starring/ }, TIMEOUT)
+    await waitFor(() => expect(cells(row)).toEqual(['Starring', 'Test Actor Twelve']), TIMEOUT) // Thirteen has no billing
+  })
+
   it('says when a film is not in the data', async () => {
     renderAt('/film/no_such_title')
     expect(await screen.findByRole('heading', { level: 1, name: 'Film not found' }, TIMEOUT)).toBeInTheDocument()
@@ -202,12 +214,12 @@ describe('Person page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Test Actor Ten' }, TIMEOUT)).toBeInTheDocument()
     const career = await screen.findByRole('table', { name: /Career totals/ }, TIMEOUT)
     await waitFor(() => expect(cells(bodyRows(career)[0]!)[3]).toMatch(/^1st of 3 actors on Sun Jun 4 1995/), TIMEOUT)
-    expect(cells(bodyRows(career)[0]!).slice(0, 3)).toEqual(['Actor (top 4 billed)', '2', '$1,300'])
+    expect(cells(bodyRows(career)[0]!).slice(0, 3)).toEqual(['Actor (starring roles)', '2', '$1,300'])
     const films = await screen.findByRole('table', { name: /^Films, with each film/ }, TIMEOUT)
     expect(bodyRows(films).map((r) => cells(r))).toEqual([
       ['1990', 'Test Film Alpha', 'Actor, billed 1st', '$300', '3'],
       ['1991', 'Test Film Bravo', 'Actor, billed 5th (not counted)', '$400', '2'],
-      ['1995', 'Test Film Delta', 'Actor, billed 4th', '$1,000', '1'],
+      ['1995', 'Test Film Delta', 'Actor, billed 6th', '$1,000', '1'],
     ])
   })
 })

@@ -34,10 +34,10 @@ These are all the sources the data build uses. The site's About page and footer 
 - We do **not** use the IMDb non-commercial datasets. Their terms don't allow republishing them as an online database of movie information.
 
 ### Billing order: Wikipedia
-- **What:** the order in which a film's stars are billed. Each film's English Wikipedia article (the one its Wikidata item links to) lists its stars in the infobox's "Starring" field, in the order of the film's billing. We read that field and use the order of its names; the names are matched to the cast we have from Wikidata. Actors the field doesn't name follow in Wikidata's order.
+- **What:** who a film's stars are, and the order they're billed in. Each film's English Wikipedia article (the one its Wikidata item links to) lists its stars in the infobox's "Starring" field, in the order of the film's billing. We read that field and use its names and their order; the names are matched to the cast we have from Wikidata. Actors the field doesn't name follow in Wikidata's order. An actor's career total counts the films whose Starring field names them.
 - **How:** we read the articles' lead sections from the Wikipedia API (https://en.wikipedia.org/w/api.php) once a month, one request at a time, with our User-Agent. Only the Starring field is kept.
 - **Terms:** Wikipedia's text is available under the Creative Commons Attribution-ShareAlike 4.0 License (https://creativecommons.org/licenses/by-sa/4.0/), and use of the site is subject to the Wikimedia Foundation's Terms of Use (https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Billing order credit: Wikipedia contributors.
-- **Our use:** we publish only the resulting order (an actor's billing position), not Wikipedia's text.
+- **Our use:** we publish only the resulting order (an actor's billing position, and whether the Starring field named them), not Wikipedia's text.
 
 ### Blank Check episodes: the Blank Check wiki
 - **What:** the films covered on the Blank Check with Griffin & David podcast, from the "List of Films Covered on the Podcast" page of the Blank Check wiki (https://blank-check.fandom.com), a fan wiki hosted by Fandom: each film's title and year, and its episode's number, feed (main or Patreon) and series. Blank Check mode marks those films across the site and links each mark to the episode's page on the wiki. The Box Office Game pages are built from our own weekend charts.

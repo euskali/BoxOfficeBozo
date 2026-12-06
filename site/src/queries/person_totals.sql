@@ -1,14 +1,17 @@
--- person_totals(as_of, role, measure, top_billed, limit, offset, person_id)
+-- person_totals(as_of, role, measure, fallback_billed, limit, offset, person_id)
 --
 -- Career totals on a date, ranked among everyone credited in the same role.
---   $1 as_of       DATE ('YYYY-MM-DD')
---   $2 role        'director' | 'actor'
---   $3 measure     'nominal' | 'cpi' | 'admissions'
---   $4 top_billed  actors count only films they're billed in the top N of (default 4);
---                  every credited director counts
+--   $1 as_of            DATE ('YYYY-MM-DD')
+--   $2 role             'director' | 'actor'
+--   $3 measure          'nominal' | 'cpi' | 'admissions'
+--   $4 fallback_billed  N (default 10): see below
 --   $5 limit       $6 offset: paging
 --   $7 person_id   only this person (NULL: everyone). That's person_rank: their rank and total
 --                  among `peers` people with a total on that date.
+--
+-- Every credited director counts. An actor counts for the films they star in: the ones whose
+-- Wikipedia Starring list names them (billing_source 'wikipedia'), however long the list. A film
+-- with no Starring list counts for its top N billed, in Wikidata's order.
 --
 -- A career total is the sum, over the person's counted films, of each film's latest total on or
 -- before the date (leaderboard.sql's value, found the same way). `titles` counts those films.
@@ -26,12 +29,18 @@ WITH latest AS (
     ) AS l
     JOIN titles AS t USING (title_id)
 ),
+-- Films billed from a Wikipedia Starring list.
+starring AS (
+    SELECT DISTINCT title_id FROM credits WHERE billing_source = 'wikipedia'
+),
 counted AS (
     SELECT DISTINCT person_id, title_id
     FROM credits
     WHERE role = CASE WHEN CAST($2 AS VARCHAR) IN ('director', 'actor') THEN CAST($2 AS VARCHAR)
                       ELSE error('unknown role: ' || CAST($2 AS VARCHAR)) END
-      AND (role = 'director' OR billing <= CAST($4 AS INTEGER))
+      AND (role = 'director'
+           OR billing_source = 'wikipedia'
+           OR (billing <= CAST($4 AS INTEGER) AND title_id NOT IN (SELECT title_id FROM starring)))
 ),
 valued AS (
     SELECT k.person_id,

@@ -65,7 +65,7 @@
       "url": "https://en.wikipedia.org/",
       "terms": "CC BY-SA 4.0",
       "footer_note": "CC BY-SA",
-      "gives": "the billing order of each film's stars, from the Starring list on its page, read through the Wikipedia API.",
+      "gives": "each film's stars and their billing order, from the Starring list on its page, read through the Wikipedia API.",
       "notice": "Billing order: Wikipedia",
       "hosts": ["en.wikipedia.org"],
       "cited_as": [],

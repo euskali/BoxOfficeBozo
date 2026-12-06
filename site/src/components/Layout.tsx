@@ -35,6 +35,10 @@ const BROWSE = [
 const NEWS = [
   {
     date: 'Dec 5 2026',
+    text: "Top actors count every star now, not just the first four billed. A film counts for everyone its Starring list on Wikipedia names, so big ensemble films count for their whole billed cast. A film with no list counts for its top 10.",
+  },
+  {
+    date: 'Dec 5 2026',
     text: "Old all-time lists. Variety printed one every January. Its list from 1955 is up, typed in from the old issue: 124 films, with what they had earned in rentals.",
   },
   {

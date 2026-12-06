@@ -20,7 +20,9 @@ SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
           "film_info", "worldwide", "trade_lists")
 MEASURES = ("nominal", "cpi", "admissions")
-TOP_BILLED = 4  # the default actor rollup rule (MVP_PLAN: top 4 billed)
+# The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
+# and for a film with no Starring list, its top FALLBACK_BILLED billed.
+FALLBACK_BILLED = 10
 
 
 def sql(name: str) -> str:
@@ -89,14 +91,14 @@ def film_rank_timeline(con, title_id: str, measure: str) -> list[dict]:
     return run(con, "film_rank_timeline", [title_id, measure])
 
 
-def person_totals(con, as_of: date | str, role: str, measure: str, top_billed: int = TOP_BILLED,
+def person_totals(con, as_of: date | str, role: str, measure: str, fallback_billed: int = FALLBACK_BILLED,
                   limit: int = 100, offset: int = 0, person_id: str | None = None) -> list[dict]:
-    return run(con, "person_totals", [_day(as_of), role, measure, top_billed, limit, offset, person_id])
+    return run(con, "person_totals", [_day(as_of), role, measure, fallback_billed, limit, offset, person_id])
 
 
 def person_rank(con, person_id: str, as_of: date | str, role: str, measure: str,
-                top_billed: int = TOP_BILLED) -> dict | None:
-    rows = person_totals(con, as_of, role, measure, top_billed, limit=1, person_id=person_id)
+                fallback_billed: int = FALLBACK_BILLED) -> dict | None:
+    rows = person_totals(con, as_of, role, measure, fallback_billed, limit=1, person_id=person_id)
     return rows[0] if rows else None
 
 
@@ -134,8 +136,8 @@ def person(con, person_id: str) -> dict | None:
 
 
 def filmography(con, person_id: str, as_of: date | str, measure: str,
-                top_billed: int = TOP_BILLED) -> list[dict]:
-    return run(con, "filmography", [person_id, _day(as_of), measure, top_billed])
+                fallback_billed: int = FALLBACK_BILLED) -> list[dict]:
+    return run(con, "filmography", [person_id, _day(as_of), measure, fallback_billed])
 
 
 def browse_films(con, letter: str, limit: int = 100, offset: int = 0) -> list[dict]:

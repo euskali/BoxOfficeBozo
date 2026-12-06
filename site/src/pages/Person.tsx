@@ -11,7 +11,7 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, ordinal } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { filmography, person, personRank, TOP_BILLED, type Role } from '../queries'
+import { FALLBACK_BILLED, filmography, person, personRank, type Role } from '../queries'
 
 const ROLE_PLURAL: Record<Role, string> = { director: 'directors', actor: 'actors' }
 
@@ -26,7 +26,7 @@ function CareerRow({ role, row, loading, asOf, measure, factor, peopleLink }: {
 }) {
   return (
     <tr>
-      <th scope="row">{role === 'director' ? 'Director' : `Actor (top ${TOP_BILLED} billed)`}</th>
+      <th scope="row">{role === 'director' ? 'Director' : 'Actor (starring roles)'}</th>
       <td className="num">{loading ? '…' : row ? num(row.titles) : 0}</td>
       <td className="num">{loading ? '…' : row ? measureValue(measure, num(row.value), factor) : '–'}</td>
       <td>
@@ -75,8 +75,9 @@ export default function Person() {
       >
         <p>
           This person&rsquo;s career total as of the date you pick, and where it ranked among all directors or
-          actors that day. It adds up the films they directed, or were billed in the top {TOP_BILLED} of.
-          Credits come from Wikidata and billing from the Starring lists on Wikipedia.
+          actors that day. It adds up the films they directed or starred in. A film counts for an actor when
+          its Starring list on Wikipedia names them, or, if it has no list, when they&rsquo;re billed in its top{' '}
+          {FALLBACK_BILLED}. Credits come from Wikidata and billing from Wikipedia.
         </p>
       </PageHead>
 
@@ -194,8 +195,9 @@ export default function Person() {
                 rental={films.rows.some((r) => r.baseline === true && r.baseline_is_rental === true)}
               />
               <p className="text-small">
-                &ldquo;Not counted&rdquo;: an acting credit billed below {ordinal(TOP_BILLED)}, or with no billing
-                position, isn&rsquo;t added to the career total. A dash means the film had no total yet on that
+                &ldquo;Not counted&rdquo;: an acting credit the film&rsquo;s Starring list doesn&rsquo;t name (or,
+                for a film with no list, billed below {ordinal(FALLBACK_BILLED)} or not at all) isn&rsquo;t added
+                to the career total. A dash means the film had no total yet on that
                 date.
               </p>
             </>
