@@ -819,12 +819,7 @@
   }
   .side-news {
     margin: 0;
-    list-style: disc;
-    padding: 0 0 0 16px;
-    font-size: var(--text-small);
-  }
-  .side-news li + li {
-    margin-top: var(--space-1);
+    font-weight: bold;
   }
 
   /* Promo box: a pale yellow box under a red strip. The sidebar's two boxes; at most two a page. */

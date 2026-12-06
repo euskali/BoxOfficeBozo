@@ -58,7 +58,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
   - Live (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
 - Milestone history: who held #1 all-time, and when it changed hands (a "succession of champions" timeline).
-  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
+  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date). A chart above the table draws the record over time, each film's stretch on top in its own colour and named (Dec 2026).
 - Studio, franchise and genre rollups as of a date.
 - Box Office Game–style quiz mode, e.g. "guess the top 5 all-time on July 4, 1993".
 - Shareable permalinks for any view (film + date + measure).

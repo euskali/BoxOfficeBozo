@@ -1,16 +1,18 @@
-import { Fragment } from 'react'
+import { Fragment, useMemo } from 'react'
 import { Link } from 'react-router'
 import { FilmLink, hasBaseline, num, str } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
+import RecordChart from '../components/RecordChart'
 import TableBox from '../components/TableBox'
 import YearFilter, { parseYear } from '../components/YearFilter'
 import { useQuery } from '../db/useQuery'
+import { toReigns } from '../lib/champions'
 import { dayToDate, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, shortDay } from '../lib/format'
 import { useCpiDollars, useLatestDate, useView } from '../lib/view'
-import { champions, MEASURES } from '../queries'
+import { champions, MEASURES, showdown } from '../queries'
 
 /** "3 weeks", "5 months", "2 years", "12 years, 4 months": from one date to another. */
 export function heldFor(from: string, to: string): string {
@@ -36,6 +38,15 @@ export default function Champions() {
   const cpi = useCpiDollars('today', undefined, measure === 'cpi')
   const q = useQuery(champions({ measure, fromYear, toYear }))
   const rows = q.rows
+  // the champions' own totals, for the chart
+  const ids = useMemo(() => [...new Set((rows ?? []).map((r) => String(r.title_id)))], [rows])
+  const totals = useQuery(ids.length ? showdown({ titleIds: ids, measure }) : null)
+  const factor = measure === 'cpi' ? cpi.factor : 1
+  const reigns = useMemo(
+    () =>
+      rows && !q.stale && totals.rows && !totals.stale && factor !== null ? toReigns(rows, totals.rows, factor) : null,
+    [rows, q.stale, totals.rows, totals.stale, factor],
+  )
   const error = q.error ?? latestError
   const years =
     fromYear !== null || toYear !== null
@@ -94,6 +105,11 @@ export default function Champions() {
                   ? `One film has been #1 the whole time, since ${longDay(String(rows[0]!.took_over))}.`
                   : `The top spot changed hands ${changes === 1 ? 'once' : `${changes} times`} after ${longDay(String(rows[0]!.took_over))}.`}
               </p>
+              {reigns && reigns.length > 0 && (
+                <div className="mb-3">
+                  <RecordChart reigns={reigns} end={latest ?? null} measure={measure} />
+                </div>
+              )}
               <TableBox label="Every #1">
                 <table className="grid-table w-full">
                   <caption className="sr-only">
