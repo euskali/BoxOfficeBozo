@@ -33,7 +33,7 @@ Then `make site-dev`. On Windows without `make`, run `uv --directory etl run pyt
 `make site-build` is `npm run build` followed by `npm run package-worker`, which copies the build to `site/dist-worker/` for the Cloudflare Worker that serves the site behind a Discord login ([access plan](docs/ACCESS_PLAN.md)).
 
 ## Credits
-Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), English Wikipedia (CC BY-SA, for billing order), the U.S. Bureau of Labor Statistics, and Variety's January all-time lists of 1949 to 1980, courtesy of the Media History Digital Library and from World Radio History's scans. Non-commercial. Not affiliated with IMDb, Box Office Mojo, or The Numbers. See [DATA_NOTICE.md](DATA_NOTICE.md).
+Data from the Purdue STAT 695 dataset (Box Office Mojo weekend charts, 1982–2016), archived Box Office Mojo pages via the Internet Archive Wayback Machine and Common Crawl, Wikidata (CC0), English Wikipedia (CC BY-SA, for billing order), the U.S. Bureau of Labor Statistics, and Variety's January all-time lists of 1949 to 1980, courtesy of the Media History Digital Library and from World Radio History's scans. Non-commercial. Not affiliated with IMDb, Box Office Mojo, The Numbers, or the Blank Check podcast. See [DATA_NOTICE.md](DATA_NOTICE.md).
 
 Some of the site's icons are Kevin Hughes's public-domain icons from NCSA Mosaic, as they ship with the Apache HTTP Server. The clown, the other icons and the home page pictures come from two 90s clipart discs ([details](site/src/assets/icons/README.md)).
 

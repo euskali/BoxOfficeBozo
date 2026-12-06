@@ -188,7 +188,8 @@ A: Blank Check with Griffin & David is a podcast that
    for Patreon. The list of episodes comes from the
    Blank Check wiki. Each covered film also gets a Box
    Office Game page: the top ten on the weekend it
-   opened, with hints for each film.
+   opened, with hints for each film. We're not
+   affiliated with the podcast, its hosts or its wiki.
 
 Q: I found a mistake, or want something removed.
 A: Please open a "Takedown or correction request"
@@ -202,8 +203,8 @@ export default function About() {
       <PageHead section="About" crumbs={[{ label: 'About' }]} title="About BoxOfficeBozo and its data">
         <p>
           BoxOfficeBozo is a free hobby site made by someone who likes box office charts. It isn&rsquo;t
-          affiliated with IMDb, Box Office Mojo or The Numbers. The notes below say where the numbers come
-          from and what&rsquo;s still missing.
+          affiliated with IMDb, Box Office Mojo, The Numbers or the Blank Check podcast. The notes below say where
+          the numbers come from and what&rsquo;s still missing.
         </p>
       </PageHead>
 
