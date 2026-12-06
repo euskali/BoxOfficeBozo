@@ -172,16 +172,21 @@ INSERT INTO worldwide VALUES
      DATE '2026-11-20', 'https://web.archive.org/web/1/example.invalid/1997', 'title_gross');
 
 CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, title VARCHAR,
-                          company VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, source VARCHAR,
-                          source_url VARCHAR, notes VARCHAR, title_id VARCHAR, wikidata_qid VARCHAR,
-                          match_method VARCHAR);
+                          company VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN,
+                          whole_list BOOLEAN, source VARCHAR, source_url VARCHAR, notes VARCHAR,
+                          title_id VARCHAR, wikidata_qid VARCHAR, match_method VARCHAR);
 INSERT INTO trade_lists VALUES
-    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 1, 'Test Film Echo', 'Fict', 1975, 200, true,
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 1, 'Test Film Echo', 'Fict', 1975, 200, true, true,
      'A fictional citation, p. 1', 'https://example.invalid/p1', NULL, 'test_echo', NULL, 'title_year'),
-    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 2, 'Old Test Picture', 'Imag', 1950, 150, true,
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 2, 'Old Test Picture', 'Imag', 1950, 150, true, true,
      'A fictional citation, p. 1', 'https://example.invalid/p1', NULL, NULL, NULL, 'unmatched'),
-    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 3, 'Test Film Kilo', 'Fict', 1960, 100, true,
+    ('Test Weekly', DATE '1980-01-02', 'All-Time Test Grossers', 3, 'Test Film Kilo', 'Fict', 1960, 100, true, true,
      'A fictional citation, p. 2', 'https://example.invalid/p2', 'Year as printed.', 'tt0000099', 'Q99',
      'title_year'),
-    ('Test Weekly', DATE '1970-01-07', 'All-Time Test Champs', 1, 'Test Film Echo', 'Fict', 1975, 120, true,
-     'A fictional citation, p. 9', NULL, NULL, 'test_echo', NULL, 'title_year');
+    ('Test Weekly', DATE '1970-01-07', 'All-Time Test Champs', 1, 'Test Film Echo', 'Fict', 1975, 120, true, false,
+     'A fictional citation, p. 9', NULL, NULL, 'test_echo', NULL, 'title_year'),
+    -- two older lists topped by one unmatched film, printed two ways (list_champions.sql)
+    ('Test Weekly', DATE '1960-01-06', 'All-Time Test Champs', 1, 'Old Test Picture', 'Imag', 1950, 90, true, false,
+     'A fictional citation, p. 7', NULL, NULL, NULL, NULL, 'unmatched'),
+    ('Test Weekly', DATE '1965-01-06', 'All-Time Test Champs', 1, 'The Old Test Picture', 'Imag', 1950, 110, true, false,
+     'A fictional citation, p. 8', NULL, NULL, NULL, NULL, 'unmatched');

@@ -9,10 +9,11 @@ import RecordChart from '../components/RecordChart'
 import TableBox from '../components/TableBox'
 import YearFilter, { parseYear } from '../components/YearFilter'
 import { useQuery } from '../db/useQuery'
-import { toReigns } from '../lib/champions'
-import { dayToDate, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, shortDay } from '../lib/format'
+import { listReigns, listSpan, toListRuns, toReigns, type ListRun } from '../lib/champions'
+import { dayToDate, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, shortDay } from '../lib/format'
 import { useCpiDollars, useLatestDate, useView } from '../lib/view'
-import { champions, MEASURES, showdown } from '../queries'
+import { champions, listChampions, MEASURES, showdown } from '../queries'
+import { listHref } from './Lists'
 
 /** "3 weeks", "5 months", "2 years", "12 years, 4 months": from one date to another. */
 export function heldFor(from: string, to: string): string {
@@ -28,6 +29,69 @@ export function heldFor(from: string, to: string): string {
   const years = Math.floor(months / 12)
   const rest = months % 12
   return rest ? `${plural(years, 'year')}, ${plural(rest, 'month')}` : plural(years, 'year')
+}
+
+/** The #1 of each of Variety's January lists before the weekend charts, one row per film's run. */
+function ListRuns({ runs }: { runs: ListRun[] }) {
+  const rentals = runs.every((r) => r.rental)
+  return (
+    <>
+      <div className="box mb-3 p-2">
+        <p className="m-0">
+          <b>Rentals, not grosses.</b> Variety&rsquo;s figures are what the theaters paid the distributors in the
+          U.S. and Canada: their share of the ticket sales, not the ticket sales. A film&rsquo;s gross was always more,
+          so the chart draws these dashed and they aren&rsquo;t ranked with the grosses.
+        </p>
+      </div>
+      <TableBox label="Before 1982">
+        <table className="grid-table w-full">
+          <caption className="sr-only">The #1 film on Variety&rsquo;s all-time lists, 1949 to 1980</caption>
+          <thead>
+            <tr>
+              <th scope="col">First #1 on</th>
+              <th scope="col">Film</th>
+              <th scope="col" className="num">
+                Year
+              </th>
+              <th scope="col" className="num">
+                {rentals ? 'Rentals then' : 'Figure then'}
+              </th>
+              <th scope="col">Passed</th>
+              <th scope="col">#1 on the lists of</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r, i) => (
+              <tr key={`${r.publication}|${r.first}`}>
+                <td className="whitespace-nowrap">
+                  <Link to={listHref(r.publication, r.first, false)}>
+                    {r.publication}, {shortDay(r.first)}
+                  </Link>
+                </td>
+                <td>{r.id ? <FilmLink id={r.id} title={r.title} /> : r.title}</td>
+                <td className="num">{r.year ?? ''}</td>
+                <td className="num">
+                  {r.amount === null ? '–' : money(r.amount)}
+                  {!rentals && r.rental && ' r'}
+                </td>
+                <td>
+                  {r.passedId ? (
+                    <FilmLink id={r.passedId} title={r.passed} />
+                  ) : r.passed ? (
+                    r.passed
+                  ) : (
+                    <span className="text-muted">{i === 0 ? 'first list here' : 'none'}</span>
+                  )}
+                </td>
+                <td>{listSpan(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableBox>
+      {!rentals && runs.some((r) => r.rental) && <p className="text-small">r = rentals, not gross.</p>}
+    </>
+  )
 }
 
 export default function Champions() {
@@ -47,6 +111,16 @@ export default function Champions() {
       rows && !q.stale && totals.rows && !totals.stale && factor !== null ? toReigns(rows, totals.rows, factor) : null,
     [rows, q.stale, totals.rows, totals.stale, factor],
   )
+  // Before 1982, from Variety's January lists: rentals, so only beside the grosses, with no years set.
+  const showLists = measure === 'nominal' && fromYear === null && toYear === null
+  const lq = useQuery(showLists ? listChampions() : null)
+  const runs = useMemo(() => (showLists && lq.rows && !lq.stale ? toListRuns(lq.rows) : null), [showLists, lq.rows, lq.stale])
+  const listsDone = !showLists || runs !== null || lq.error !== undefined
+  const chartReigns = useMemo(
+    () => (reigns && listsDone ? [...listReigns(runs ?? [], reigns[0]?.from ?? null), ...reigns] : null),
+    [reigns, runs, listsDone],
+  )
+  const hasRuns = runs !== null && runs.length > 0
   const error = q.error ?? latestError
   const years =
     fromYear !== null || toYear !== null
@@ -63,7 +137,8 @@ export default function Champions() {
       >
         <p>
           The film at the top of the all-time list on every date since 1982, and the day the next one passed it.
-          Each date links to the whole list as it stood that day.
+          Before that, the film at the top of Variety&rsquo;s list each January. Each date links to the whole list
+          as it stood that day.
         </p>
       </PageHead>
 
@@ -105,10 +180,22 @@ export default function Champions() {
                   ? `One film has been #1 the whole time, since ${longDay(String(rows[0]!.took_over))}.`
                   : `The top spot changed hands ${changes === 1 ? 'once' : `${changes} times`} after ${longDay(String(rows[0]!.took_over))}.`}
               </p>
-              {reigns && reigns.length > 0 && (
+              {chartReigns && chartReigns.length > 0 && (
                 <div className="mb-3">
-                  <RecordChart reigns={reigns} end={latest ?? null} measure={measure} />
+                  <RecordChart reigns={chartReigns} end={latest ?? null} measure={measure} />
                 </div>
+              )}
+              {hasRuns && (
+                <>
+                  <h3 className="mt-3 mb-1 font-bold">Before 1982: Variety&rsquo;s lists</h3>
+                  <p>
+                    Before our weekend charts, we go by Variety. Each January it printed a list of the biggest films of
+                    all time. We have one from every January from 1949 to 1980; this is the film at the top of each. A
+                    new #1 may have taken over any time in the year before the first list it tops.
+                  </p>
+                  <ListRuns runs={runs!} />
+                  <h3 className="mt-3 mb-1 font-bold">1982 on: our weekend charts</h3>
+                </>
               )}
               <TableBox label="Every #1">
                 <table className="grid-table w-full">
@@ -177,7 +264,12 @@ export default function Champions() {
   from before 1982 where we have one (marked).
 * With "Released" years set, the list starts
   empty, so the first #1s can be small films
-  from the first weeks of those years.${measure === 'cpi' ? `
+  from the first weeks of those years.${hasRuns ? `
+* Before 1982: the #1 of each of Variety's
+  January all-time lists, 1949 to 1980, in
+  rentals. See them all on Old all-time lists.` : showLists ? '' : `
+* Variety's lists from before 1982 show
+  with Gross and no years set.`}${measure === 'cpi' ? `
 * CPI-adjusted totals are in ${cpi.label}.` : ''}`}</pre>
         </>
       )}

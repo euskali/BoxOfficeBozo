@@ -236,7 +236,7 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
     trade = [{"publication": "Sample Weekly", "list_date": date(1981, 1, 7), "list_title": "All-Time Sample Grossers",
               "rank": k + 1, "title": f"Sample: Old Picture {k + 1}", "company": STUDIOS[k % len(STUDIOS)][:4],
               "year": 1940 + 3 * k, "amount_usd": 20_000_000 - 1_500_000 * k, "is_rental": True,
-              "source": NOTE, "source_url": None, "notes": None, "title_id": None, "wikidata_qid": None,
+              "whole_list": True, "source": NOTE, "source_url": None, "notes": None, "title_id": None, "wikidata_qid": None,
               "match_method": "unmatched"} for k in range(10)]
     for row, t in zip(trade[3:5], sample_ids):
         row.update(title=t["title"], year=t["year"], title_id=t["title_id"], match_method="sample")

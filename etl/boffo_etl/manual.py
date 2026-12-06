@@ -151,38 +151,53 @@ def _alltime_row(row: Row) -> str | None:
         listed = date.fromisoformat(raw)
     except ValueError:
         return f"list_date must be an ISO date (YYYY-MM-DD), got {raw!r}"
-    err = _int_in(row, "rank", 1, None) or _int_in(row, "amount_usd", 1, None)
+    err = _int_in(row, "rank", 1, None)
+    if not err and row["amount_usd"].strip():
+        err = _int_in(row, "amount_usd", 1, None)
+    elif not err and not row["notes"].strip():
+        # A figure the scan doesn't give as one number (a range, a broken digit) is left blank,
+        # never guessed, and the notes say what is printed.
+        err = "amount_usd is blank: the notes must say why (what the list prints instead)"
     if not err and row["year"].strip():
         err = _int_in(row, "year", 1890, listed.year)
     if err:
         return err
-    rental = row["is_rental"].strip()
-    if rental not in ("true", "false"):
-        return f"is_rental must be 'true' or 'false', got {rental!r}"
+    for col in ("is_rental", "whole_list"):
+        flag = row[col].strip()
+        if flag not in ("true", "false"):
+            return f"{col} must be 'true' or 'false', got {flag!r}"
     return None
 
 
 def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
-    """Each list is ranked from 1 with no gaps, biggest figure first.
+    """Each list is ranked from 1 with no gaps, biggest figure first (blank figures aside), and says the same
+    thing all the way down about being typed in whole (whole_list) or only its top.
 
     A rank out of place or a figure bigger than the one above it is almost always a
     transcription slip, so it is an error: check the scan and fix the row.
     """
-    lists: dict[tuple[str, str, str], list[tuple[int, int, int]]] = {}
+    lists: dict[tuple[str, str, str], list[tuple[int, int | None, int]]] = {}
+    whole: dict[tuple[str, str, str], set[str]] = {}
     for line, row in rows:
         key = (row["publication"].strip(), row["list_date"].strip(), row["list_title"].strip())
-        lists.setdefault(key, []).append((int(row["rank"]), int(row["amount_usd"]), line))
+        amount = int(row["amount_usd"]) if row["amount_usd"].strip() else None
+        lists.setdefault(key, []).append((int(row["rank"]), amount, line))
+        whole.setdefault(key, set()).add(row["whole_list"].strip())
     out: list[tuple[int, str]] = []
     for (pub, listed, title), entries in lists.items():
         entries.sort()
+        if len(whole[(pub, listed, title)]) > 1:
+            out.append((entries[0][2], f"{pub} {listed} {title!r}: whole_list must be the same "
+                                       "on every row of a list"))
         for want, (rank, _, line) in enumerate(entries, start=1):
             if rank != want:
                 out.append((line, f"{pub} {listed} {title!r}: rank {rank} where rank {want} should be"))
                 break
-        for (_, above, _), (rank, amount, line) in zip(entries, entries[1:]):
+        figures = [(rank, amount, line) for rank, amount, line in entries if amount is not None]
+        for (_, above, _), (rank, amount, line) in zip(figures, figures[1:]):
             if amount > above:
                 out.append((line, f"{pub} {listed} {title!r}: rank {rank}'s amount_usd {amount} "
-                                  f"is bigger than the rank above it ({above})"))
+                                  f"is bigger than the figure above it ({above})"))
     return out
 
 
@@ -259,15 +274,18 @@ SCHEMAS: dict[str, Schema] = {
             # All-time lists from the trade papers (Variety's All-Time Top Grossers and the
             # like), one row per film per list, as printed: title, company and year as the
             # list gives them, and its figure (rentals when is_rental, which period lists
-            # almost always are). Phase 3: boffo_etl/trade_lists.py publishes them for the site.
+            # almost always are). whole_list is false when only the top of a list is typed in
+            # (its first ten, and any tied with the tenth). Phase 3: boffo_etl/trade_lists.py
+            # publishes them for the site.
             "trade_alltime_lists.csv",
             ("publication", "list_date", "list_title", "rank", "title", "company", "year",
-             "amount_usd", "is_rental", "source", "source_url", "notes"),
-            ("publication", "list_date", "list_title", "rank", "title", "amount_usd",
-             "is_rental", "source", "source_url"),
+             "amount_usd", "is_rental", "whole_list", "source", "source_url", "notes"),
+            ("publication", "list_date", "list_title", "rank", "title", "is_rental",
+             "whole_list", "source", "source_url"),
             {"publication": "str", "list_date": "date", "list_title": "str", "rank": "int",
              "title": "str", "company": "str", "year": "int", "amount_usd": "int",
-             "is_rental": "bool", "source": "str", "source_url": "str", "notes": "str"},
+             "is_rental": "bool", "whole_list": "bool", "source": "str", "source_url": "str",
+             "notes": "str"},
             lambda r: (r["publication"].strip(), r["list_date"].strip(),
                        r["list_title"].strip(), r["rank"].strip()),
             "(publication, list_date, list_title, rank)",

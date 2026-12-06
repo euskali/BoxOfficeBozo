@@ -18,8 +18,10 @@ const toSec = (day: string) => dayToDate(day).getTime() / 1000
 /**
  * The all-time record over time: the #1 film's total on every date, as a plain stepped line on the
  * white chart the other charts use. Each film's stretch on top has its own colour, a square where
- * it took over and its name when there's room. Hovering shows who was #1 and the total. It's a
- * picture of the table under it, so it's hidden from screen readers.
+ * it took over and its name when there's room. Stretches from a trade paper's lists of rentals,
+ * before the weekend charts, are dashed, with a line and a word on each side where the grosses
+ * start. Hovering shows who was #1 and the total. It's a picture of the tables under it, so it's
+ * hidden from screen readers.
  */
 export default function RecordChart({
   reigns,
@@ -84,6 +86,7 @@ export default function RecordChart({
           paths: uPlot.paths.stepped!({ align: 1 }),
           points: { show: false },
           spanGaps: false,
+          ...(r.rental ? { dash: [6 * uPlot.pxRatio, 4 * uPlot.pxRatio] } : {}),
         })),
       ],
       legend: { show: false },
@@ -99,6 +102,29 @@ export default function RecordChart({
             ctx.font = `${11 * uPlot.pxRatio}px Verdana, Tahoma, Geneva, sans-serif`
             ctx.textBaseline = 'bottom'
             ctx.textAlign = 'left'
+            // Where the rentals end and the grosses begin: a thin line, a word on each side (the
+            // films' names keep clear of the words).
+            const reserved: { x0: number; x1: number; y0: number; y1: number }[] = []
+            const firstGross = reigns.find((r) => !r.rental)
+            if (firstGross && reigns.some((r) => r.rental)) {
+              const x = Math.round(u.valToPos(toSec(firstGross.from), 'x', true))
+              const { top, height } = u.bbox
+              ctx.strokeStyle = INK
+              ctx.lineWidth = uPlot.pxRatio
+              ctx.beginPath()
+              ctx.moveTo(x, top)
+              ctx.lineTo(x, top + height)
+              ctx.stroke()
+              ctx.fillStyle = INK
+              const ty = top + 13 * uPlot.pxRatio
+              const before = ctx.measureText('Rentals').width
+              const after = ctx.measureText('Grosses').width
+              ctx.textAlign = 'right'
+              ctx.fillText('Rentals', x - pad, ty)
+              ctx.textAlign = 'left'
+              ctx.fillText('Grosses', x + pad, ty)
+              reserved.push({ x0: x - 2 * pad - before, x1: x + 2 * pad + after, y0: ty - 13 * uPlot.pxRatio, y1: ty + 2 })
+            }
             // A square where each film took over.
             reigns.forEach((r, i) => {
               const x = u.valToPos(toSec(r.from), 'x', true)
@@ -111,7 +137,7 @@ export default function RecordChart({
             const line = 13 * uPlot.pxRatio
             const length = (r: Reign) => toSec(stops(r) ?? r.points[r.points.length - 1]!.day) - toSec(r.from)
             const order = reigns.map((_, i) => i).sort((a, b) => length(reigns[b]!) - length(reigns[a]!))
-            const taken: { x0: number; x1: number; y0: number; y1: number }[] = []
+            const taken = [...reserved]
             for (const i of order) {
               const r = reigns[i]!
               const x = u.valToPos(toSec(r.from), 'x', true)
@@ -150,11 +176,14 @@ export default function RecordChart({
             }
             let p = r.points[0]!
             for (const q of r.points) if (toSec(q.day) <= sec) p = q
-            const held = r.until ? `#1 ${shortDay(r.from)} to ${shortDay(r.until)}` : `#1 since ${shortDay(r.from)}`
+            const held = r.held ?? (r.until ? `#1 ${shortDay(r.from)} to ${shortDay(r.until)}` : `#1 since ${shortDay(r.from)}`)
+            const value = r.rental
+              ? `${short(measure, p.value)} in rentals, on the list of ${shortDay(p.day)}`
+              : `${short(measure, p.value)} on ${shortDay(p.day)}`
             tipEl.replaceChildren(
               Object.assign(document.createElement('b'), { textContent: r.title }),
               Object.assign(document.createElement('div'), { textContent: held }),
-              Object.assign(document.createElement('div'), { textContent: `${short(measure, p.value)} on ${shortDay(p.day)}` }),
+              Object.assign(document.createElement('div'), { textContent: value }),
             )
             tipEl.hidden = false
             const x = u.over.offsetLeft + leftPos

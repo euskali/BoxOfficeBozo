@@ -127,9 +127,9 @@ def test_run_publishes_the_lists(repo):
     with manual.open("a", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["Variety", "1955-01-05", "All-Time Top Grossers", 1, "Seven Brides for 7 Bros.", "M-G", 1954,
-                    5_600_000, "true", "Variety, 5 Jan 1955, p. 59", "https://example.org/59", ""])
+                    5_600_000, "true", "false", "Variety, 5 Jan 1955, p. 59", "https://example.org/59", ""])
         w.writerow(["Variety", "1955-01-05", "All-Time Top Grossers", 2, "Nothing Like It", "Par", 1950,
-                    4_000_000, "true", "Variety, 5 Jan 1955, p. 63", "https://example.org/63", "As printed."])
+                    4_000_000, "true", "false", "Variety, 5 Jan 1955, p. 63", "https://example.org/63", "As printed."])
     assert header.startswith("publication,")
     paths.site_data().mkdir(parents=True)
     TITLES.with_columns(pl.lit(None, pl.Date).alias("release_date")).write_parquet(paths.site_data() / "titles.parquet")
@@ -139,9 +139,9 @@ def test_run_publishes_the_lists(repo):
     [out] = trade_lists.run()
     df = pl.read_parquet(out)
     assert dict(df.schema) == trade_lists.SCHEMA
-    assert df.select("rank", "title", "title_id", "match_method", "is_rental", "notes").rows() == [
-        (1, "Seven Brides for 7 Bros.", "tt0000001", "title_year", True, None),
-        (2, "Nothing Like It", None, "unmatched", True, "As printed."),
+    assert df.select("rank", "title", "title_id", "match_method", "is_rental", "whole_list", "notes").rows() == [
+        (1, "Seven Brides for 7 Bros.", "tt0000001", "title_year", True, False, None),
+        (2, "Nothing Like It", None, "unmatched", True, False, "As printed."),
     ]
     assert str(df["list_date"][0]) == "1955-01-05"
     report = json.loads((paths.data_build() / trade_lists.REPORT).read_text(encoding="utf-8"))

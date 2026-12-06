@@ -218,3 +218,7 @@ def trade_list(con, publication: str, list_date: date | str) -> list[dict]:
 
 def film_trade_lists(con, title_id: str) -> list[dict]:
     return run(con, "film_trade_lists", [title_id])
+
+
+def list_champions(con) -> list[dict]:
+    return run(con, "list_champions", [])

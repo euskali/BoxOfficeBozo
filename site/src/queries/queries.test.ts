@@ -36,6 +36,7 @@ import {
   personRank,
   personTotals,
   search,
+  listChampions,
   tradeList,
   tradeLists,
   weekendChart,
@@ -458,9 +459,13 @@ describe('worldwide grosses', () => {
 
 describe('trade papers’ all-time lists', () => {
   it('lists them newest first, with how many films have a page here', () => {
-    expect(pick(run(tradeLists()), 'list_date', 'list_title', 'films', 'on_site', 'smallest', 'all_rentals')).toEqual([
-      ['1980-01-02', 'All-Time Test Grossers', 3, 1, 100, true],
-      ['1970-01-07', 'All-Time Test Champs', 1, 1, 120, true],
+    expect(
+      pick(run(tradeLists()), 'list_date', 'list_title', 'films', 'on_site', 'smallest', 'all_rentals', 'whole_list'),
+    ).toEqual([
+      ['1980-01-02', 'All-Time Test Grossers', 3, 1, 100, true, true],
+      ['1970-01-07', 'All-Time Test Champs', 1, 1, 120, true, false],
+      ['1965-01-06', 'All-Time Test Champs', 1, 0, 110, true, false],
+      ['1960-01-06', 'All-Time Test Champs', 1, 0, 90, true, false],
     ])
   })
 
@@ -474,10 +479,19 @@ describe('trade papers’ all-time lists', () => {
     expect(run(tradeList({ publication: 'Test Weekly', listDate: '1980-01-03' }))).toEqual([])
   })
 
+  it('numbers the lists’ #1s into runs, with the film each new #1 passed', () => {
+    expect(pick(run(listChampions()), 'list_date', 'run', 'title', 'title_id', 'passed')).toEqual([
+      ['1960-01-06', 1, 'Old Test Picture', null, null],
+      ['1965-01-06', 1, 'The Old Test Picture', null, null],
+      ['1970-01-07', 2, 'Test Film Echo', 'test_echo', 'The Old Test Picture'],
+      ['1980-01-02', 2, 'Test Film Echo', 'test_echo', null],
+    ])
+  })
+
   it('finds the lists a film is on, oldest first', () => {
-    expect(pick(run(filmTradeLists('test_echo')), 'list_date', 'rank', 'amount_usd', 'films')).toEqual([
-      ['1970-01-07', 1, 120, 1],
-      ['1980-01-02', 1, 200, 3],
+    expect(pick(run(filmTradeLists('test_echo')), 'list_date', 'rank', 'amount_usd', 'films', 'whole_list')).toEqual([
+      ['1970-01-07', 1, 120, 1, false],
+      ['1980-01-02', 1, 200, 3, true],
     ])
     expect(run(filmTradeLists('test_alpha'))).toEqual([])
   })

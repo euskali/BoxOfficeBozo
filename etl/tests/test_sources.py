@@ -65,6 +65,9 @@ def test_every_hand_curated_row_cites_a_listed_source():
     assert rows, "data/manual has no rows to check"
     for file, source, url in rows:
         owners = [s for s in SOURCES if any(source.startswith(p) for p in s["cited_as"])]
+        if len(owners) > 1 and url:
+            # One publication read in two scan libraries (Variety): the scan's host says which.
+            owners = [s for s in owners if urlsplit(url).hostname in s["citation_hosts"]]
         assert len(owners) == 1, f"{file}: {source[:80]!r} cites no listed source (or several)"
         if url:
             assert urlsplit(url).hostname in owners[0]["citation_hosts"], f"{file}: {url} isn't a host {owners[0]['id']} is cited from"
