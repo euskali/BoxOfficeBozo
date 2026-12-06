@@ -131,10 +131,12 @@ A: A baseline is a film's domestic gross before 1982,
 Q: What are the old all-time lists?
 A: Each January, Variety printed a list of the top
    films of all time. We type these lists in from
-   scans in the Media History Digital Library, as
-   printed, and link the films we have pages for.
-   Their figures are rentals, not grosses, so they
-   stay on their own page and never mix with ours.
+   scans in the Media History Digital Library and
+   World Radio History, as printed, and link the
+   films we have pages for. Their figures are
+   rentals, not grosses, so they're never ranked
+   with ours. Each list's #1 is on the Every #1
+   page, drawn dashed.
 
 Q: What about re-releases?
 A: Re-issues, anniversary runs and special editions
