@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import questionPic from '../assets/clipart/question.gif'
 import { episodeLabel, FEED_NAMES, useEpisodes, useHasGame, wikiUrl, type Episode } from '../lib/blankCheck'
 
 /** One episode's mark: a pill linking to its page on the Blank Check wiki. */
@@ -17,17 +18,22 @@ export function EpisodeMark({ e }: { e: Episode }) {
   )
 }
 
-/** A button to a film's Box Office Game. */
-export function GameButton({ titleId, title }: { titleId: string; title: unknown }) {
+/** A link to a film's Box Office Game: the home page's question mark, shrunk to a mark's height. */
+export function GameLink({ titleId, title }: { titleId: string; title: unknown }) {
   return (
-    <Link className="bc-game" to={`/game/${encodeURIComponent(titleId)}`} aria-label={`Box Office Game for ${String(title ?? titleId)}`}>
-      Game
+    <Link
+      className="bc-game"
+      to={`/game/${encodeURIComponent(titleId)}`}
+      aria-label={`Box Office Game for ${String(title ?? titleId)}`}
+      title="Box Office Game"
+    >
+      <img src={questionPic} alt="" width={14} height={14} />
     </Link>
   )
 }
 
 /**
- * In Blank Check mode, the marks of a film the podcast covered: one per episode, then a button
+ * In Blank Check mode, the marks of a film the podcast covered: one per episode, then a link
  * to its Box Office Game if it has one.
  */
 export default function BcMark({ titleId, title }: { titleId: unknown; title?: unknown }) {
@@ -39,7 +45,7 @@ export default function BcMark({ titleId, title }: { titleId: unknown; title?: u
       {episodes.map((e) => (
         <EpisodeMark key={`${e.feed}${e.episode}`} e={e} />
       ))}
-      {hasGame && <GameButton titleId={String(titleId)} title={title} />}
+      {hasGame && <GameLink titleId={String(titleId)} title={title} />}
     </span>
   )
 }
