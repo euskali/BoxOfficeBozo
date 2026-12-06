@@ -4,7 +4,7 @@ import TmdbCredit from '../components/TmdbCredit'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
 import { REPO_URL } from '../lib/links'
-import { TOP_BILLED } from '../queries'
+import { FALLBACK_BILLED } from '../queries'
 import { SOURCES } from '../sources'
 
 export const MILESTONES = [
@@ -148,10 +148,11 @@ A: Re-issues, anniversary runs and special editions
 
 Q: How are career totals worked out?
 A: A director's total adds up every film they
-   directed. An actor's adds up the films they were
-   billed in the top ${TOP_BILLED} of. Billing comes from the
-   Starring list on the film's Wikipedia page, or
-   from Wikidata's cast order if there isn't one.
+   directed. An actor's adds up the films they
+   star in: the ones whose Starring list on
+   Wikipedia names them, however long it is. For a
+   film whose page has no Starring list, it's the
+   top ${FALLBACK_BILLED} in Wikidata's cast order.
 
 Q: What's still missing or rough?
 A: * Films released before 1982 without a baseline

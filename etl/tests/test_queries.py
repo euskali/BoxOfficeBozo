@@ -229,12 +229,15 @@ def test_director_totals_count_every_credited_director(con):
     assert [(r["person_id"], r["value"]) for r in rows] == [("P1", 350), ("P3", 250), ("P2", 200)]
 
 
-def test_actor_totals_count_only_the_top_billed(con):
+def test_actor_totals_count_the_starring_list_else_the_top_billed(con):
     rows = queries.person_totals(con, "1995-06-04", "actor", "nominal")
+    # P10: Alpha (billed 1st, no list) and Delta (6th on its Starring list), not Bravo (5th, but
+    # Bravo's list doesn't name P10). P13's unbilled credit doesn't count.
     assert [(r["person_id"], r["value"], r["titles"]) for r in rows] == [
-        ("P10", 1300, 2), ("P11", 700, 2), ("P12", 550, 2)]  # P10's 5th billing and P13's unbilled credit don't count
-    wider = queries.person_totals(con, "1995-06-04", "actor", "nominal", top_billed=5)
-    assert wider[0]["person_id"] == "P10" and wider[0]["value"] == 1700
+        ("P10", 1300, 2), ("P11", 700, 2), ("P12", 550, 2)]
+    # With no list, Charlie counts for its top N billed: P12 is 3rd.
+    narrower = queries.person_totals(con, "1995-06-04", "actor", "nominal", fallback_billed=2)
+    assert [(r["person_id"], r["value"]) for r in narrower] == [("P10", 1300), ("P11", 700), ("P12", 250)]
 
 
 def test_person_rank_is_their_row_among_all_peers(con):
@@ -305,7 +308,7 @@ def test_film_gives_the_titles_row_and_latest_totals(con):
 def test_film_credits_list_directors_then_cast_in_billing_order(con):
     assert [(r["role"], r["billing"], r["person_id"], r["name"]) for r in queries.film_credits(con, "test_delta")] == [
         ("director", None, "P1", "Test Director One"), ("director", None, "P2", "Test Director Two"),
-        ("actor", 4, "P10", "Test Actor Ten")]
+        ("actor", 6, "P10", "Test Actor Ten")]
     assert [(r["role"], r["billing"], r["person_id"]) for r in queries.film_credits(con, "test_charlie")] == [
         ("director", None, "P1"), ("actor", 3, "P12"), ("actor", None, "P13")]
 
@@ -333,7 +336,7 @@ def test_filmography_values_each_film_on_the_date(con):
     rows = queries.filmography(con, "P10", "1995-06-04", "nominal")
     assert [(r["title_id"], r["role"], r["billing"], r["counted"], r["value"], r["all_time_rank"]) for r in rows] == [
         ("test_alpha", "actor", 1, True, 300, 3), ("test_bravo", "actor", 5, False, 400, 2),
-        ("test_delta", "actor", 4, True, 1000, 1)]
+        ("test_delta", "actor", 6, True, 1000, 1)]
     early = queries.filmography(con, "P10", "1990-12-31", "nominal")
     assert [(r["title_id"], r["value"], r["all_time_rank"]) for r in early] == [
         ("test_alpha", 300, 1), ("test_bravo", None, None), ("test_delta", None, None)]

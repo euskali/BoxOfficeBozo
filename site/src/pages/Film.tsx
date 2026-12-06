@@ -12,7 +12,7 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { film, filmCredits, filmRankTimeline, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
+import { FALLBACK_BILLED, film, filmCredits, filmRankTimeline, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
@@ -21,7 +21,11 @@ import { listHref } from './Lists'
 
 const RankChart = lazy(() => import('../components/RankChart'))
 
-const STARRING = 4 // top-billed actors in the header (the actor rollup rule)
+/** The actors this film counts for (the actor rollup rule): its Wikipedia Starring list, or with none, its top billed. */
+function stars(actors: Row[]): Row[] {
+  const listed = actors.filter((c) => c.billing_source === 'wikipedia')
+  return listed.length ? listed : actors.filter((c) => (num(c.billing) ?? Infinity) <= FALLBACK_BILLED)
+}
 
 function letterOf(title: string): string {
   const sort = title.replace(/^(The|A|An) /, '').normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -64,7 +68,7 @@ function Facts({
   cpiToday: ReturnType<typeof useCpiDollars>
 }) {
   const directors = credits?.filter((c) => c.role === 'director') ?? []
-  const cast = credits?.filter((c) => c.role === 'actor').slice(0, STARRING) ?? []
+  const cast = stars(credits?.filter((c) => c.role === 'actor') ?? [])
   const qid = str(f.wikidata_qid)
   const tt = str(f.title_id)?.startsWith('tt') ? str(f.title_id) : null
   const episodes = useEpisodes(f.title_id)

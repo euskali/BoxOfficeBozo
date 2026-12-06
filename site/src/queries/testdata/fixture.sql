@@ -69,6 +69,9 @@ INSERT INTO people VALUES
     ('P11', NULL, 'Test Actor Eleven'), ('P12', NULL, 'Test Actor Twelve'),
     ('P13', NULL, 'Test Actor Thirteen');
 
+-- Bravo and Delta were billed from a Wikipedia Starring list: Bravo's names P11 and not P10, and
+-- Delta's names P10 6th (its first five stars aren't in this fixture). Alpha, Charlie and Echo
+-- have no list, so their top billed count.
 CREATE TABLE credits (title_id VARCHAR, person_id VARCHAR, role VARCHAR, billing INTEGER,
                       billing_source VARCHAR);
 INSERT INTO credits VALUES
@@ -76,14 +79,14 @@ INSERT INTO credits VALUES
     ('test_alpha', 'P10', 'actor', 1, 'p1545'),
     ('test_alpha', 'P11', 'actor', 2, 'p1545'),
     ('test_bravo', 'P2', 'director', NULL, NULL),
-    ('test_bravo', 'P11', 'actor', 1, 'statement_order'),
+    ('test_bravo', 'P11', 'actor', 1, 'wikipedia'),
     ('test_bravo', 'P10', 'actor', 5, 'statement_order'),
     ('test_charlie', 'P1', 'director', NULL, NULL),
     ('test_charlie', 'P12', 'actor', 3, 'statement_order'),
     ('test_charlie', 'P13', 'actor', NULL, NULL),
     ('test_delta', 'P2', 'director', NULL, NULL),
     ('test_delta', 'P1', 'director', NULL, NULL),
-    ('test_delta', 'P10', 'actor', 4, 'statement_order'),
+    ('test_delta', 'P10', 'actor', 6, 'wikipedia'),
     ('test_echo', 'P3', 'director', NULL, NULL),
     ('test_echo', 'P12', 'actor', 1, 'statement_order');
 

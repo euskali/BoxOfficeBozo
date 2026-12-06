@@ -181,7 +181,7 @@ Credits and titles come from **Wikidata (CC0)**, not the IMDb datasets. IMDb's n
 ### M4 — Credits and people (Wikidata)
 - Directors from P57 and cast from P161 on the matched film items. `wbgetentities` returns claims in statement order. Billing = the order of the film's Wikipedia Starring list for the actors it names, then the P1545 (series ordinal) qualifier when present, else statement order. Store `billing_source` so the UI and checks can tell them apart.
 - People: `person_id` = QID, `name` = English label, `imdb_id` = the person's P345 `nm` id when present.
-- Actor rollup rule (configurable; default **top 4 billed**). Directors: all credited directors.
+- Actor rollup rule (configurable; default **top 4 billed**; since Dec 2026, everyone in the film's Wikipedia Starring list, see the decisions table). Directors: all credited directors.
 - `checks.py` reports the share of titles with ≥1 director and ≥4 cast, and warns on top-1,000 titles with no director.
 - **Accept:** spot checks pass. Spielberg's titles include Jaws, E.T. and Jurassic Park. Tom Hanks has Toy Story and Forrest Gump, within his top 4 billed.
 - *Learned from Wikidata (Nov 2026):*
@@ -284,7 +284,7 @@ Worldwide/international, daily grosses, pre-1982 week-by-week history, studio/fr
 | Decision | Default |
 |---|---|
 | Re-releases | Grouped into the title's lifetime total (Mojo convention); release-level view available on the film page |
-| Actor credit rule | Top 4 billed (Wikipedia Starring order, then Wikidata P1545 ordinal, then statement order) |
+| Actor credit rule | Everyone the film's Wikipedia Starring list names, however many (Dec 2026: ensemble films like The Avengers bill their stars in an order that says little, so a top 4 cut people who starred). A film with no Starring list counts for its top 10 billed (Wikidata P1545 ordinal, then statement order). It was the top 4 billed until then |
 | Credits source | Wikidata (CC0); IMDb datasets not used (their terms forbid republishing as a database) |
 | Takedown contact | GitHub issue using the "Takedown or correction request" template |
 | Weekend estimates vs actuals | Prefer actuals; store an `is_estimate` flag |

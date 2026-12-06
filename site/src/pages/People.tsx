@@ -10,7 +10,7 @@ import ViewControls, { ControlsSlot } from '../components/ViewControls'
 import { useQuery } from '../db/useQuery'
 import { longDay, MEASURE_LONG, MEASURE_NAMES, measureValue } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { personTotals, TOP_BILLED, type Role } from '../queries'
+import { FALLBACK_BILLED, personTotals, type Role } from '../queries'
 
 const PAGE_SIZE = 100
 const ROLES: { role: Role; label: string }[] = [
@@ -35,8 +35,9 @@ export default function People() {
       <PageHead section="People" crumbs={[{ label: 'People' }]} title="Top directors and actors, as of any date">
         <p>
           Career totals for directors and actors, as of the date you pick. A director gets every film they
-          directed. An actor gets the films they were billed in the top {TOP_BILLED} of, going by the
-          Starring lists on Wikipedia. Use the search box to find anyone.
+          directed. An actor gets the films they star in: the ones whose Starring list on Wikipedia names
+          them, or, for a film with no list, whose top {FALLBACK_BILLED} billed include them. Use the search box
+          to find anyone.
         </p>
       </PageHead>
 

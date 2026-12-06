@@ -76,8 +76,11 @@ export interface Query {
 }
 
 export const MEASURES: readonly Measure[] = ['nominal', 'cpi', 'admissions']
-/** The default actor rollup rule: films an actor is billed in the top 4 of. */
-export const TOP_BILLED = 4
+/**
+ * The actor rollup rule (person_totals.sql): an actor counts for the films whose Wikipedia
+ * Starring list names them, and for a film with no Starring list, its top FALLBACK_BILLED billed.
+ */
+export const FALLBACK_BILLED = 10
 
 /** A date as the queries take it: 'YYYY-MM-DD'. */
 export type Day = string
@@ -141,7 +144,7 @@ export function personTotals(o: {
   asOf: Day
   role: Role
   measure: Measure
-  topBilled?: number
+  fallbackBilled?: number
   limit?: number
   offset?: number
   personId?: string | null
@@ -149,13 +152,13 @@ export function personTotals(o: {
   return {
     name: 'person_totals',
     sql: personTotalsSql,
-    params: [o.asOf, o.role, o.measure, o.topBilled ?? TOP_BILLED, o.limit ?? 100, o.offset ?? 0, o.personId ?? null],
+    params: [o.asOf, o.role, o.measure, o.fallbackBilled ?? FALLBACK_BILLED, o.limit ?? 100, o.offset ?? 0, o.personId ?? null],
     tables: ['title_cume', 'titles', 'credits', 'people'],
   }
 }
 
 /** One person's rank and career total among everyone in that role (person_totals.sql, filtered). */
-export function personRank(o: { personId: string; asOf: Day; role: Role; measure: Measure; topBilled?: number }): Query {
+export function personRank(o: { personId: string; asOf: Day; role: Role; measure: Measure; fallbackBilled?: number }): Query {
   return personTotals({ ...o, limit: 1, offset: 0 })
 }
 
@@ -193,11 +196,11 @@ export function person(o: { personId: string }): Query {
   return { name: 'person', sql: personSql, params: [o.personId], tables: ['people', 'credits'] }
 }
 
-export function filmography(o: { personId: string; asOf: Day; measure: Measure; topBilled?: number }): Query {
+export function filmography(o: { personId: string; asOf: Day; measure: Measure; fallbackBilled?: number }): Query {
   return {
     name: 'filmography',
     sql: filmographySql,
-    params: [o.personId, o.asOf, o.measure, o.topBilled ?? TOP_BILLED],
+    params: [o.personId, o.asOf, o.measure, o.fallbackBilled ?? FALLBACK_BILLED],
     tables: ['credits', 'titles', 'title_cume'],
   }
 }
