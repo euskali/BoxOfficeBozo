@@ -4,6 +4,20 @@ import type { Measure } from '../queries'
 /** At most this many films in one showdown. */
 export const MAX_FILMS = 5
 
+/** Some match-ups to start from (IMDb ids, as the films' pages use). */
+export const SHOWDOWN_EXAMPLES: { label: string; ids: string[] }[] = [
+  { label: 'Titanic vs Avatar vs Star Wars: The Force Awakens', ids: ['tt0120338', 'tt0499549', 'tt2488496'] },
+  { label: 'Barbie vs Oppenheimer', ids: ['tt1517268', 'tt15398776'] },
+  { label: 'E.T. vs Star Wars', ids: ['tt0083866', 'tt0076759'] },
+  { label: "Marvel's The Avengers vs Avengers: Endgame", ids: ['tt0848228', 'tt4154796'] },
+  { label: 'Jurassic World vs Top Gun: Maverick', ids: ['tt0369610', 'tt1745960'] },
+]
+
+/** The Showdown page for these films. */
+export function showdownHref(ids: string[]): string {
+  return `/showdown?f=${ids.join(',')}`
+}
+
 /** One colour per film, in pick order: the sign's primaries first, dark enough for white ground. */
 export const COLORS = ['#cc0000', '#0033cc', '#007a00', '#b35900', '#660099'] as const
 

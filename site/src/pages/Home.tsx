@@ -12,13 +12,21 @@ import { useQuery } from '../db/useQuery'
 import { addYears, sundayOnOrBefore, today } from '../lib/dates'
 import { longDay, money } from '../lib/format'
 import { NOTICE_URL, REPO_URL } from '../lib/links'
+import { SHOWDOWN_EXAMPLES, showdownHref } from '../lib/showdown'
 import { useLatestDate, useView } from '../lib/view'
 import { leaderboard, weekendChart } from '../queries'
+import { listHref } from './Lists'
+import cameraPic from '../assets/clipart/camera.gif'
 import clapperPic from '../assets/clipart/clapper.gif'
+import clapperOpenPic from '../assets/clipart/clapper-open.gif'
 import clockPic from '../assets/clipart/clock.gif'
 import directorPic from '../assets/clipart/director.gif'
+import globePic from '../assets/clipart/globe.gif'
 import infoPic from '../assets/clipart/info.gif'
+import micPic from '../assets/clipart/mic.gif'
 import projectorPic from '../assets/clipart/projector.gif'
+import questionPic from '../assets/clipart/question.gif'
+import ribbonPic from '../assets/clipart/ribbon.gif'
 import trophyPic from '../assets/clipart/trophy.gif'
 
 const YEARS_AGO = [10, 20, 30, 40] as const
@@ -187,7 +195,7 @@ function DirAnchor({ link, className }: { link: DirLink; className?: string }) {
   )
 }
 
-/** A one-bit clipart picture from a 90s disc, its source and size in assets/icons/README.md. */
+/** A clipart picture from a 90s disc, its source and size in assets/icons/README.md. */
 interface DirPic {
   src: string
   width: number
@@ -201,6 +209,12 @@ const PICS = {
   projector: { src: projectorPic, width: 75, height: 51 },
   clock: { src: clockPic, width: 85, height: 48 },
   info: { src: infoPic, width: 49, height: 52 },
+  ribbon: { src: ribbonPic, width: 30, height: 52 },
+  clapperOpen: { src: clapperOpenPic, width: 54, height: 52 },
+  globe: { src: globePic, width: 42, height: 52 },
+  mic: { src: micPic, width: 25, height: 52 },
+  camera: { src: cameraPic, width: 80, height: 52 },
+  question: { src: questionPic, width: 53, height: 52 },
 } satisfies Record<string, DirPic>
 
 /**
@@ -221,6 +235,15 @@ function Directory() {
       ],
     },
     {
+      pic: PICS.ribbon,
+      main: { to: '/champions', label: 'Every all-time #1' },
+      sub: [
+        { to: '/champions', label: 'Nominal $' },
+        { to: '/champions?m=cpi', label: 'CPI-adjusted $' },
+        { to: '/champions?m=admissions', label: 'Est. tickets' },
+      ],
+    },
+    {
       pic: PICS.clapper,
       main: { to: '/films', label: 'Films A to Z' },
       sub: ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G'].map((l) => ({
@@ -228,6 +251,11 @@ function Directory() {
         label: l,
         more: l === '#' ? '(numbers and symbols)' : undefined,
       })),
+    },
+    {
+      pic: PICS.clapperOpen,
+      main: { to: '/showdown', label: 'Showdown' },
+      sub: SHOWDOWN_EXAMPLES.slice(1, 3).map((e) => ({ to: showdownHref(e.ids), label: e.label })),
     },
     {
       pic: PICS.director,
@@ -247,6 +275,17 @@ function Directory() {
       ],
     },
     {
+      pic: PICS.globe,
+      main: { to: '/worldwide', label: 'Worldwide box office' },
+      sub: [
+        { to: '/worldwide', label: 'All time' },
+        ...[1, 10, 20].map((y) => {
+          const year = Number(now.slice(0, 4)) - y
+          return { to: `/worldwide?year=${year}`, label: String(year), more: '(that year worldwide)' }
+        }),
+      ],
+    },
+    {
       pic: PICS.clock,
       main: { to: `/leaderboard?date=${ago(40)}`, label: 'Old leaderboards' },
       sub: [40, 30, 20, 10].map((y) => ({
@@ -254,6 +293,28 @@ function Directory() {
         label: ago(y).slice(0, 4),
         more: '(the leaderboard then)',
       })),
+    },
+    {
+      pic: PICS.camera,
+      main: { to: '/lists', label: 'Old all-time lists' },
+      sub: [{ to: listHref('Variety', '1955-01-05', false), label: 'Variety, Jan 5 1955' }],
+    },
+    {
+      pic: PICS.mic,
+      main: { to: '/blankcheck', label: 'Films covered on Blank Check' },
+      sub: [
+        { to: '/blankcheck?feed=main', label: 'Main feed' },
+        { to: '/blankcheck?feed=patreon', label: 'Patreon' },
+      ],
+    },
+    {
+      pic: PICS.question,
+      main: { to: '/game', label: 'The Box Office Game' },
+      sub: [
+        { to: '/game?play=1', label: 'Latest weekend' },
+        { to: `/game?date=${ago(10)}&play=1`, label: '10 years ago' },
+        { to: `/game?date=${ago(30)}&play=1`, label: '30 years ago' },
+      ],
     },
     {
       pic: PICS.info,

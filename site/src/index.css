@@ -860,8 +860,8 @@
   }
 
   /* Directory: a clipart picture, a bold link to a section, a line of links into it. The pictures
-     are one-bit Print Shop-size GIFs (up to 88x52) shown at their own size, centred in one column
-     so the links line up. */
+     are Print Shop-size GIFs (up to 88x52, most one-bit, a few in 16 colours) shown at their own
+     size, centred in one column so the links line up. */
   .directory {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
