@@ -258,18 +258,15 @@ describe('Blank Check mode', () => {
       'href',
       'https://blank-check.fandom.com/wiki/Test_Film_Charlie_Commentary',
     )
-    const game = within(charlie).getByRole('link', { name: 'Box Office Game for Test Film Charlie' })
-    expect(game).toHaveAttribute('href', '/game/test_charlie')
-    // the link is the question mark picture, with no words of its own
-    expect(game.textContent).toBe('')
-    expect(game.querySelector('img')).not.toBeNull()
+    // the game is linked from the film's page, not from its marks
+    expect(within(charlie).queryByRole('link', { name: /Box Office Game/ })).toBeNull()
+    expect(charlie.querySelector('img')).toBeNull()
     unmount()
-    // the mode is remembered; Delta was covered but has no opening weekend, so no game link
+    // the mode is remembered
     const later = renderAt('/weekend?date=1995-06-04')
     const chart = await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
     const delta = bodyRows(chart).find((r) => r.textContent?.includes('Test Film Delta'))!
     expect(await within(delta).findByRole('link', { name: /Blank Check Ep\. 103/ }, TIMEOUT)).toBeInTheDocument()
-    expect(within(delta).queryByRole('link', { name: /Box Office Game/ })).toBeNull()
     later.unmount()
     renderAt('/weekend?date=1991-01-13&bc=0')
     await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
@@ -303,6 +300,22 @@ describe('Worldwide', () => {
     ])
     expect(await screen.findByText(/films on Box Office Mojo’s 1990 worldwide chart/, {}, TIMEOUT)).toHaveTextContent(
       '2 films on Box Office Mojo’s 1990 worldwide chart, archived Sep 15 2019. 1 of them are films in our charts',
+    )
+  })
+
+  it('links every film page to its Box Office Game, if it has one', async () => {
+    const { unmount } = renderAt('/film/test_charlie')
+    const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    const row = within(facts).getByRole('rowheader', { name: 'Box Office Game' }).closest('tr')!
+    expect(within(row).getByRole('link', { name: 'The top ten the weekend it opened, Jan 6 1991' })).toHaveAttribute(
+      'href',
+      '/game/test_charlie',
+    )
+    unmount()
+    renderAt('/film/test_delta')
+    const delta = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    expect(within(delta).getByRole('rowheader', { name: 'Box Office Game' }).closest('tr')).toHaveTextContent(
+      'none: it has no opening weekend in our charts',
     )
   })
 

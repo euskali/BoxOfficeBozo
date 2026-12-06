@@ -92,7 +92,7 @@ own 16 colours. Nothing was redrawn.
 | `clipart/globe.gif` | Home directory: Worldwide box office | 42x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/WRLDMAPS/GLOBE.PCX`, in colour |
 | `clipart/mic.gif` | Not used now (the home directory's Blank Check entry until Dec 2026) | 25x52 | Clipart Cornucopia `IMAGES/ELECTRIC/MIC1B4.PCX` (its light grey is paper) |
 | `clipart/camera.gif` | Home directory: Old all-time lists | 80x52 | Clipart Cornucopia `IMAGES/PHOTOGRY/CLAP1A1.PCX` (its light grey is paper) |
-| `clipart/question.gif` | Home directory: The Box Office Game; in Blank Check mode, the link to a film's game (shrunk to 14px) | 53x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/TRAXXPCX/QUEST1.PCX` |
+| `clipart/question.gif` | Home directory: The Box Office Game | 53x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/TRAXXPCX/QUEST1.PCX` |
 
 ## Our own (hand-made pixel SVGs, 16x16)
 

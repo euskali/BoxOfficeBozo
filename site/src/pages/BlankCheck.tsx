@@ -121,7 +121,7 @@ export default function BlankCheck() {
         <p>
           Every film on the <a href={`${WIKI}${LIST_PAGE}`}>Blank Check wiki&rsquo;s list</a>, newest episode first,
           with how it opened and what it made. Each film that opened in our charts has a Box Office Game: the top ten
-          of its opening weekend. In Blank Check mode, the question mark after its title on the other pages goes to it.
+          of its opening weekend, linked from the film&rsquo;s page.
         </p>
         <p>
           Blank Check mode is {on ? 'on' : 'off'}.{' '}

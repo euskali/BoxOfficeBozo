@@ -517,18 +517,6 @@
   a.bc-mark:hover {
     text-decoration: underline;
   }
-  /* after the marks, a link to the film's Box Office Game: the home page's question mark, as tall as a mark */
-  .bc-game {
-    display: inline-block;
-    margin-left: 3px;
-    line-height: 0;
-    vertical-align: middle;
-  }
-  .bc-game img {
-    display: block;
-    width: 14px;
-    height: 14px;
-  }
   /* links in a box's blue header bar */
   .bar a,
   .bar a:visited {

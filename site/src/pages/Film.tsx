@@ -151,13 +151,20 @@ function Facts({
             {e.series && ` ${e.series}`} ({FEED_NAMES[e.feed]})
           </span>
         ))}
-        <span className="block">
-          <Link to={`/game/${encodeURIComponent(String(f.title_id))}`}>Play the Box Office Game</Link> for its opening
-          weekend
-        </span>
       </>,
     ])
   }
+  const opening = str(f.opening_weekend)
+  rows.push([
+    'Box Office Game',
+    opening ? (
+      <Link to={`/game/${encodeURIComponent(String(f.title_id))}`}>The top ten the weekend it opened, {shortDay(opening)}</Link>
+    ) : (
+      <span className="text-muted">
+        none: {(num(f.year) ?? Infinity) < 1982 ? 'it opened before our weekend charts start in 1982' : 'it has no opening weekend in our charts'}
+      </span>
+    ),
+  ])
   return (
     <>
       <TableBox label="Film facts">

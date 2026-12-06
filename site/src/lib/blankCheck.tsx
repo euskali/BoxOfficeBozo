@@ -5,9 +5,8 @@ import { blankCheckMarks } from '../queries'
 
 /**
  * Blank Check mode: films the podcast covered (the Blank Check wiki's list, blank_check.parquet)
- * get a mark wherever they're listed, with their episode and feed, and a button to their Box
- * Office Game. The mode is remembered in the browser; a link with ?bc=1 turns it on (and ?bc=0
- * off), so it can be shared.
+ * get a mark wherever they're listed, with their episode and feed. The mode is remembered in the
+ * browser; a link with ?bc=1 turns it on (and ?bc=0 off), so it can be shared.
  */
 
 export type Feed = 'main' | 'patreon' | 'other'
@@ -86,14 +85,7 @@ export function episodeLabel(e: Pick<Episode, 'episode' | 'feed'>): string {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null)
 
-interface Marks {
-  /** Each covered film's episodes. */
-  episodes: Map<string, Episode[]>
-  /** The covered films that have a Box Office Game (an opening weekend in our charts). */
-  games: Set<string>
-}
-
-const MarksContext = createContext<Marks | null>(null)
+const MarksContext = createContext<Map<string, Episode[]> | null>(null)
 
 /** Loads the marks while the mode is on, and turns the mode on or off from ?bc=. */
 export function BlankCheckProvider({ children }: { children: ReactNode }) {
@@ -106,18 +98,16 @@ export function BlankCheckProvider({ children }: { children: ReactNode }) {
   const q = useQuery(on ? blankCheckMarks() : null)
   const marks = useMemo(() => {
     if (!on || !q.rows) return null
-    const episodes = new Map<string, Episode[]>()
-    const games = new Set<string>()
+    const out = new Map<string, Episode[]>()
     for (const r of q.rows) {
       const id = str(r.title_id)
       if (!id) continue
       const feed = (str(r.feed) ?? 'other') as Feed
-      const list = episodes.get(id) ?? []
+      const list = out.get(id) ?? []
       list.push({ episode: str(r.episode) ?? '', episodeNo: num(r.episode_no), feed, series: str(r.series), page: str(r.page) })
-      episodes.set(id, list)
-      if (r.has_game === true) games.add(id)
+      out.set(id, list)
     }
-    return { episodes, games }
+    return out
   }, [on, q.rows])
   return <MarksContext.Provider value={marks}>{children}</MarksContext.Provider>
 }
@@ -126,11 +116,5 @@ export function BlankCheckProvider({ children }: { children: ReactNode }) {
 export function useEpisodes(titleId: unknown): Episode[] | null {
   const marks = useContext(MarksContext)
   if (!marks || typeof titleId !== 'string') return null
-  return marks.episodes.get(titleId) ?? null
-}
-
-/** Whether a covered film has a Box Office Game, when the mode is on. */
-export function useHasGame(titleId: unknown): boolean {
-  const marks = useContext(MarksContext)
-  return !!marks && typeof titleId === 'string' && marks.games.has(titleId)
+  return marks.get(titleId) ?? null
 }
