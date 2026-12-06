@@ -16,7 +16,7 @@ import polars as pl
 from . import cume, match, paths, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import blank_check, bom_weekend, cpi, credits, stat695, tmdb, wikidata, worldwide
+from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, tmdb, wikidata, worldwide
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -38,8 +38,9 @@ SNAPSHOT_SOURCES = ("stat695", "bom_weekend")
 PUBLISHED = ("snapshots", "releases", "titles")
 
 # releases.parquet as shipped: the per-source columns plus the new-site release id (rl...),
-# for stat695 releases too when M2 stitched a carry-over film to one.
-PUBLISHED_RELEASE_SCHEMA = {**stat695.RELEASE_SCHEMA, "bom_release_id": pl.String}
+# for stat695 releases too when M2 stitched a carry-over film to one, and the distributor as
+# charted (distributor itself is spelled out: "Buena Vista" for the old site's "BV").
+PUBLISHED_RELEASE_SCHEMA = {**stat695.RELEASE_SCHEMA, "bom_release_id": pl.String, "distributor_charted": pl.String}
 # ...plus how M3 matched each release to its title (match.METHODS).
 RELEASES_OUT_SCHEMA = {**PUBLISHED_RELEASE_SCHEMA, "match_method": pl.String}
 
@@ -55,15 +56,18 @@ def _table_entry(path: Path) -> dict:
     }
 
 
-def assemble_releases(releases: pl.DataFrame, snapshots: pl.DataFrame, links: pl.DataFrame | None) -> pl.DataFrame:
-    """Add bom_release_id and recount each release's weekends across all sources.
+def assemble_releases(releases: pl.DataFrame, snapshots: pl.DataFrame, links: pl.DataFrame | None,
+                      names: pl.DataFrame | None = None) -> pl.DataFrame:
+    """Add bom_release_id, spell out the old site's distributor abbreviations (``names``, from the
+    distributors step; the name as charted stays in distributor_charted), and recount each
+    release's weekends across all sources.
 
     A stat695 release that M2 stitched to an rl release keeps charting after
     2016, so its first/last weekend and weekend count come from every snapshot.
     """
     # Only new-site keys are rl ids; an old-style 2017-2019 page keys by legacy id.
     own = pl.when((pl.col("source") == bom_weekend.SOURCE) & pl.col("source_key").str.starts_with("rl"))         .then(pl.col("source_key"))
-    out = releases.with_columns(own.alias("bom_release_id"))
+    out = distributors.apply(releases.with_columns(own.alias("bom_release_id")), names)
     if links is not None and links.height:
         out = out.join(links.select("release_id", pl.col("bom_release_id").alias("_linked")),
                        on="release_id", how="left").with_columns(
@@ -96,7 +100,8 @@ def publish_tables() -> list[dict]:
     if rels:
         links_path = paths.data_build() / "bom_weekend_links.parquet"
         links = pl.read_parquet(links_path) if links_path.is_file() else None
-        releases = assemble_releases(pl.concat(rels, how="diagonal_relaxed"), snapshots, links)
+        releases = assemble_releases(pl.concat(rels, how="diagonal_relaxed"), snapshots, links,
+                                     distributors.names_table())
         matched = match.apply(releases, snapshots)
         outputs = {"snapshots": matched.snapshots, "releases": matched.releases.select(list(RELEASES_OUT_SCHEMA)),
                    "titles": matched.titles}
@@ -155,6 +160,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"step {name}: FAILED, {REQUIRE_DATA_FLAG}=1 and {exc}", file=sys.stderr)
                 return 1
             print(f"step {name}: skipped, its raw input is not cached in data/raw/ (data is fetched in CI)")
+
+    # The old site's distributor abbreviations, spelled out from its archived film pages: before
+    # publishing, which applies them. Optional: without them the releases keep the abbreviations.
+    print("step distributors: running")
+    try:
+        distributors.run(deadline=started + _build_minutes() * 60)
+    except FetchDisabledError as exc:
+        print(f"step distributors: skipped, {exc}")
 
     tables = publish_tables()
     # M4 runs on the matched titles, so after publishing them.

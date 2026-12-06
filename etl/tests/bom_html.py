@@ -268,3 +268,18 @@ def lifetime_worldwide_page(rows: list[dict], *, area: str = "Worldwide") -> str
             body.append(f'<tr><td>{r["rank"]}</td>{title}<td>{money(r.get("dom"))}</td>{year}</tr>')
     return ("<!doctype html><html><head><title>Top Lifetime Grosses - Box Office Mojo</title></head><body><main>"
             f'<h2>Overall</h2><h1>Top Lifetime Grosses</h1>{_mojo_table(head, body)}</main></body></html>')
+
+
+def old_film_page(title: str, distributor: str | None, *, studio_key: str = "studio") -> str:
+    """The old site's page for a film (/movies/?id=<legacy id>.htm): the summary table under the
+    title names its distributor, linking to the studio's chart."""
+    dist = (f'Distributor: <b><a href="/studio/chart/?studio={studio_key}.htm">{distributor}</a></b>'
+            if distributor is not None else "")
+    return f"""<html><head><title>{title} - Box Office Mojo</title></head><body>
+<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td>
+<font face="Verdana" size="6"><b>{title}</b></font>
+<table border="0" cellpadding="4" cellspacing="1" width="95%" bgcolor="#dcdcdc">
+<tr bgcolor="#ffffff"><td valign="top">{dist}</td>
+<td valign="top">Release Date: <b><nobr>May 22, 1985</nobr></b></td></tr>
+<tr bgcolor="#ffffff"><td valign="top">Genre: <b>Action</b></td><td valign="top">Runtime: <b>1 hrs. 36 min.</b></td></tr>
+</table></td></tr></table></body></html>"""
