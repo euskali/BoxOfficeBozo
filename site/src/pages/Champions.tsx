@@ -136,9 +136,9 @@ export default function Champions() {
         title="Every film that was #1 all time"
       >
         <p>
-          The film at the top of the all-time list on every date since 1982, and the day the next one passed it.
-          Before that, the film at the top of Variety&rsquo;s list each January. Each date links to the whole list
-          as it stood that day.
+          The film at the top of the all-time list on every date since 1982 and when it was overtaken. Before
+          that, the film at the top of Variety&rsquo;s list each January. Each date links to the whole list from
+          that day.
         </p>
       </PageHead>
 

@@ -14,10 +14,12 @@
 -- last_rank and last_weekend_gross are each release's rank and weekend gross on the chart
 -- before, when that chart ended within 10 days (as in weekend_chart.sql), else NULL.
 --
--- The hints: starring is the top 4 billed actors, directors the film's directors, distributor
--- the release's as charted, genres Box Office Mojo's (from the 1982-2016 charts) else TMDB's,
--- and studios, tagline, other_taglines and overview come from TMDB (film_info.parquet). title is
--- the film's (titles.parquet); charted_title the release's title as the chart printed it.
+-- The hints: starring lists the top 4 billed actors' names in billing order, directors the
+-- film's directors' names, and starring_ids / director_ids their person_ids in the same order, for
+-- links. distributor is the release's as charted, genres Box Office Mojo's (from the 1982-2016
+-- charts) else TMDB's, and studios, tagline, other_taglines and overview come from TMDB
+-- (film_info.parquet). title is the film's (titles.parquet); charted_title the release's title as
+-- the chart printed it.
 WITH opening AS (
     SELECT o.w
     FROM (
@@ -52,7 +54,8 @@ chart AS (
     WHERE s.rank <= $3 OR s.title_id = CAST($1 AS VARCHAR)
 ),
 starring AS (
-    SELECT c.title_id, string_agg(p.name, ', ' ORDER BY c.billing, p.name) AS starring
+    SELECT c.title_id, list(p.name ORDER BY c.billing, p.name, p.person_id) AS starring,
+           list(p.person_id ORDER BY c.billing, p.name, p.person_id) AS starring_ids
     FROM credits AS c
     JOIN people AS p USING (person_id)
     WHERE c.role = 'actor' AND c.billing <= 4 AND p.name IS NOT NULL
@@ -60,7 +63,8 @@ starring AS (
     GROUP BY c.title_id
 ),
 directors AS (
-    SELECT c.title_id, string_agg(p.name, ', ' ORDER BY p.name) AS directors
+    SELECT c.title_id, list(p.name ORDER BY p.name, p.person_id) AS directors,
+           list(p.person_id ORDER BY p.name, p.person_id) AS director_ids
     FROM credits AS c
     JOIN people AS p USING (person_id)
     WHERE c.role = 'director' AND p.name IS NOT NULL AND c.title_id IN (SELECT title_id FROM chart)
@@ -70,7 +74,7 @@ SELECT s.weekend_end, s.rank, l.rank AS last_rank, s.release_id, s.title_id, t.t
        r.title AS charted_title, t.year, r.distributor, s.weekend_gross,
        l.weekend_gross AS last_weekend_gross, s.theaters, s.total_gross, s.weeks, s.is_estimate,
        coalesce(t.genres, i.genres) AS genres, i.studios, i.tagline, i.other_taglines, i.overview,
-       i.tmdb_id, st.starring, d.directors,
+       i.tmdb_id, st.starring, st.starring_ids, d.directors, d.director_ids,
        coalesce(s.title_id = CAST($1 AS VARCHAR), false) AS is_film,
        (SELECT w FROM opening) AS opening_weekend,
        p.w AS prev_weekend_end, f.w AS next_weekend_end

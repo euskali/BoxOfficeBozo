@@ -34,7 +34,7 @@ export default function People() {
     <>
       <PageHead section="People" crumbs={[{ label: 'People' }]} title="Top directors and actors, as of any date">
         <p>
-          Career totals for directors and actors, as of the date you pick. A director gets every film they
+          Career totals for directors and actors, as of the date selected. A director gets every film they
           directed. An actor gets the films they star in: the ones whose Starring list on Wikipedia names
           them, or, for a film with no list, whose top {FALLBACK_BILLED} billed include them. Use the search box
           to find anyone.

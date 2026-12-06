@@ -388,7 +388,7 @@ export default function Film() {
         docTitlePending={!f && !notFound && !error}
       >
         <p>
-          Pick a date to see where this film stood on the all-time list that day. The graph and the table
+          Pick a date to see where this film stood on the all-time list on that day. The graph and the table
           below go weekend by weekend, from the weekend charts.
         </p>
       </PageHead>

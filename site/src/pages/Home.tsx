@@ -354,9 +354,7 @@ export default function Home() {
       <h1>Welcome to BoxOfficeBozo</h1>
       <p>
         This site shows the all-time box office lists the way they looked on any date since 1982. Pick a
-        date and rank the films by gross, by gross adjusted for inflation, or by tickets sold. Every film
-        has a page that shows how it moved up the list, and directors and actors have career totals for
-        any date too.
+        date and rank the films by gross, by gross adjusted for inflation, or by tickets sold.
       </p>
       <hr />
       <div className="box mb-3 p-2">

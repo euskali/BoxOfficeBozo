@@ -22,7 +22,7 @@ const BROWSE = [
   { to: '/champions', label: 'Every all-time #1' },
   { to: '/leaderboard?m=cpi', label: 'Adjusted for inflation' },
   { to: '/leaderboard?m=admissions', label: 'By tickets sold' },
-  { to: '/worldwide', label: 'Worldwide, all time' },
+  { to: '/worldwide', label: 'Worldwide all time' },
   { to: '/people', label: 'Top directors' },
   { to: '/people?role=actor', label: 'Top actors' },
   { to: '/weekend', label: 'Latest weekend chart' },
@@ -65,7 +65,7 @@ function BlankCheckBox() {
             <Link to="/blankcheck">Films covered on Blank Check</Link>
           </li>
           <li>
-            <Link to="/game">The Box Office Game, any weekend</Link>
+            <Link to="/game">The Box Office Game</Link>
           </li>
         </ul>
       </div>
