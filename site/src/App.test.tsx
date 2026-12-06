@@ -24,6 +24,7 @@ vi.mock('./db/store', async () => {
 // uPlot needs a real canvas; jsdom has none.
 vi.mock('./components/RankChart', () => ({ default: () => <div data-testid="rank-chart" /> }))
 vi.mock('./components/ShowdownChart', () => ({ default: () => <div data-testid="showdown-chart" /> }))
+vi.mock('./components/RecordChart', () => ({ default: () => <div data-testid="record-chart" /> }))
 
 const TIMEOUT = { timeout: 20_000 }
 
@@ -66,25 +67,16 @@ describe('Home', () => {
       'All-time leaderboard',
       'Every all-time #1',
       'Films A to Z',
-      'Showdown',
       'People',
       'Weekend charts',
       'Worldwide box office',
       'Old leaderboards',
       'Old all-time lists',
-      'Films covered on Blank Check',
       'The Box Office Game',
       'About the data',
     ])
     for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
-    expect(within(dir).getByRole('link', { name: 'Barbie vs Oppenheimer' })).toHaveAttribute(
-      'href',
-      '/showdown?f=tt1517268,tt15398776',
-    )
-    expect(within(dir).getByRole('link', { name: 'Main feed' })).toHaveAttribute(
-      'href',
-      '/blankcheck?feed=main',
-    )
+    expect(within(dir).queryByRole('link', { name: /Showdown|Blank Check/ })).toBeNull()
     expect(within(dir).getByRole('link', { name: 'Variety, Jan 5 1955' })).toHaveAttribute(
       'href',
       '/lists?paper=Variety&date=1955-01-05',
@@ -125,6 +117,7 @@ describe('Every #1', () => {
     expect(bodyRows(table).map((r) => cells(r)[5])).toEqual(['8 years', '12 months', '4 years, 5 months', '0 days so far'])
     expect(within(table).getByRole('link', { name: 'Jan 14 1990' })).toHaveAttribute('href', '/leaderboard?date=1990-01-14')
     expect(screen.getByText(/changed hands/)).toHaveTextContent('The top spot changed hands 3 times after Fri Jan 1 1982.')
+    expect(await screen.findByTestId('record-chart', {}, TIMEOUT)).toBeInTheDocument()
   })
 
   it('keeps the measure and years in its links', async () => {
@@ -239,7 +232,7 @@ describe('Weekend chart', () => {
 })
 
 describe('Blank Check mode', () => {
-  it('lists the covered films by feed, newest first, with their games', async () => {
+  it('lists the covered films by feed, newest first, with no game column', async () => {
     renderAt('/blankcheck')
     const main = await screen.findByRole('table', { name: /Blank Check main feed/ }, TIMEOUT)
     expect(bodyRows(main).map((r) => cells(r).slice(0, 5))).toEqual([
@@ -247,10 +240,8 @@ describe('Blank Check mode', () => {
       ['BC 102', 'Test Film Charlie', '1991', 'Test Miniseries', 'Jan 6 1991 at #2'],
       ['BC 101', 'Test Film Alpha', '1990', 'Test Miniseries', 'Jan 7 1990 at #1'],
     ])
-    expect(within(main).getAllByRole('link', { name: 'Play' }).map((a) => a.getAttribute('href'))).toEqual([
-      '/game/test_charlie',
-      '/game/test_alpha',
-    ])
+    expect(within(main).queryByRole('columnheader', { name: 'Game' })).toBeNull()
+    expect(within(main).queryByRole('link', { name: 'Play' })).toBeNull()
     const patreon = screen.getByRole('table', { name: /Blank Check Patreon/ })
     expect(bodyRows(patreon).map((r) => cells(r).slice(0, 2))).toEqual([
       ['SF050', 'Test Film Charlie'],
@@ -267,18 +258,15 @@ describe('Blank Check mode', () => {
       'href',
       'https://blank-check.fandom.com/wiki/Test_Film_Charlie_Commentary',
     )
-    const game = within(charlie).getByRole('link', { name: 'Box Office Game for Test Film Charlie' })
-    expect(game).toHaveAttribute('href', '/game/test_charlie')
-    // the link is the question mark picture, with no words of its own
-    expect(game.textContent).toBe('')
-    expect(game.querySelector('img')).not.toBeNull()
+    // the game is linked from the film's page, not from its marks
+    expect(within(charlie).queryByRole('link', { name: /Box Office Game/ })).toBeNull()
+    expect(charlie.querySelector('img')).toBeNull()
     unmount()
-    // the mode is remembered; Delta was covered but has no opening weekend, so no game link
+    // the mode is remembered
     const later = renderAt('/weekend?date=1995-06-04')
     const chart = await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
     const delta = bodyRows(chart).find((r) => r.textContent?.includes('Test Film Delta'))!
     expect(await within(delta).findByRole('link', { name: /Blank Check Ep\. 103/ }, TIMEOUT)).toBeInTheDocument()
-    expect(within(delta).queryByRole('link', { name: /Box Office Game/ })).toBeNull()
     later.unmount()
     renderAt('/weekend?date=1991-01-13&bc=0')
     await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
@@ -312,6 +300,22 @@ describe('Worldwide', () => {
     ])
     expect(await screen.findByText(/films on Box Office Mojo’s 1990 worldwide chart/, {}, TIMEOUT)).toHaveTextContent(
       '2 films on Box Office Mojo’s 1990 worldwide chart, archived Sep 15 2019. 1 of them are films in our charts',
+    )
+  })
+
+  it('links every film page to its Box Office Game, if it has one', async () => {
+    const { unmount } = renderAt('/film/test_charlie')
+    const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    const row = within(facts).getByRole('rowheader', { name: 'Box Office Game' }).closest('tr')!
+    expect(within(row).getByRole('link', { name: 'The top ten the weekend it opened, Jan 6 1991' })).toHaveAttribute(
+      'href',
+      '/game/test_charlie',
+    )
+    unmount()
+    renderAt('/film/test_delta')
+    const delta = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    expect(within(delta).getByRole('rowheader', { name: 'Box Office Game' }).closest('tr')).toHaveTextContent(
+      'none: it has no opening weekend in our charts',
     )
   })
 

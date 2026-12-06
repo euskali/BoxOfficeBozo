@@ -17,7 +17,7 @@ Inspired by the Blank Check with Griffin & David crowd who miss the old Mojo cha
 ## Next up (December 2026)
 The MVP (Phase 1) is done and live. Next:
 - **Phase 3, Variety lists on the site:** Variety's 5 Jan 1955 all-time list is on the Old all-time lists page (`/lists`, Dec 2026): as printed, its titles matched to Wikidata films, rentals explained and kept apart from grosses. Next, transcribe the other anniversary-issue lists on MHDL (1949–1964); the page takes each new list as it's added to `data/manual/trade_alltime_lists.csv`.
-- **Blank Check mode (Dec 2026):** marks for every film the podcast covered (the Blank Check wiki's list), a list at `/blankcheck`, and a Box Office Game page for each covered film's opening weekend (the top ten, with hints and the change from last week) (`/game/:titleId`, or any weekend at `/game`). In the mode, a covered film with an opening weekend gets a small question mark after its marks wherever it's listed, linking to its game. The game shows every title and hint; the play-along mode that hid them was taken out (Dec 2026) and may come back. Its taglines, plot summaries and studios come from TMDB once the `TMDB_API_TOKEN` secret is set; the TMDB logo still has to go on the About page before then.
+- **Blank Check mode (Dec 2026):** marks for every film the podcast covered (the Blank Check wiki's list), a list at `/blankcheck`, and a Box Office Game page for each covered film's opening weekend (the top ten, with hints and the change from last week) (`/game/:titleId`, or any weekend at `/game`). Every film page with an opening weekend in our charts links to its game, in the mode or not. The game shows every title and hint; the play-along mode that hid them was taken out (Dec 2026) and may come back. Its taglines, plot summaries and studios come from TMDB once the `TMDB_API_TOKEN` secret is set; the TMDB logo still has to go on the About page before then.
 - **`PULL_TOKEN`:** set the Worker secret so `make pull-data` can copy the live tables for local work.
 - **Look:** keep it plain and real (`docs/DESIGN.md`). New pictures come only from real period clipart, with the source noted in `site/src/assets/icons/README.md`.
 
@@ -58,7 +58,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
   - Live (Dec 2026): `/showdown` sets up to five films' running totals side by side by weeks from their first weekend chart (first year or every run, any measure), with a milestone table and the week each reached $100M, $200M and so on. By calendar date isn't done.
 - Milestone history: who held #1 all-time, and when it changed hands (a "succession of champions" timeline).
-  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date).
+  - Live (Dec 2026): `/champions` lists every all-time #1 by any measure and release years, the date it took over, the film it passed and how long it stayed on top (`champions.sql`, checked against the leaderboard's #1 on every date). A chart above the table draws the record over time, each film's stretch on top in its own colour and named (Dec 2026).
 - Studio, franchise and genre rollups as of a date.
 - Box Office Game–style quiz mode, e.g. "guess the top 5 all-time on July 4, 1993".
 - Shareable permalinks for any view (film + date + measure).

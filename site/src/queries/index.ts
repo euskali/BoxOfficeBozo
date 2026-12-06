@@ -260,7 +260,7 @@ export function blankCheckFilms(): Query {
 
 /** The covered films' episodes, for marking them in Blank Check mode. */
 export function blankCheckMarks(): Query {
-  return { name: 'blank_check_marks', sql: blankCheckMarksSql, params: [], tables: ['blank_check', 'releases', 'titles'] }
+  return { name: 'blank_check_marks', sql: blankCheckMarksSql, params: [], tables: ['blank_check'] }
 }
 
 /**

@@ -88,9 +88,9 @@ own 16 colours. Nothing was redrawn.
 | File | Used for | Size | Original file |
 |---|---|---|---|
 | `clipart/ribbon.gif` | Home directory: Every all-time #1 | 30x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/GOALS/RIBBON1.PCX`, in colour |
-| `clipart/clapper-open.gif` | Home directory: Showdown | 54x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/GRAPHICS/CLAPPER2.PCX` |
+| `clipart/clapper-open.gif` | Not used now (the home directory's Showdown entry until Dec 2026) | 54x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/GRAPHICS/CLAPPER2.PCX` |
 | `clipart/globe.gif` | Home directory: Worldwide box office | 42x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/WRLDMAPS/GLOBE.PCX`, in colour |
-| `clipart/mic.gif` | Home directory: Films covered on Blank Check | 25x52 | Clipart Cornucopia `IMAGES/ELECTRIC/MIC1B4.PCX` (its light grey is paper) |
+| `clipart/mic.gif` | Not used now (the home directory's Blank Check entry until Dec 2026) | 25x52 | Clipart Cornucopia `IMAGES/ELECTRIC/MIC1B4.PCX` (its light grey is paper) |
 | `clipart/camera.gif` | Home directory: Old all-time lists | 80x52 | Clipart Cornucopia `IMAGES/PHOTOGRY/CLAP1A1.PCX` (its light grey is paper) |
 | `clipart/question.gif` | Home directory: The Box Office Game | 53x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/TRAXXPCX/QUEST1.PCX` |
 

@@ -300,6 +300,9 @@ def test_film_gives_the_titles_row_and_latest_totals(con):
         120, None, None, None)
     echo = queries.film(con, "test_echo")
     assert (echo["baseline"], echo["baseline_is_rental"], echo["pre1982_baseline_gross"]) == (True, True, 250)
+    # the opening weekend the game plays: none for Delta (only a re-release charted) or Golf
+    assert [queries.film(con, t)["opening_weekend"] for t in ("test_alpha", "test_charlie", "test_delta", "test_golf")] == [
+        date(1990, 1, 7), date(1991, 1, 6), None, None]
     golf = queries.film(con, "test_golf")  # never charted
     assert (golf["title"], golf["cume_nominal"], golf["first_as_of"]) == ("The Golf Picture", None, None)
     assert queries.film(con, "no_such_title") is None
@@ -447,10 +450,9 @@ def test_blank_check_films_lists_every_episode_with_its_opening(con):
 
 
 def test_blank_check_marks_list_matched_episodes_main_feed_first(con):
-    assert [(r["title_id"], r["episode"], r["feed"], r["has_game"]) for r in queries.blank_check_marks(con)] == [
-        ("test_alpha", "101", "main", True), ("test_charlie", "102", "main", True),
-        ("test_charlie", "SF050", "patreon", True),
-        ("test_delta", "103", "main", False)]  # Delta charted only in a re-release: no opening weekend, no game
+    assert [(r["title_id"], r["episode"], r["feed"]) for r in queries.blank_check_marks(con)] == [
+        ("test_alpha", "101", "main"), ("test_charlie", "102", "main"), ("test_charlie", "SF050", "patreon"),
+        ("test_delta", "103", "main")]
 
 
 def test_game_plays_the_opening_weekend_with_hints(con):

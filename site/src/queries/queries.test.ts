@@ -255,6 +255,14 @@ describe('film pages', () => {
     expect(run(film({ titleId: 'no_such_title' }))).toEqual([])
   })
 
+  it('gives the opening weekend its Box Office Game plays, if it has one', () => {
+    const opening = (id: string) => run(film({ titleId: id }))[0]?.opening_weekend
+    expect(opening('test_alpha')).toBe('1990-01-07')
+    expect(opening('test_charlie')).toBe('1991-01-06')
+    expect(opening('test_delta')).toBeNull() // only a re-release charted
+    expect(opening('test_golf')).toBeNull() // never charted
+  })
+
   it('lists credits, releases and weekends', () => {
     expect(pick(run(filmCredits({ titleId: 'test_charlie' })), 'role', 'billing', 'person_id')).toEqual([
       ['director', null, 'P1'],
@@ -373,11 +381,11 @@ describe('Blank Check mode and the Box Office Game', () => {
   })
 
   it('marks matched episodes, the main feed first', () => {
-    expect(pick(run(blankCheckMarks()), 'title_id', 'episode', 'feed', 'has_game')).toEqual([
-      ['test_alpha', '101', 'main', true],
-      ['test_charlie', '102', 'main', true],
-      ['test_charlie', 'SF050', 'patreon', true],
-      ['test_delta', '103', 'main', false], // only a re-release charted: no opening weekend, no game
+    expect(pick(run(blankCheckMarks()), 'title_id', 'episode', 'feed')).toEqual([
+      ['test_alpha', '101', 'main'],
+      ['test_charlie', '102', 'main'],
+      ['test_charlie', 'SF050', 'patreon'],
+      ['test_delta', '103', 'main'],
     ])
   })
 

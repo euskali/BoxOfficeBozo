@@ -41,7 +41,6 @@ function FeedTable({ feed, rows }: { feed: Feed; rows: Row[] }) {
             <th scope="col" className="num">
               Total gross
             </th>
-            <th scope="col">Game</th>
           </tr>
         </thead>
         <tbody>
@@ -83,7 +82,6 @@ function FeedTable({ feed, rows }: { feed: Feed; rows: Row[] }) {
                   )}
                 </td>
                 <td className="num">{total === null ? '–' : money(total)}</td>
-                <td>{opened && id ? <Link to={`/game/${encodeURIComponent(id)}`}>Play</Link> : ''}</td>
               </tr>
             )
           })}
@@ -123,7 +121,7 @@ export default function BlankCheck() {
         <p>
           Every film on the <a href={`${WIKI}${LIST_PAGE}`}>Blank Check wiki&rsquo;s list</a>, newest episode first,
           with how it opened and what it made. Each film that opened in our charts has a Box Office Game: the top ten
-          of its opening weekend.
+          of its opening weekend, linked from the film&rsquo;s page.
         </p>
         <p>
           Blank Check mode is {on ? 'on' : 'off'}.{' '}

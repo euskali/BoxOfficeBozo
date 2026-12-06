@@ -31,62 +31,6 @@ const BROWSE = [
   { to: '/lists', label: "Variety's all-time list, 1955" },
 ]
 
-/** Newest first; the newest carries the NEW! badge. */
-const NEWS = [
-  {
-    date: 'Dec 5 2026',
-    text: "In Blank Check mode, each film the podcast covered that opened in our charts has a little question mark after its episode marks. It goes straight to that film's Box Office Game, which now shows all the titles and hints.",
-  },
-  {
-    date: 'Dec 5 2026',
-    text: "Top actors count every star now, not just the first four billed. A film counts for everyone its Starring list on Wikipedia names, so big ensemble films count for their whole billed cast. A film with no list counts for its top 10.",
-  },
-  {
-    date: 'Dec 5 2026',
-    text: "Old all-time lists. Variety printed one every January. Its list from 1955 is up, typed in from the old issue: 124 films, with what they had earned in rentals.",
-  },
-  {
-    date: 'Dec 5 2026',
-    text: 'Showdown. Put up to five films side by side and see how their totals grew week by week, with the week each one reached $100M, $200M and so on.',
-  },
-  {
-    date: 'Dec 5 2026',
-    text: 'New page: every film that was #1 all time, and the day the next one passed it. It works by inflation and by tickets too, and for films from any years.',
-  },
-  {
-    date: 'Dec 5 2026',
-    text: "Worldwide grosses. There is a worldwide list, all time and by year since 1989, from Box Office Mojo's worldwide charts in the Wayback Machine. Film pages show it too.",
-  },
-  {
-    date: 'Dec 4 2026',
-    text: 'Blank Check mode. Turn it on in the box at the side and every film the podcast covered gets its episode number, main feed or Patreon. There is a Box Office Game page for each of them too.',
-  },
-  { date: 'Dec 4 2026', text: 'The loading boxes count up in text now, like a download in DOS.' },
-  { date: 'Dec 4 2026', text: 'The buttons and the hit counter at the bottom of the page are gone.' },
-  { date: 'Dec 4 2026', text: 'The name on the sign is in Palatino now, one colour a letter. So are the page titles.' },
-  { date: 'Dec 4 2026', text: 'A new clown on the sign, from the same clipart disc, coloured in MS Paint.' },
-  {
-    date: 'Dec 4 2026',
-    text: 'Real 90s art. The globe, the film strip and the page are the old public domain icons from NCSA Mosaic. The clown on the sign, the trophy, the people, the bag of cash and the pictures on the home page come from two clipart discs from the 90s.',
-  },
-  {
-    date: 'Dec 3 2026',
-    text: "New Data checks page under About. It lists weekends with no chart, running totals that went down, and releases we couldn't match to a film.",
-  },
-  {
-    date: 'Dec 3 2026',
-    text: 'Top billing is fixed. Psycho now starts with Anthony Perkins, and The Hunger Games with Jennifer Lawrence. Billing comes from the Starring lists on Wikipedia.',
-  },
-  {
-    date: 'Dec 3 2026',
-    text: 'Older films are on the lists now. The Sound of Music, The Exorcist, Snow White and about 140 more hits from before 1982 count, along with their re-issues.',
-  },
-  { date: 'Dec 3 2026', text: 'New look. There is a sign out front and the buttons are brighter. The numbers did not change.' },
-  { date: 'Nov 25 2026', text: 'The About page has data notes now. They say where the numbers come from and what is still rough.' },
-  { date: 'Nov 24 2026', text: 'The site is up. Leaderboards, film and people pages, and weekend charts for any date since 1982.' },
-  { date: 'Nov 5 2026', text: 'Site scaffolded. Hello 1999!' },
-]
-
 /** The Blank Check mode switch, with the mode's own pages. */
 function BlankCheckBox() {
   const on = useBlankCheckMode()
@@ -165,13 +109,7 @@ function Sidebar({ search }: { search: boolean }) {
           Site News
         </h2>
         <div className="promo-body">
-          <ul className="side-news">
-            {NEWS.map((n, i) => (
-              <li key={n.text}>
-                <b>{n.date}:</b> {i === 0 && <span className="badge-new">NEW!</span>} {n.text}
-              </li>
-            ))}
-          </ul>
+          <p className="side-news">COMING SOON</p>
         </div>
       </section>
     </aside>
