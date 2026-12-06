@@ -199,7 +199,28 @@ def test_title_grouping_two_first_releases_warns(repo, capsys):
     assert "0 error(s), 1 warning(s)" in out
 
 
-# --- stat695 report ------------------------------------------------------------
+def test_title_dated_long_after_its_first_run_warns(repo, capsys):
+    from boffo_etl.match import TITLE_SCHEMA
+
+    write_tables(repo, CLEAN)
+    site = repo / "site" / "public" / "data"
+    pl.DataFrame([
+        {"release_id": "legacy:a", "title_id": "bb_a", "source_key": "a", "source": "stat695", "is_rerelease": True,
+         "group_source": "auto", "first_weekend": SUN},
+        {"release_id": "legacy:b", "title_id": "bb_b", "source_key": "b", "source": "stat695", "is_rerelease": False,
+         "group_source": "auto", "first_weekend": SUN},
+    ], schema=RELEASE_SCHEMA).write_parquet(site / "releases.parquet")
+    pl.DataFrame([
+        # dated by a new cut eleven years after its re-issue charted
+        {"title_id": "bb_a", "title": "Old Film Redux", "year": 2001},
+        # dated the year after its first run: a limited run before the wide release, allowed
+        {"title_id": "bb_b", "title": "Late Opener", "year": 1991},
+    ], schema=TITLE_SCHEMA).write_parquet(site / "titles.parquet")
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("1 titles are dated more than a year after their first run here, "
+            "e.g. bb_a Old Film Redux (2001): first charted 1990-01-07") in out
+
 
 def report(**kw) -> dict:
     base = {

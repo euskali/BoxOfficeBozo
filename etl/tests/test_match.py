@@ -366,3 +366,18 @@ def test_baseline_titles_join_and_stand_alone(films):
     assert t["tt0120338"]["pre1982_baseline_gross"] == 1.0 and t["tt0120338"]["baseline_is_rental"] is False
     assert (t["tt0031381"]["title"], t["tt0031381"]["year"], t["tt0031381"]["baseline_is_rental"],
             t["tt0031381"]["baseline_source"]) == ("Gone with the Wind", 1939, True, "Test (https://x.y)")
+
+
+def test_titles_an_original_that_charted_after_a_rerelease_is_wikidatas_film(films):
+    # Apocalypse Now: a 1987 re-issue, then Redux (2001), a new cut that isn't marked a re-release.
+    # The film is the 1979 one: Wikidata's label and US date, not Redux's.
+    rels = [{**rel("legacy:gwtw87", "Gone with the Wind (Re-issue)", date(1987, 8, 30), tid="tt0031381",
+                   rerelease=True, label="1987 Re-issue"), "gross": 1},
+            {**rel("legacy:gwtwredux", "Gone with the Wind Redux", date(2001, 8, 5), tid="tt0031381",
+                   release_date=date(2001, 8, 3)), "gross": 2}]
+    assign = {r["release_id"]: match.Assign("tt0031381", "Q1939", "p1237") for r in rels}
+    t = match.build_titles(rels, assign, films, []).to_dicts()
+    assert (t[0]["title"], t[0]["year"], t[0]["release_date"]) == ("Gone with the Wind", 1939, date(1939, 12, 15))
+    # the same original with no earlier re-release keeps its own title and date
+    t = match.build_titles(rels[1:], assign, films, []).to_dicts()
+    assert (t[0]["title"], t[0]["year"], t[0]["release_date"]) == ("Gone with the Wind Redux", 2001, date(2001, 8, 3))

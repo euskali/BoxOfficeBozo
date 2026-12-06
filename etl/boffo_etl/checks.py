@@ -477,6 +477,17 @@ def check_titles() -> list[Issue]:
         if orphan:
             issues.append(Issue("error", name, 0, f"{len(orphan)} titles have neither a release nor a baseline, "
                                 + _examples(orphan, lambda x: x[0])))
+        # A film can't come out after it first charted here. A year's slack allows for a limited
+        # run before the wide release; more usually means the title was dated by a later run (a
+        # new cut or restoration), which puts it in the wrong years on every "released" filter.
+        late = con.execute("""
+            SELECT t.title_id, t.title, t.year, min(r.first_weekend) AS first
+            FROM t JOIN r USING (title_id) GROUP BY ALL
+            HAVING t.year > year(min(r.first_weekend)) + 1 ORDER BY 1""").fetchall()
+        if late:
+            issues.append(Issue("warning", name, 0, f"{len(late)} titles are dated more than a year after their "
+                                "first run here, " + _examples(late, lambda x: f"{x[0]} {x[1]} ({x[2]}): first "
+                                                                f"charted {x[3]}")))
     con.close()
     return issues
 
