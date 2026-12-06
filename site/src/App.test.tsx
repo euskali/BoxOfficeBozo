@@ -55,6 +55,35 @@ describe('Home', () => {
     expect(await screen.findByRole('table', { name: 'Weekend ending Sun Jun 4 1995' }, TIMEOUT)).toBeInTheDocument()
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Last updated:')
   })
+
+  it('lists every section in the directory, each with its picture', () => {
+    renderAt('/')
+    const dir = screen.getByRole('navigation', { name: 'Directory' })
+    const sections = within(dir)
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('.dir-main')?.textContent)
+    expect(sections).toEqual([
+      'All-time leaderboard',
+      'Every all-time #1',
+      'Films A to Z',
+      'Showdown',
+      'People',
+      'Weekend charts',
+      'Worldwide box office',
+      'Old leaderboards',
+      'Films covered on Blank Check',
+      'About the data',
+    ])
+    for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
+    expect(within(dir).getByRole('link', { name: 'Barbie vs Oppenheimer' })).toHaveAttribute(
+      'href',
+      '/showdown?f=tt1517268,tt15398776',
+    )
+    expect(within(dir).getByRole('link', { name: 'Main feed' })).toHaveAttribute(
+      'href',
+      '/blankcheck?feed=main',
+    )
+  })
 })
 
 describe('Leaderboard', () => {

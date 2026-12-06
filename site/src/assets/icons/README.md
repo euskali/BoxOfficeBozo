@@ -55,6 +55,42 @@ outline is transparent.
 Paths in the table are relative to `site/src/assets/`. The discs also hold studio logos and
 cartoon characters (Batman, Ghostbusters, Calvin), which we leave alone.
 
+## From three 90s clipart CD-ROMs on the Internet Archive
+
+The home directory's newer sections use pictures from copies of three CD-ROMs that the Internet
+Archive keeps. Only the pictures used here were downloaded, one file at a time from inside each
+disc image.
+
+- **3003 Color Clip Art Masterpieces** (SoftKey, 1994;
+  [archive.org/details/ClipArtCollection](https://archive.org/details/ClipArtCollection)). Every
+  picture comes as a 16-colour PCX. The disc's manual covers only installing and browsing, and
+  says nothing about using the art.
+- **The Professional Fonts & Clip Art CD-ROM v1.0** (1994;
+  [archive.org/details/the-professional-fonts-clip-art-cd-rom-v-1.0](https://archive.org/details/the-professional-fonts-clip-art-cd-rom-v-1.0)),
+  a disc of BBS shareware packs. The folder our picture is in has a file list and no terms. Some
+  other packs on the disc are shareware that ask you to register if you use their art.
+- **Clipart Cornucopia** (Walnut Creek CDROM, 1994;
+  [archive.org/details/Clip-Art_Cornucopeia_CD-ROM_February_1994](https://archive.org/details/Clip-Art_Cornucopeia_CD-ROM_February_1994)).
+  Its README lets the disc's buyers use the pictures "for their personal and business uses
+  without restriction". We didn't buy the disc.
+
+So none of these is a clear licence for this site either. As with the two discs above, the
+maintainer chose to use a few pictures on this non-commercial fan site, and a
+[takedown request](https://github.com/euskali/BoxOfficeBozo/issues/new?template=takedown.md)
+removes any of them.
+
+The black and white ones were made the same way as the pictures above. The colour ones were cut
+out the same way, and black was shrunk the same way, by how much of each new pixel was black, so
+outlines survive. Every other new pixel took the colour that covered most of it, from the file's
+own 16 colours. Nothing was redrawn.
+
+| File | Used for | Size | Original file |
+|---|---|---|---|
+| `clipart/ribbon.gif` | Home directory: Every all-time #1 | 30x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/GOALS/RIBBON1.PCX`, in colour |
+| `clipart/clapper-open.gif` | Home directory: Showdown | 54x52 | The Professional Fonts & Clip Art CD-ROM `CLP_ART/CLP_PCX/GRAPHICS/CLAPPER2.PCX` |
+| `clipart/globe.gif` | Home directory: Worldwide box office | 42x52 | 3003 Color Clip Art Masterpieces `PC_ART/PCX/WRLDMAPS/GLOBE.PCX`, in colour |
+| `clipart/mic.gif` | Home directory: Films covered on Blank Check | 25x52 | Clipart Cornucopia `IMAGES/ELECTRIC/MIC1B4.PCX` (its light grey is paper) |
+
 ## Our own (hand-made pixel SVGs, 16x16)
 
 `ticket.svg`, `search.svg` and `star.svg`. Nothing uses them yet.

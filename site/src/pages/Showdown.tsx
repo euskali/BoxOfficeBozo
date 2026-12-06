@@ -16,6 +16,8 @@ import {
   MILESTONE_WEEKS,
   parseIds,
   short,
+  SHOWDOWN_EXAMPLES,
+  showdownHref,
   thresholds,
   toRuns,
   upTo,
@@ -27,15 +29,6 @@ import { useCpiDollars, useView } from '../lib/view'
 import { MEASURES, showdown, type Measure } from '../queries'
 
 const ShowdownChart = lazy(() => import('../components/ShowdownChart'))
-
-/** Some match-ups to start from (IMDb ids, as the films' pages use). */
-const EXAMPLES: { label: string; ids: string[] }[] = [
-  { label: 'Titanic vs Avatar vs Star Wars: The Force Awakens', ids: ['tt0120338', 'tt0499549', 'tt2488496'] },
-  { label: 'Barbie vs Oppenheimer', ids: ['tt1517268', 'tt15398776'] },
-  { label: 'E.T. vs Star Wars', ids: ['tt0083866', 'tt0076759'] },
-  { label: "Marvel's The Avengers vs Avengers: Endgame", ids: ['tt0848228', 'tt4154796'] },
-  { label: 'Jurassic World vs Top Gun: Maverick', ids: ['tt0369610', 'tt1745960'] },
-]
 
 function Swatch({ i }: { i: number }) {
   return (
@@ -216,9 +209,9 @@ export default function Showdown() {
         <>
           <h2 className="sub-bar">Some to try</h2>
           <ul className="dot-list">
-            {EXAMPLES.map((e) => (
+            {SHOWDOWN_EXAMPLES.map((e) => (
               <li key={e.label}>
-                <Link to={`/showdown?f=${e.ids.join(',')}`}>{e.label}</Link>
+                <Link to={showdownHref(e.ids)}>{e.label}</Link>
               </li>
             ))}
           </ul>
