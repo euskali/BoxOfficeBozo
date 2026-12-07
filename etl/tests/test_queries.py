@@ -20,7 +20,8 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
-         "list_champions", "studio_totals", "studio", "studio_releases")
+         "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
+         "company_films", "film_companies")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -429,12 +430,14 @@ def test_checks_unmatched_lists_biggest_first(con):
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
     from boffo_etl import cume, studios, trade_lists
-    from boffo_etl.sources import blank_check, tmdb, worldwide
+    from boffo_etl.sources import blank_check, credits, tmdb, worldwide
     optional = queries.optional_tables()
-    assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios"}
+    assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
+                             "companies", "title_companies"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
-                         ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA)):
+                         ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
+                         ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -644,6 +647,48 @@ def test_studio_releases_rank_its_releases_on_a_date(con):
     assert [(r["release_id"], r["value"]) for r in early] == [("rel_bravo", 200), ("rel_india", 55)]
     assert [r["release_id"] for r in queries.studio_releases(con, "imaginary-films", "1995-06-04", "cpi",
                                                              limit=1, offset=1)] == ["rel_bravo"]
+
+
+# --- production companies ---------------------------------------------------------------------
+
+def test_company_totals_add_up_each_companys_films_on_a_date(con):
+    def board(day, measure="nominal"):
+        return [(r["rank"], r["company_id"], r["name"], r["value"], r["films"], r["peers"])
+                for r in queries.company_totals(con, day, measure)]
+    assert board("1981-12-31") == []
+    assert board("1982-01-01") == [(1, "C2", "Test Productions Two", 250, 1, 1)]  # echo's baseline
+    assert board("1990-01-07") == [(1, "C2", "Test Productions Two", 250, 1, 2),
+                                   (2, "C1", "Test Productions One", 100, 1, 2)]
+    assert board("1991-01-13") == [(1, "C1", "Test Productions One", 700, 2, 2),
+                                   (2, "C2", "Test Productions Two", 650, 2, 2)]
+    # A co-production (bravo) counts in full for both; golf never charted; charlie has no company.
+    assert board("1995-06-04") == [(1, "C2", "Test Productions Two", 1650, 3, 3),
+                                   (2, "C1", "Test Productions One", 700, 2, 3), (3, "C3", None, 120, 1, 3)]
+    assert [(r["company_id"], r["value"]) for r in queries.company_totals(con, "1995-06-04", "cpi")] == [
+        ("C2", pytest.approx(1660.0)), ("C1", pytest.approx(810.0))]  # foxtrot has no CPI dollars
+    assert queries.company_rank(con, "C1", "1995-06-04", "nominal")["rank"] == 2
+    assert queries.company_rank(con, "C3", "1995-06-04", "cpi") is None
+    assert [r["company_id"] for r in queries.company_totals(con, "1995-06-04", "nominal", limit=1, offset=1)] == ["C1"]
+
+
+def test_company_and_its_films_on_a_date(con):
+    assert queries.company(con, "C1") == {"company_id": "C1", "name": "Test Productions One", "films": 3}
+    assert queries.company(con, "C9") is None
+    rows = queries.company_films(con, "C2", "1995-06-04", "nominal")
+    assert [(r["rank"], r["title_id"], r["value"], r["baseline"], r["baseline_is_rental"], r["matching"])
+            for r in rows] == [(1, "test_delta", 1000, False, None, 3), (2, "test_bravo", 400, False, None, 3),
+                               (3, "test_echo", 250, True, True, 3)]
+    assert [(r["title_id"], r["value"]) for r in queries.company_films(con, "C1", "1990-01-07", "nominal")] == [
+        ("test_alpha", 100)]
+    assert [r["title_id"] for r in queries.company_films(con, "C2", "1995-06-04", "nominal", limit=1, offset=2)] == [
+        "test_echo"]
+
+
+def test_a_films_production_companies(con):
+    assert queries.film_companies(con, "test_bravo") == [{"company_id": "C1", "name": "Test Productions One"},
+                                                         {"company_id": "C2", "name": "Test Productions Two"}]
+    assert queries.film_companies(con, "test_foxtrot") == [{"company_id": "C3", "name": None}]
+    assert queries.film_companies(con, "test_charlie") == []
 
 
 def test_the_chart_and_film_pages_get_each_distributors_studio(con):

@@ -4,6 +4,7 @@ import About from './pages/About'
 import BlankCheck from './pages/BlankCheck'
 import Champions from './pages/Champions'
 import Checks from './pages/Checks'
+import Company from './pages/Company'
 import Film from './pages/Film'
 import Films from './pages/Films'
 import Game from './pages/Game'
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="person/:personId" element={<Person />} />
         <Route path="studios" element={<Studios />} />
         <Route path="studio/:studioId" element={<Studio />} />
+        <Route path="company/:companyId" element={<Company />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />
