@@ -231,9 +231,9 @@ export function companyRank(o: { companyId: string; asOf: Day; measure: Measure 
   return companyTotals({ ...o, limit: 1, offset: 0 })
 }
 
-/** A production company and how many films it's credited on (company.sql). */
+/** A production company and how many films it's credited on, then its namesakes (company.sql). */
 export function company(o: { companyId: string }): Query {
-  return { name: 'company', sql: companySql, params: [o.companyId], tables: ['companies', 'title_companies'] }
+  return { name: 'company', sql: companySql, params: [o.companyId], tables: ['companies', 'title_companies', 'titles'] }
 }
 
 /** A production company's films with their totals on a date, biggest first (company_films.sql). */
@@ -270,7 +270,12 @@ export function filmCredits(o: { titleId: string }): Query {
 
 /** A film's production companies (film_companies.sql). */
 export function filmCompanies(o: { titleId: string }): Query {
-  return { name: 'film_companies', sql: filmCompaniesSql, params: [o.titleId], tables: ['title_companies', 'companies'] }
+  return {
+    name: 'film_companies',
+    sql: filmCompaniesSql,
+    params: [o.titleId],
+    tables: ['title_companies', 'companies', 'titles'],
+  }
 }
 
 export function filmReleases(o: { titleId: string }): Query {

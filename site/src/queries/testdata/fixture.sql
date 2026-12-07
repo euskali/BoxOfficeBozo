@@ -44,6 +44,9 @@
 --               Fictional 600 (720, 270), 2 films
 -- Production companies (title_companies): C1 "Test Productions One" made alpha, bravo and golf; C2
 -- "Test Productions Two" made bravo, delta and echo; C3 (no name) made foxtrot; charlie has none.
+-- Namesakes, with no charted films: C4 "Test Productions Two" made hotel (films 1997, C2's are
+-- 1975-1995); C5 and C6 "Test Productions One" made golf (both 1996, so only their IDs differ;
+-- C1's are 1990-1996).
 -- Company totals, from the films' totals above:
 --   1990-01-07  C2 250, C1 100                               [C2 1, C1 2]
 --   1991-01-13  C1 700, C2 650                               [C1 1, C2 2]
@@ -229,9 +232,11 @@ INSERT INTO studios VALUES
 
 CREATE TABLE companies (company_id VARCHAR, name VARCHAR);
 INSERT INTO companies VALUES
-    ('C1', 'Test Productions One'), ('C2', 'Test Productions Two'), ('C3', NULL);
+    ('C1', 'Test Productions One'), ('C2', 'Test Productions Two'), ('C3', NULL),
+    ('C4', 'Test Productions Two'), ('C5', 'Test Productions One'), ('C6', 'Test Productions One');
 
 CREATE TABLE title_companies (title_id VARCHAR, company_id VARCHAR);
 INSERT INTO title_companies VALUES
     ('test_alpha', 'C1'), ('test_bravo', 'C1'), ('test_bravo', 'C2'), ('test_delta', 'C2'),
-    ('test_echo', 'C2'), ('test_foxtrot', 'C3'), ('test_golf', 'C1');
+    ('test_echo', 'C2'), ('test_foxtrot', 'C3'), ('test_golf', 'C1'), ('test_hotel', 'C4'),
+    ('test_golf', 'C5'), ('test_golf', 'C6');

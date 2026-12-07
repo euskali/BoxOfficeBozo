@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { FilmLink, num, str } from '../components/Cells'
+import { CompanyLink, companyNote, companyYears, FilmLink, num, str } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -22,7 +22,9 @@ export default function Company() {
   const { asOf, latest, error: latestError } = useAsOf()
   const cpi = useCpiDollars(cpiBasis, asOf)
   const companyQ = useQuery(company({ companyId }))
-  const c = companyQ.rows?.[0]
+  const c = companyQ.rows?.find((r) => r.company_id === companyId)
+  const namesakes = companyQ.rows?.filter((r) => r.company_id !== companyId) ?? []
+  const years = c ? companyYears(c) : null
   const rankQ = useQuery(asOf && c ? companyRank({ companyId, asOf, measure }) : null)
   const films = useQuery(
     asOf && c ? companyFilms({ companyId, asOf, measure, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }) : null,
@@ -65,9 +67,21 @@ export default function Company() {
           <p className="text-small">
             <a href={`https://www.wikidata.org/wiki/${companyId}`}>Wikidata {companyId}</a>
             {' · '}
-            credited on {credited} film{credited === 1 ? '' : 's'} here
+            credited on {credited} film{credited === 1 ? '' : 's'} here{years && (years.includes('–') ? `, from ${years.replace('–', ' to ')}` : `, in ${years}`)}
             {str(c.name) === null && ' · Wikidata has no English name for it'}
           </p>
+          {namesakes.length > 0 && (
+            <p className="text-small">
+              Not to be mixed up with{' '}
+              {namesakes.map((n, i) => (
+                <span key={String(n.company_id)}>
+                  {i > 0 && (i === namesakes.length - 1 ? ' or ' : ', ')}
+                  <CompanyLink id={n.company_id} name={n.name} note={companyNote(n)} />
+                </span>
+              ))}
+              : Wikidata has {namesakes.length === 1 ? 'another company' : 'other companies'} by this name.
+            </p>
+          )}
 
           {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} /> : <ControlsSlot />}
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { CompanyLink, FilmLink, num, PersonLink, str, StudioLink } from '../components/Cells'
+import { CompanyLink, companyNote, FilmLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -82,7 +82,7 @@ function Facts({
     ['Distributor', <StudioLink id={f.studio_id} name={f.distributor} />],
     [
       companies?.length === 1 ? 'Production company' : 'Production companies',
-      companies === undefined ? '…' : companies.length ? companies.map((c, i) => <span key={String(c.company_id)}>{i > 0 && ', '}<CompanyLink id={c.company_id} name={c.name} /></span>) : '–',
+      companies === undefined ? '…' : companies.length ? companies.map((c, i) => <span key={String(c.company_id)}>{i > 0 && ', '}<CompanyLink id={c.company_id} name={c.name} note={companyNote(c)} /></span>) : '–',
     ],
     ['Genre', str(f.genres) ?? '–'],
     ['Rating', str(f.mpaa) ?? '–'],

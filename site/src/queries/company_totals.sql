@@ -12,6 +12,9 @@
 -- sum, over its films, of each film's latest total on or before the date (leaderboard.sql's
 -- value, found the same way, as person_totals.sql adds up a career). `films` counts those
 -- films. Ties share a rank.
+--
+-- first_year and last_year span the company's films here (any date). shared_name: another company
+-- has the same name; same_years: one of those has the same span too, so only the ID tells them apart.
 WITH latest AS (
     SELECT title_id,
            CASE CAST($2 AS VARCHAR)
@@ -38,10 +41,26 @@ totals AS (
 ranked AS (
     SELECT *, RANK() OVER (ORDER BY value DESC) AS rank, count(*) OVER () AS peers
     FROM totals
+),
+-- Companies that share a name (Wikidata has two "Warner Bros. Pictures"), with the years of each
+-- one's films here, which tell them apart unless they're the same too.
+known AS (
+    SELECT c.company_id, c.name, min(t.year) AS first_year, max(t.year) AS last_year
+    FROM companies AS c
+    LEFT JOIN title_companies AS tc USING (company_id)
+    LEFT JOIN titles AS t USING (title_id)
+    GROUP BY c.company_id, c.name
+),
+told AS (
+    SELECT *,
+           name IS NOT NULL AND count(*) OVER (PARTITION BY name) > 1 AS shared_name,
+           name IS NOT NULL AND count(*) OVER (PARTITION BY name, first_year, last_year) > 1 AS same_years
+    FROM known
 )
-SELECT r.rank, r.company_id, c.name, r.value, r.films, r.peers
+SELECT r.rank, r.company_id, c.name, r.value, r.films, r.peers, c.first_year, c.last_year, c.shared_name,
+       c.same_years
 FROM ranked AS r
-LEFT JOIN companies AS c USING (company_id)
+LEFT JOIN told AS c USING (company_id)
 WHERE CAST($5 AS VARCHAR) IS NULL OR r.company_id = CAST($5 AS VARCHAR)
 ORDER BY r.rank, r.company_id
 LIMIT CAST($3 AS BIGINT) OFFSET CAST($4 AS BIGINT)

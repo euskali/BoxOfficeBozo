@@ -21,9 +21,33 @@ export function PersonLink({ id, name }: { id: unknown; name: unknown }) {
   return <Link to={`/person/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
 }
 
+/** The years of a company's films here: "1941–2022", or one year. */
+export function companyYears(r: Row): string | null {
+  const a = num(r.first_year)
+  const b = num(r.last_year)
+  if (a === null || b === null) return null
+  return a === b ? String(a) : `${a}–${b}`
+}
+
+/**
+ * What tells a production company from another with the same name (Wikidata has two "Warner Bros.
+ * Pictures"): the years of its films here, or its Wikidata ID when those match too. Null for a
+ * name no other company has.
+ */
+export function companyNote(r: Row): string | null {
+  if (r.shared_name !== true) return null
+  const years = companyYears(r)
+  return r.same_years === true || !years ? `Wikidata ${String(r.company_id)}` : `films ${years}`
+}
+
 /** A production company, linked to its page (named by its Wikidata ID when it has no name). */
-export function CompanyLink({ id, name }: { id: unknown; name: unknown }) {
-  return <Link to={`/company/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
+export function CompanyLink({ id, name, note }: { id: unknown; name: unknown; note?: string | null }) {
+  return (
+    <>
+      <Link to={`/company/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
+      {note && <span className="text-muted"> ({note})</span>}
+    </>
+  )
 }
 
 /** A distributor as charted, linked to the studio it counts toward (plain text without one). */

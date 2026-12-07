@@ -265,12 +265,15 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "titles": pl.DataFrame(titles, schema=TITLE_SCHEMA),
         "people": pl.DataFrame(people, schema=PEOPLE_SCHEMA),
         "credits": pl.DataFrame(credits, schema=CREDITS_SCHEMA),
-        # Production companies: one for every sample film, and a second for every fourth.
-        "companies": pl.DataFrame([{"company_id": f"sample_c{k}", "name": n} for k, n in enumerate(COMPANIES)],
+        # Production companies: one for every sample film, and a second for every fourth. The last
+        # shares the first one's name and makes some later films (Wikidata has such namesakes).
+        "companies": pl.DataFrame([{"company_id": f"sample_c{k}", "name": n} for k, n in enumerate(COMPANIES)]
+                                  + [{"company_id": f"sample_c{len(COMPANIES)}", "name": COMPANIES[0]}],
                                   schema=COMPANIES_SCHEMA),
         "title_companies": pl.DataFrame(
             [{"title_id": f"sample_{i:03d}", "company_id": f"sample_c{k}"} for i in range(FILMS)
-             for k in sorted({i % len(COMPANIES), *([(i * 3 + 1) % len(COMPANIES)] if i % 4 == 0 else [])})],
+             for k in sorted({i % len(COMPANIES), *([(i * 3 + 1) % len(COMPANIES)] if i % 4 == 0 else [])})]
+            + [{"title_id": f"sample_{i:03d}", "company_id": f"sample_c{len(COMPANIES)}"} for i in range(150, FILMS, 10)],
             schema=TITLE_COMPANIES_SCHEMA),
         "cpi": pl.DataFrame([{"month": m, "cpi": v, "is_interpolated": False} for m, v in cpi.items()], schema=CPI_SCHEMA),
         "ticket_prices": pl.DataFrame([{"year": y, "avg_price": p, "source": NOTE, "is_interpolated": False}

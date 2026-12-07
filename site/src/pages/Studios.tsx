@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
-import { CompanyLink, num, StudioLink } from '../components/Cells'
+import { CompanyLink, companyNote, num, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
@@ -115,7 +115,7 @@ export default function Studios() {
                         <td className="num">{num(r.rank)}</td>
                         <th scope="row">
                           {r.company_id !== undefined ? (
-                            <CompanyLink id={r.company_id} name={r.name} />
+                            <CompanyLink id={r.company_id} name={r.name} note={companyNote(r)} />
                           ) : (
                             <StudioLink id={r.studio_id} name={r.studio} />
                           )}

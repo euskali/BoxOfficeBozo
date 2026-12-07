@@ -664,6 +664,10 @@ def test_company_totals_add_up_each_companys_films_on_a_date(con):
     # A co-production (bravo) counts in full for both; golf never charted; charlie has no company.
     assert board("1995-06-04") == [(1, "C2", "Test Productions Two", 1650, 3, 3),
                                    (2, "C1", "Test Productions One", 700, 2, 3), (3, "C3", None, 120, 1, 3)]
+    # Namesakes carry the years of their films (any date), to tell them apart.
+    assert [(r["company_id"], r["first_year"], r["last_year"], r["shared_name"], r["same_years"])
+            for r in queries.company_totals(con, "1995-06-04", "nominal")] == [
+        ("C2", 1975, 1995, True, False), ("C1", 1990, 1996, True, False), ("C3", 1993, 1993, False, False)]
     assert [(r["company_id"], r["value"]) for r in queries.company_totals(con, "1995-06-04", "cpi")] == [
         ("C2", pytest.approx(1660.0)), ("C1", pytest.approx(810.0))]  # foxtrot has no CPI dollars
     assert queries.company_rank(con, "C1", "1995-06-04", "nominal")["rank"] == 2
@@ -672,8 +676,13 @@ def test_company_totals_add_up_each_companys_films_on_a_date(con):
 
 
 def test_company_and_its_films_on_a_date(con):
-    assert queries.company(con, "C1") == {"company_id": "C1", "name": "Test Productions One", "films": 3}
-    assert queries.company(con, "C9") is None
+    assert [(r["company_id"], r["name"], r["films"], r["first_year"], r["last_year"], r["shared_name"],
+             r["same_years"]) for r in queries.company(con, "C1")] == [
+        ("C1", "Test Productions One", 3, 1990, 1996, True, False),  # then its namesakes
+        ("C5", "Test Productions One", 1, 1996, 1996, True, True), ("C6", "Test Productions One", 1, 1996, 1996, True, True)]
+    assert [r["company_id"] for r in queries.company(con, "C6")] == ["C6", "C1", "C5"]
+    assert [(r["company_id"], r["shared_name"]) for r in queries.company(con, "C3")] == [("C3", False)]
+    assert queries.company(con, "C9") == []
     rows = queries.company_films(con, "C2", "1995-06-04", "nominal")
     assert [(r["rank"], r["title_id"], r["value"], r["baseline"], r["baseline_is_rental"], r["matching"])
             for r in rows] == [(1, "test_delta", 1000, False, None, 3), (2, "test_bravo", 400, False, None, 3),
@@ -685,9 +694,13 @@ def test_company_and_its_films_on_a_date(con):
 
 
 def test_a_films_production_companies(con):
-    assert queries.film_companies(con, "test_bravo") == [{"company_id": "C1", "name": "Test Productions One"},
-                                                         {"company_id": "C2", "name": "Test Productions Two"}]
-    assert queries.film_companies(con, "test_foxtrot") == [{"company_id": "C3", "name": None}]
+    assert [(r["company_id"], r["name"]) for r in queries.film_companies(con, "test_bravo")] == [
+        ("C1", "Test Productions One"), ("C2", "Test Productions Two")]
+    assert [(r["company_id"], r["name"], r["shared_name"]) for r in queries.film_companies(con, "test_foxtrot")] == [
+        ("C3", None, False)]
+    assert [(r["company_id"], r["first_year"], r["last_year"], r["same_years"])
+            for r in queries.film_companies(con, "test_golf")] == [
+        ("C1", 1990, 1996, False), ("C5", 1996, 1996, True), ("C6", 1996, 1996, True)]
     assert queries.film_companies(con, "test_charlie") == []
 
 
