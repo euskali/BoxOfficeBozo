@@ -304,6 +304,9 @@ def test_film_gives_the_titles_row_and_latest_totals(con):
     # the opening weekend the game plays: none for Delta (only a re-release charted) or Golf
     assert [queries.film(con, t)["opening_weekend"] for t in ("test_alpha", "test_charlie", "test_delta", "test_golf")] == [
         date(1990, 1, 7), date(1991, 1, 6), None, None]
+    # the last chart of its first run (the time machine's link): none without an original release
+    assert [queries.film(con, t)["first_run_end"] for t in ("test_alpha", "test_charlie", "test_delta", "test_golf")] == [
+        date(1990, 1, 14), date(1991, 1, 13), None, None]
     golf = queries.film(con, "test_golf")  # never charted
     assert (golf["title"], golf["cume_nominal"], golf["first_as_of"]) == ("The Golf Picture", None, None)
     assert queries.film(con, "no_such_title") is None
