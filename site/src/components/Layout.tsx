@@ -25,6 +25,7 @@ const BROWSE = [
   { to: '/worldwide', label: 'Worldwide all time' },
   { to: '/people', label: 'Top directors' },
   { to: '/people?role=actor', label: 'Top actors' },
+  { to: '/studios', label: 'Top studios' },
   { to: '/weekend', label: 'Latest weekend chart' },
   { to: '/showdown', label: 'Showdown: films side by side' },
   { to: '/films', label: 'Films A to Z' },

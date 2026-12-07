@@ -82,6 +82,13 @@ Cite each row to one of these, with the table and page. Don't transcribe Box Off
 - **Re-issues** (`title_groups.csv`): a release summary links each re-issue to its page id. Where our charts carry one as a title of its own (Snow White's 1983, 1987 and 1993 re-issues, Gone with the Wind's 1998), a row joins it to the film and cites the summary; a row with a label also marks a run the build took for the original (Apocalypse Now Redux, which dated the film 2001).
 - Grosses only, never rentals, from these pages. Rentals from the trades need `is_rental=true`.
 
+### Studio groupings (`distributor_groups.csv`)
+Each row says a distributor name counts toward another studio's total on `/studios`, and cites why:
+- **A rename:** Variety's report of it, with its date, read in the Wayback Machine's copy, or on variety.com where the Wayback Machine has none (Twentieth Century Fox to 20th Century Studios in 2020). Variety is a citation-only source in `site/src/sources.json`, so the About page and footer credit it; a rename Variety didn't report needs another credited source. Buena Vista to Walt Disney Studios Motion Pictures cites Box Office Mojo instead, which credits Buena Vista's films to the new name.
+- **A short form on the old charts, or another spelling on the new site:** Box Office Mojo's own title page for a big film charted under that name, archived on the Wayback Machine (never the live site), naming the company it credits now ("Fox" on the old charts; "Twentieth Century Fox" on Avatar's title page).
+- **A "Distributor (Label)" release on the old charts:** the old site's film page for one, archived on the Wayback Machine, printing it that way ("Distributor: Paramount (DreamWorks)" for Transformers: Revenge of the Fallen). The new site credits some of these films to the label instead.
+- Decided Dec 2026: renames count as one company, mergers don't (20th Century Studios stays apart from Disney, TriStar from Columbia); a "Distributor (Label)" release counts for the distributor; Sony's Columbia names count as one ("Sony / Columbia").
+
 ## Etiquette for anything fetched
 - Fetch **only in CI** (`BOFFO_FETCH=1` in the data build, `.github/workflows/build-data.yml`). Locally the ETL is offline.
 - Cache everything in `data/raw/` (persisted with `actions/cache`) and never re-fetch what's cached.

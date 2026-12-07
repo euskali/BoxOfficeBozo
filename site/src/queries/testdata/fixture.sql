@@ -34,6 +34,14 @@
 -- 1000, charlie 450; the unmatched yearly film isn't in it.
 -- Trade lists: Test Weekly's lists of 1980-01-02 (3 films: echo 1st, an old picture no film
 -- matched, and one matched to a film with no page here) and 1970-01-07 (echo alone). All rentals.
+-- Studios: Fictional Pictures released alpha and charlie; Imaginary Films released bravo and
+-- delta, and counts Nowhere Films (india's distributor) as one of its names. release_cume has each
+-- release's running totals (india's too). Studio totals, nominal (CPI dollars, admissions):
+--   1990-01-07  Fictional 100, Imaginary 60                  [Fictional 1, Imaginary 2]
+--   1991-01-06  Fictional 350, Imaginary 255
+--   1991-01-13  Fictional 600, Imaginary 455
+--   1995-06-04  Imaginary 1455 (1142.5, 437.5), 3 films      [Imaginary 1, Fictional 2]
+--               Fictional 600 (720, 270), 2 films
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -190,3 +198,24 @@ INSERT INTO trade_lists VALUES
      'A fictional citation, p. 7', NULL, NULL, NULL, NULL, 'unmatched'),
     ('Test Weekly', DATE '1965-01-06', 'All-Time Test Champs', 1, 'The Old Test Picture', 'Imag', 1950, 110, true, false,
      'A fictional citation, p. 8', NULL, NULL, NULL, NULL, 'unmatched');
+
+CREATE TABLE release_cume (release_id VARCHAR, as_of DATE, cume_nominal BIGINT, cume_cpi DOUBLE,
+                           cume_admissions DOUBLE);
+INSERT INTO release_cume VALUES
+    ('rel_alpha', DATE '1990-01-07', 100, 150.0, 50.0),
+    ('rel_alpha', DATE '1990-01-14', 300, 450.0, 150.0),
+    ('rel_india', DATE '1990-01-07', 60, 90.0, 30.0),
+    ('rel_india', DATE '1990-01-14', 55, 82.5, 27.5),
+    ('rel_bravo', DATE '1991-01-06', 200, 180.0, 80.0),
+    ('rel_bravo', DATE '1991-01-13', 400, 360.0, 160.0),
+    ('rel_charlie', DATE '1991-01-06', 50, 45.0, 20.0),
+    ('rel_charlie', DATE '1991-01-13', 300, 270.0, 120.0),
+    ('rel_delta', DATE '1995-06-04', 1000, 700.0, 250.0);
+
+CREATE TABLE studios (distributor VARCHAR, studio_id VARCHAR, studio VARCHAR, source VARCHAR,
+                      source_url VARCHAR);
+INSERT INTO studios VALUES
+    ('Fictional Pictures', 'fictional-pictures', 'Fictional Pictures', NULL, NULL),
+    ('Imaginary Films', 'imaginary-films', 'Imaginary Films', NULL, NULL),
+    ('Nowhere Films', 'imaginary-films', 'Imaginary Films', 'A fictional citation, p. 3',
+     'https://example.invalid/p3');

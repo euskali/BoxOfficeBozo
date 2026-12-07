@@ -201,6 +201,21 @@ def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
     return out
 
 
+def _group_row(row: Row) -> str | None:
+    if row["name"].strip() == row["studio"].strip():
+        return "name and studio are the same: a name counts toward its own studio without a row"
+    return None
+
+
+def _distributor_groups(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
+    """A studio isn't itself a name grouped into another studio: every row points straight at
+    the studio its name counts toward, never through another row."""
+    grouped = {row["name"].strip(): line for line, row in rows}
+    return [(line, f"studio {row['studio'].strip()!r} is itself grouped into another studio (line "
+                   f"{grouped[row['studio'].strip()]}): point this row at that studio")
+            for line, row in rows if row["studio"].strip() in grouped]
+
+
 def _baseline_pk(row: Row) -> tuple:
     qid = row.get("wikidata_qid", "").strip()
     if qid:
@@ -291,6 +306,21 @@ SCHEMAS: dict[str, Schema] = {
             "(publication, list_date, list_title, rank)",
             (_alltime_row, _check_source, _check_source_url),
             (_alltime_lists,),
+        ),
+        Schema(
+            # Distributor names that count toward another studio's total (boffo_etl/studios.py):
+            # one company across its renames ("Buena Vista" is Walt Disney Studios Motion
+            # Pictures), the old charts' short forms ("Universal") and their "Distributor (Label)"
+            # releases ("Paramount (DreamWorks)" is Paramount's). name is spelled as the releases
+            # have it; a name with no row is a studio of its own.
+            "distributor_groups.csv",
+            ("name", "studio", "source", "source_url", "notes"),
+            ("name", "studio", "source"),
+            {c: "str" for c in ("name", "studio", "source", "source_url", "notes")},
+            lambda r: (r["name"].strip(),),
+            "name",
+            (_group_row, _check_source, _check_source_url),
+            (_distributor_groups,),
         ),
         Schema(
             "title_groups.csv",

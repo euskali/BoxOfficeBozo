@@ -67,13 +67,15 @@ def test_full_build_from_cached_rda(repo, monkeypatch, capsys):
     assert "step credits: running" in out and "no titles are matched to Wikidata items" in out
     # M5 needs the cpi step's table, which offline isn't there.
     assert "step cume: skipped, data/build/cpi.parquet is missing" in out
+    # The studios need only the releases: each distributor is a studio of its own here.
+    assert "step studios: running" in out
 
     site = repo / "site/public/data"
     snaps = pl.read_parquet(site / "snapshots.parquet")
     assert snaps.height == 4 and set(snaps["source"]) == {"stat695"}
     assert pl.read_parquet(site / "releases.parquet").height == 2
     tables = {t["name"]: t for t in json.loads((site / "manifest.json").read_text())["tables"]}
-    assert set(tables) == {"snapshots", "releases", "titles"}
+    assert set(tables) == {"snapshots", "releases", "titles", "studios"}
     assert tables["snapshots"]["rows"] == 4 and len(tables["snapshots"]["sha256"]) == 64
     # No Wikidata snapshot offline: every release keeps its provisional id, and says so.
     rels = pl.read_parquet(site / "releases.parquet")

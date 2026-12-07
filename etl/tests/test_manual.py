@@ -121,6 +121,26 @@ def test_id_override_and_groups(repo):
     assert errors(validate_manual_dir(repo / "data" / "manual"))
 
 
+def test_distributor_group_rules(repo):
+    manual = repo / "data" / "manual"
+    write(repo, "distributor_groups.csv", "Buena Vista,Walt Disney Studios Motion Pictures,A trade report,https://example.org,",
+          "Fox,20th Century Studios,A capture,,")
+    assert validate_manual_dir(manual) == []
+    assert [r["studio"] for r in load_manual("distributor_groups.csv", manual)] == [
+        "Walt Disney Studios Motion Pictures", "20th Century Studios"]
+    for bad in ("Fox,Fox,Cite,,",  # a name and its own studio
+                "Fox,20th Century Studios,,,",  # no source
+                "Fox,20th Century Studios,TODO,,"):
+        write(repo, "distributor_groups.csv", bad)
+        assert errors(validate_manual_dir(manual)), bad
+    # Each row points straight at its studio, never through another grouped name.
+    write(repo, "distributor_groups.csv", "Fox,Twentieth Century Fox,Cite,,",
+          "Twentieth Century Fox,20th Century Studios,Cite,,")
+    assert [e.line for e in errors(validate_manual_dir(manual))] == [2]
+    write(repo, "distributor_groups.csv", "Fox,20th Century Studios,Cite,,", "Fox,Fox Searchlight,Cite,,")
+    assert any("duplicate" in e.message for e in errors(validate_manual_dir(manual)))
+
+
 LIST = "Variety,1955-01-05,All-Time Top Grossers"
 
 

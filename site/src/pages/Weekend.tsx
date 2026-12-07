@@ -1,6 +1,6 @@
 import { useId, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { FilmLink, num, str } from '../components/Cells'
+import { FilmLink, num, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { EstimateMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -140,7 +140,9 @@ export default function Weekend() {
                       <td>
                         {str(r.title_id) ? <FilmLink id={r.title_id} title={charted ?? r.title} /> : (charted ?? '–')}
                       </td>
-                      <td>{str(r.distributor) ?? '–'}</td>
+                      <td>
+                        <StudioLink id={r.studio_id} name={r.distributor} />
+                      </td>
                       <td className="num">
                         {num(r.weekend_gross) === null ? '–' : money(num(r.weekend_gross)!)}
                         <EstimateMark estimate={r.is_estimate} />

@@ -21,6 +21,13 @@ export function PersonLink({ id, name }: { id: unknown; name: unknown }) {
   return <Link to={`/person/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
 }
 
+/** A distributor as charted, linked to the studio it counts toward (plain text without one). */
+export function StudioLink({ id, name }: { id: unknown; name: unknown }) {
+  if (name === null || name === undefined) return <>–</>
+  if (id === null || id === undefined) return <>{String(name)}</>
+  return <Link to={`/studio/${encodeURIComponent(String(id))}`}>{String(name)}</Link>
+}
+
 /**
  * A column header that sorts the list by a measure: the current one shows ▼ and aria-sort, the
  * others link to it.

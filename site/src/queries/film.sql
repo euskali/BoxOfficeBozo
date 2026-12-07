@@ -7,8 +7,8 @@
 -- first_as_of / last_as_of are its first and last title_cume dates; baseline says its totals
 -- include a pre-1982 baseline. opening_weekend is the weekend its Box Office Game plays, found as
 -- game.sql finds it: the first chart of its original run, within 10 days of its release date
--- (NULL when it has none, as for a film that opened before 1982). No row when the title doesn't
--- exist.
+-- (NULL when it has none, as for a film that opened before 1982). studio_id is the studio its
+-- distributor counts toward (studios.parquet). No row when the title doesn't exist.
 WITH cume AS (
     SELECT title_id, min(as_of) AS first_as_of, max(as_of) AS last_as_of,
            arg_max_null(cume_nominal, as_of) AS cume_nominal,
@@ -27,7 +27,7 @@ rel AS (
     WHERE title_id = CAST($1 AS VARCHAR)
     GROUP BY title_id
 )
-SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributor, t.genres,
+SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributor, st.studio_id, t.genres,
        t.mpaa, t.pre1982_baseline_gross, t.baseline_is_rental, t.baseline_source,
        c.first_as_of, c.last_as_of, c.cume_nominal, c.cume_cpi, c.cume_admissions, c.baseline,
        r.releases, r.weekends, r.first_weekend, r.last_weekend,
@@ -36,4 +36,5 @@ SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributo
 FROM titles AS t
 LEFT JOIN cume AS c USING (title_id)
 LEFT JOIN rel AS r USING (title_id)
+LEFT JOIN studios AS st ON st.distributor = t.distributor
 WHERE t.title_id = CAST($1 AS VARCHAR)

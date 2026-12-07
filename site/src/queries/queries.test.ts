@@ -37,6 +37,10 @@ import {
   personTotals,
   search,
   listChampions,
+  studio,
+  studioRank,
+  studioReleases,
+  studioTotals,
   tradeList,
   tradeLists,
   weekendChart,
@@ -494,5 +498,40 @@ describe('trade papers’ all-time lists', () => {
       ['1980-01-02', 1, 200, 3, true],
     ])
     expect(run(filmTradeLists('test_alpha'))).toEqual([])
+  })
+})
+
+describe('studios', () => {
+  it('adds up each studio’s releases on a date, a grouped name toward its studio', () => {
+    const board = (asOf: string, measure: 'nominal' | 'cpi' | 'admissions' = 'nominal') =>
+      pick(run(studioTotals({ asOf, measure })), 'rank', 'studio_id', 'value', 'films', 'peers')
+    expect(board('1989-12-31')).toEqual([])
+    expect(board('1990-01-07')).toEqual([
+      [1, 'fictional-pictures', 100, 1, 2],
+      [2, 'imaginary-films', 60, 1, 2],
+    ])
+    expect(board('1995-06-04')).toEqual([
+      [1, 'imaginary-films', 1455, 3, 2],
+      [2, 'fictional-pictures', 600, 2, 2],
+    ])
+    expect(board('1995-06-04', 'cpi').map((r) => r[2])).toEqual([1142.5, 720])
+    expect(board('1995-06-04', 'admissions').map((r) => r[2])).toEqual([437.5, 270])
+    expect(pick(run(studioRank({ studioId: 'imaginary-films', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'names', 'peers')).toEqual([
+      [1, 2, 2],
+    ])
+  })
+
+  it('lists a studio’s names with their sources, and its releases on a date', () => {
+    expect(pick(run(studio({ studioId: 'imaginary-films' })), 'distributor', 'releases', 'first_weekend', 'source')).toEqual([
+      ['Nowhere Films', 1, '1990-01-07', 'A fictional citation, p. 3'],
+      ['Imaginary Films', 2, '1991-01-06', null],
+    ])
+    expect(
+      pick(run(studioReleases({ studioId: 'imaginary-films', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'release_id', 'title', 'value', 'matching'),
+    ).toEqual([
+      [1, 'rel_delta', 'Test Film Delta', 1000, 3],
+      [2, 'rel_bravo', 'Test Film Bravo', 400, 3],
+      [3, 'rel_india', 'Unmatched India Picture', 55, 3],
+    ])
   })
 })

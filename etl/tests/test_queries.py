@@ -20,7 +20,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "checks_missing_weekends", "checks_totals_backward", "checks_unmatched", "blank_check_films",
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
-         "list_champions")
+         "list_champions", "studio_totals", "studio", "studio_releases")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -425,12 +425,13 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
-    from boffo_etl import trade_lists
+    from boffo_etl import cume, studios, trade_lists
     from boffo_etl.sources import blank_check, tmdb, worldwide
     optional = queries.optional_tables()
-    assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists"}
+    assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
-                         ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA)):
+                         ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
+                         ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -593,3 +594,58 @@ def test_film_trade_lists_oldest_first(con):
     assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"], r["is_rental"], r["whole_list"])
             for r in rows] == [("1970-01-07", 1, 120, 1, True, False), ("1980-01-02", 1, 200, 3, True, True)]
     assert queries.film_trade_lists(con, "test_alpha") == []
+
+
+# --- studios -----------------------------------------------------------------------------------
+
+def test_studio_totals_add_up_each_studios_releases_on_a_date(con):
+    def board(day, measure="nominal"):
+        return [(r["rank"], r["studio_id"], r["value"], r["films"], r["peers"])
+                for r in queries.studio_totals(con, day, measure)]
+    assert board("1989-12-31") == []
+    assert board("1990-01-07") == [(1, "fictional-pictures", 100, 1, 2), (2, "imaginary-films", 60, 1, 2)]
+    assert board("1991-01-06") == [(1, "fictional-pictures", 350, 2, 2), (2, "imaginary-films", 255, 2, 2)]
+    assert board("1991-01-13") == [(1, "fictional-pictures", 600, 2, 2), (2, "imaginary-films", 455, 2, 2)]
+    assert board("1995-06-04") == [(1, "imaginary-films", 1455, 3, 2), (2, "fictional-pictures", 600, 2, 2)]
+    assert [(r["studio_id"], r["value"]) for r in queries.studio_totals(con, "1995-06-04", "cpi")] == [
+        ("imaginary-films", pytest.approx(1142.5)), ("fictional-pictures", pytest.approx(720.0))]
+    assert [(r["studio_id"], r["value"]) for r in queries.studio_totals(con, "1995-06-04", "admissions")] == [
+        ("imaginary-films", pytest.approx(437.5)), ("fictional-pictures", pytest.approx(270.0))]
+
+
+def test_studio_totals_count_a_grouped_name_toward_its_studio(con):
+    imaginary = queries.studio_rank(con, "imaginary-films", "1995-06-04", "nominal")
+    assert (imaginary["studio"], imaginary["names"], imaginary["rank"], imaginary["peers"]) == ("Imaginary Films", 2, 1, 2)
+    assert queries.studio_rank(con, "nowhere-films", "1995-06-04", "nominal") is None
+    assert queries.studio_rank(con, "fictional-pictures", "1991-01-13", "nominal")["rank"] == 1
+    page2 = queries.studio_totals(con, "1995-06-04", "nominal", limit=1, offset=1)
+    assert [r["studio_id"] for r in page2] == ["fictional-pictures"]
+
+
+def test_studio_lists_the_names_it_charted_under_with_their_sources(con):
+    rows = queries.studio(con, "imaginary-films")
+    assert [(r["distributor"], r["releases"], r["first_weekend"], r["last_weekend"], r["source"]) for r in rows] == [
+        ("Nowhere Films", 1, date(1990, 1, 7), date(1990, 1, 14), "A fictional citation, p. 3"),
+        ("Imaginary Films", 2, date(1991, 1, 6), date(1995, 6, 4), None)]
+    assert queries.studio(con, "no-such-studio") == []
+
+
+def test_studio_releases_rank_its_releases_on_a_date(con):
+    rows = queries.studio_releases(con, "imaginary-films", "1995-06-04", "nominal")
+    assert [(r["rank"], r["release_id"], r["title"], r["distributor"], r["value"], r["matching"]) for r in rows] == [
+        (1, "rel_delta", "Test Film Delta", "Imaginary Films", 1000, 3),
+        (2, "rel_bravo", "Test Film Bravo", "Imaginary Films", 400, 3),
+        (3, "rel_india", "Unmatched India Picture", "Nowhere Films", 55, 3)]
+    assert (rows[0]["label"], rows[0]["is_rerelease"]) == ("Special Edition", True)
+    early = queries.studio_releases(con, "imaginary-films", "1991-01-06", "nominal")
+    assert [(r["release_id"], r["value"]) for r in early] == [("rel_bravo", 200), ("rel_india", 55)]
+    assert [r["release_id"] for r in queries.studio_releases(con, "imaginary-films", "1995-06-04", "cpi",
+                                                             limit=1, offset=1)] == ["rel_bravo"]
+
+
+def test_the_chart_and_film_pages_get_each_distributors_studio(con):
+    assert [(r["distributor"], r["studio_id"]) for r in queries.weekend_chart(con, "1990-01-07")] == [
+        ("Fictional Pictures", "fictional-pictures"), ("Nowhere Films", "imaginary-films")]
+    assert queries.film(con, "test_bravo")["studio_id"] == "imaginary-films"
+    assert queries.film(con, "test_echo")["studio_id"] is None
+    assert [r["studio_id"] for r in queries.film_releases(con, "test_delta")] == ["imaginary-films"]
