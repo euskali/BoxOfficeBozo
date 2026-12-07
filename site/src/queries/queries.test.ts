@@ -268,6 +268,14 @@ describe('film pages', () => {
     expect(opening('test_golf')).toBeNull() // never charted
   })
 
+  it('gives the last chart of its first run, for the time machine', () => {
+    const end = (id: string) => run(film({ titleId: id }))[0]?.first_run_end
+    expect(end('test_alpha')).toBe('1990-01-14')
+    expect(end('test_charlie')).toBe('1991-01-13')
+    expect(end('test_delta')).toBeNull() // only a re-release charted
+    expect(end('test_golf')).toBeNull() // never charted
+  })
+
   it('lists credits, releases and weekends', () => {
     expect(pick(run(filmCredits({ titleId: 'test_charlie' })), 'role', 'billing', 'person_id')).toEqual([
       ['director', null, 'P1'],

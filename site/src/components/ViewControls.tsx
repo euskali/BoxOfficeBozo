@@ -1,7 +1,7 @@
 import { Fragment, useId, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { addDays, addYears, FIRST_DAY, sundayOnOrBefore } from '../lib/dates'
-import { longDay, MEASURE_NAMES } from '../lib/format'
+import { longDay, MEASURE_NAMES, shortDay } from '../lib/format'
 import { useView, type CpiDollars } from '../lib/view'
 import { MEASURES, type Day } from '../queries'
 
@@ -27,19 +27,29 @@ export function ControlsSlot({ height = 104 }: { height?: number }) {
   return <div className="box controls loading mb-3" style={{ minHeight: height }} aria-hidden="true" />
 }
 
+/** A date worth jumping to from the time machine, such as a film's release date. */
+export interface Jump {
+  label: string
+  day: Day
+}
+
 /**
  * The time machine's controls: a date (snapped back to that weekend's Sunday), steps of a week and
- * a year, and the measure. Everything is a link or a GET-style form, so each view has a URL.
+ * a year, any dates to jump straight to, and the measure. Everything is a link or a GET-style
+ * form, so each view has a URL.
  */
 export default function ViewControls({
   asOf,
   latest,
   measures = true,
   cpi,
+  jumps = [],
   children,
 }: {
   asOf: Day
   latest: Day
+  /** Dates to jump to, such as a film's release date; any outside the charts are left out. */
+  jumps?: Jump[]
   /** Show the measure switch. */
   measures?: boolean
   /** Show the CPI basis switch (when the measure is CPI). */
@@ -59,6 +69,7 @@ export default function ViewControls({
   }
 
   const at = (d: Day) => (d >= latest ? null : d < FIRST_DAY ? FIRST_DAY : d)
+  const shown = jumps.filter((j) => j.day >= FIRST_DAY && j.day < latest)
   const steps = [
     { label: '« 1 yr', more: 'earlier', day: addYears(asOf, -1), ok: asOf > FIRST_DAY },
     { label: '‹ 1 wk', more: 'earlier', day: addDays(asOf, -7), ok: asOf > FIRST_DAY },
@@ -106,6 +117,24 @@ export default function ViewControls({
         Showing: <b>{longDay(asOf)}</b>
         {asOf === latest && <span className="text-muted"> (latest weekend in the data)</span>}
       </p>
+      {shown.length > 0 && (
+        <nav aria-label="Jump to" className="mt-1">
+          <span className="font-bold">Jump to:</span>{' '}
+          {shown.map((j, i) => (
+            <Fragment key={j.label}>
+              {i > 0 && <span aria-hidden="true"> | </span>}
+              {j.day === asOf ? (
+                <b aria-current="true" className="current-choice">
+                  {j.label}
+                </b>
+              ) : (
+                <Link to={link({ date: at(j.day) })}>{j.label}</Link>
+              )}{' '}
+              <span className="text-muted">({shortDay(j.day)})</span>
+            </Fragment>
+          ))}
+        </nav>
+      )}
       {measures && (
         <nav aria-label="Measure" className="mt-2">
           <span className="font-bold">Measure:</span>{' '}

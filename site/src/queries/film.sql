@@ -7,8 +7,11 @@
 -- first_as_of / last_as_of are its first and last title_cume dates; baseline says its totals
 -- include a pre-1982 baseline. opening_weekend is the weekend its Box Office Game plays, found as
 -- game.sql finds it: the first chart of its original run, within 10 days of its release date
--- (NULL when it has none, as for a film that opened before 1982). studio_id is the studio its
--- distributor counts toward (studios.parquet). No row when the title doesn't exist.
+-- (NULL when it has none, as for a film that opened before 1982). first_run_end is the last chart of
+-- its first run: the last weekend of its earliest release that isn't a re-release, if that release
+-- began within a year of its release date (a run carried into 1982 counts; a re-issue charted
+-- decades later doesn't). studio_id is the studio its distributor counts toward (studios.parquet).
+-- No row when the title doesn't exist.
 WITH cume AS (
     SELECT title_id, min(as_of) AS first_as_of, max(as_of) AS last_as_of,
            arg_max_null(cume_nominal, as_of) AS cume_nominal,
@@ -22,7 +25,8 @@ WITH cume AS (
 rel AS (
     SELECT title_id, count(*) AS releases, CAST(sum(weekends) AS BIGINT) AS weekends,
            min(first_weekend) AS first_weekend, max(last_weekend) AS last_weekend,
-           min(first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_first
+           min(first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_first,
+           arg_min(last_weekend, first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_last
     FROM releases
     WHERE title_id = CAST($1 AS VARCHAR)
     GROUP BY title_id
@@ -32,7 +36,9 @@ SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributo
        c.first_as_of, c.last_as_of, c.cume_nominal, c.cume_cpi, c.cume_admissions, c.baseline,
        r.releases, r.weekends, r.first_weekend, r.last_weekend,
        CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 10 DAY
-            THEN r.original_first END AS opening_weekend
+            THEN r.original_first END AS opening_weekend,
+       CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 1 YEAR
+            THEN r.original_last END AS first_run_end
 FROM titles AS t
 LEFT JOIN cume AS c USING (title_id)
 LEFT JOIN rel AS r USING (title_id)

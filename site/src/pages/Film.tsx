@@ -7,11 +7,12 @@ import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
 import SectionBar from '../components/SectionBar'
 import TableBox from '../components/TableBox'
-import ViewControls, { ControlsSlot } from '../components/ViewControls'
+import ViewControls, { ControlsSlot, type Jump } from '../components/ViewControls'
 import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
+import { FIRST_DAY } from '../lib/dates'
 import { FALLBACK_BILLED, film, filmCredits, filmRankTimeline, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
@@ -375,6 +376,14 @@ export default function Film() {
 
   const notFound = filmQ.rows !== undefined && !f
   const firstDay = str(f?.first_as_of)
+  const released = str(f?.release_date)
+  const runEnd = str(f?.first_run_end)
+  const jumps: Jump[] = [
+    ...(released ? [{ label: 'Release date', day: released }] : []),
+    ...(runEnd ? [{ label: 'End of first run', day: runEnd }] : []),
+  ]
+  // The controls' "Jump to" line, when there is one, makes their box a line taller.
+  const jumpLine = jumps.some((j) => j.day >= FIRST_DAY)
 
   return (
     <>
@@ -408,7 +417,7 @@ export default function Film() {
           <Facts f={f} credits={creditsQ.rows} lists={lists.rows} cpiToday={cpiToday} />
 
           <SectionBar>Time machine</SectionBar>
-          {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} /> : <ControlsSlot />}
+          {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} jumps={jumps} /> : <ControlsSlot height={jumpLine ? 127 : undefined} />}
           {!(asOf && mine.rows) && (
             <p className="summary" aria-hidden="true">
               &nbsp;
@@ -427,7 +436,7 @@ export default function Film() {
               ) : firstDay && asOf < firstDay ? (
                 <>
                   On {longDay(asOf)}, {String(f.title)} hadn&rsquo;t reached our charts yet (its first was{' '}
-                  {shortDay(firstDay)}).
+                  <Link to={link({ date: firstDay })}>{shortDay(firstDay)}</Link>).
                 </>
               ) : (
                 <>
