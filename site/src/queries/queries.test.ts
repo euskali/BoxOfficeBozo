@@ -533,7 +533,11 @@ describe('production companies', () => {
   })
 
   it('gives a company, its films on a date, and a film’s companies', () => {
-    expect(pick(run(company({ companyId: 'C1' })), 'name', 'films')).toEqual([['Test Productions One', 3]])
+    expect(pick(run(company({ companyId: 'C1' })), 'company_id', 'films', 'first_year', 'last_year', 'shared_name', 'same_years')).toEqual([
+      ['C1', 3, 1990, 1996, true, false],
+      ['C5', 1, 1996, 1996, true, true],
+      ['C6', 1, 1996, 1996, true, true],
+    ])
     expect(run(company({ companyId: 'C9' }))).toEqual([])
     expect(
       pick(run(companyFilms({ companyId: 'C2', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'title_id', 'value', 'baseline', 'matching'),
@@ -547,6 +551,16 @@ describe('production companies', () => {
       ['C2', 'Test Productions Two'],
     ])
     expect(run(filmCompanies({ titleId: 'test_charlie' }))).toEqual([])
+    expect(pick(run(filmCompanies({ titleId: 'test_golf' })), 'company_id', 'first_year', 'last_year', 'same_years')).toEqual([
+      ['C1', 1990, 1996, false],
+      ['C5', 1996, 1996, true],
+      ['C6', 1996, 1996, true],
+    ])
+    expect(pick(run(companyTotals({ asOf: '1995-06-04', measure: 'nominal' })), 'company_id', 'shared_name').map((r) => r.join(':'))).toEqual([
+      'C2:true',
+      'C1:true',
+      'C3:false',
+    ])
   })
 })
 

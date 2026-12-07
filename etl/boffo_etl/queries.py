@@ -131,9 +131,9 @@ def company_rank(con, company_id: str, as_of: date | str, measure: str) -> dict 
     return rows[0] if rows else None
 
 
-def company(con, company_id: str) -> dict | None:
-    rows = run(con, "company", [company_id])
-    return rows[0] if rows else None
+def company(con, company_id: str) -> list[dict]:
+    """The company, then its namesakes (company.sql)."""
+    return run(con, "company", [company_id])
 
 
 def company_films(con, company_id: str, as_of: date | str, measure: str, limit: int = 100,
