@@ -9,7 +9,11 @@ import checksMissingWeekendsSql from './checks_missing_weekends.sql?raw'
 import checksSummarySql from './checks_summary.sql?raw'
 import checksTotalsBackwardSql from './checks_totals_backward.sql?raw'
 import checksUnmatchedSql from './checks_unmatched.sql?raw'
+import companyFilmsSql from './company_films.sql?raw'
+import companySql from './company.sql?raw'
+import companyTotalsSql from './company_totals.sql?raw'
 import cpiFactorSql from './cpi_factor.sql?raw'
+import filmCompaniesSql from './film_companies.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
 import filmReleasesSql from './film_releases.sql?raw'
@@ -57,13 +61,15 @@ export const TABLES = [
   'trade_lists',
   'release_cume',
   'studios',
+  'companies',
+  'title_companies',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
 /**
- * Tables a build may not have published (the Blank Check wiki, TMDB or the archived worldwide charts
- * couldn't be read yet, or the data predates them): when the manifest doesn't list one, it's created
- * empty with these columns (optional_tables.json).
+ * Tables a build may not have published (the Blank Check wiki, TMDB, the archived worldwide charts or
+ * the production companies couldn't be read yet, or the data predates them): when the manifest
+ * doesn't list one, it's created empty with these columns (optional_tables.json).
  */
 export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
 
@@ -204,6 +210,42 @@ export function studioReleases(o: { studioId: string; asOf: Day; measure: Measur
   }
 }
 
+/** Production companies ranked by their films' totals on a date (company_totals.sql). */
+export function companyTotals(o: {
+  asOf: Day
+  measure: Measure
+  limit?: number
+  offset?: number
+  companyId?: string | null
+}): Query {
+  return {
+    name: 'company_totals',
+    sql: companyTotalsSql,
+    params: [o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0, o.companyId ?? null],
+    tables: ['title_cume', 'titles', 'title_companies', 'companies'],
+  }
+}
+
+/** One production company's rank and total among all of them (company_totals.sql, filtered). */
+export function companyRank(o: { companyId: string; asOf: Day; measure: Measure }): Query {
+  return companyTotals({ ...o, limit: 1, offset: 0 })
+}
+
+/** A production company and how many films it's credited on (company.sql). */
+export function company(o: { companyId: string }): Query {
+  return { name: 'company', sql: companySql, params: [o.companyId], tables: ['companies', 'title_companies'] }
+}
+
+/** A production company's films with their totals on a date, biggest first (company_films.sql). */
+export function companyFilms(o: { companyId: string; asOf: Day; measure: Measure; limit?: number; offset?: number }): Query {
+  return {
+    name: 'company_films',
+    sql: companyFilmsSql,
+    params: [o.companyId, o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0],
+    tables: ['title_cume', 'titles', 'title_companies'],
+  }
+}
+
 export function weekendChart(o: { onDate: Day }): Query {
   return {
     name: 'weekend_chart',
@@ -224,6 +266,11 @@ export function film(o: { titleId: string }): Query {
 
 export function filmCredits(o: { titleId: string }): Query {
   return { name: 'film_credits', sql: filmCreditsSql, params: [o.titleId], tables: ['credits', 'people'] }
+}
+
+/** A film's production companies (film_companies.sql). */
+export function filmCompanies(o: { titleId: string }): Query {
+  return { name: 'film_companies', sql: filmCompaniesSql, params: [o.titleId], tables: ['title_companies', 'companies'] }
 }
 
 export function filmReleases(o: { titleId: string }): Query {

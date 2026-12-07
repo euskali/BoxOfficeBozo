@@ -42,6 +42,13 @@
 --   1991-01-13  Fictional 600, Imaginary 455
 --   1995-06-04  Imaginary 1455 (1142.5, 437.5), 3 films      [Imaginary 1, Fictional 2]
 --               Fictional 600 (720, 270), 2 films
+-- Production companies (title_companies): C1 "Test Productions One" made alpha, bravo and golf; C2
+-- "Test Productions Two" made bravo, delta and echo; C3 (no name) made foxtrot; charlie has none.
+-- Company totals, from the films' totals above:
+--   1990-01-07  C2 250, C1 100                               [C2 1, C1 2]
+--   1991-01-13  C1 700, C2 650                               [C1 1, C2 2]
+--   1995-06-04  C2 1650 (1660 CPI dollars), 3 films          [C2 1, C1 2, C3 3]
+--               C1 700 (810), 2 films (golf never charted); C3 120 (no CPI dollars, so unranked in CPI)
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -219,3 +226,12 @@ INSERT INTO studios VALUES
     ('Imaginary Films', 'imaginary-films', 'Imaginary Films', NULL, NULL),
     ('Nowhere Films', 'imaginary-films', 'Imaginary Films', 'A fictional citation, p. 3',
      'https://example.invalid/p3');
+
+CREATE TABLE companies (company_id VARCHAR, name VARCHAR);
+INSERT INTO companies VALUES
+    ('C1', 'Test Productions One'), ('C2', 'Test Productions Two'), ('C3', NULL);
+
+CREATE TABLE title_companies (title_id VARCHAR, company_id VARCHAR);
+INSERT INTO title_companies VALUES
+    ('test_alpha', 'C1'), ('test_bravo', 'C1'), ('test_bravo', 'C2'), ('test_delta', 'C2'),
+    ('test_echo', 'C2'), ('test_foxtrot', 'C3'), ('test_golf', 'C1');

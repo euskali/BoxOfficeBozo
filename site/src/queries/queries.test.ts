@@ -19,9 +19,14 @@ import {
   checksSummary,
   checksTotalsBackward,
   checksUnmatched,
+  company,
+  companyFilms,
+  companyRank,
+  companyTotals,
   cpiFactor,
   DERIVED,
   film,
+  filmCompanies,
   filmCredits,
   filmography,
   filmRankTimeline,
@@ -506,6 +511,42 @@ describe('trade papers’ all-time lists', () => {
       ['1980-01-02', 1, 200, 3, true],
     ])
     expect(run(filmTradeLists('test_alpha'))).toEqual([])
+  })
+})
+
+describe('production companies', () => {
+  it('adds up each company’s films on a date, a co-production for each company', () => {
+    const board = (asOf: string, measure: 'nominal' | 'cpi' | 'admissions' = 'nominal') =>
+      pick(run(companyTotals({ asOf, measure })), 'rank', 'company_id', 'name', 'value', 'films', 'peers')
+    expect(board('1981-12-31')).toEqual([])
+    expect(board('1991-01-13')).toEqual([
+      [1, 'C1', 'Test Productions One', 700, 2, 2],
+      [2, 'C2', 'Test Productions Two', 650, 2, 2],
+    ])
+    expect(board('1995-06-04')).toEqual([
+      [1, 'C2', 'Test Productions Two', 1650, 3, 3],
+      [2, 'C1', 'Test Productions One', 700, 2, 3],
+      [3, 'C3', null, 120, 1, 3],
+    ])
+    expect(board('1995-06-04', 'cpi').map((r) => r[3])).toEqual([1660, 810])
+    expect(pick(run(companyRank({ companyId: 'C1', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'peers')).toEqual([[2, 3]])
+  })
+
+  it('gives a company, its films on a date, and a film’s companies', () => {
+    expect(pick(run(company({ companyId: 'C1' })), 'name', 'films')).toEqual([['Test Productions One', 3]])
+    expect(run(company({ companyId: 'C9' }))).toEqual([])
+    expect(
+      pick(run(companyFilms({ companyId: 'C2', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'title_id', 'value', 'baseline', 'matching'),
+    ).toEqual([
+      [1, 'test_delta', 1000, false, 3],
+      [2, 'test_bravo', 400, false, 3],
+      [3, 'test_echo', 250, true, 3],
+    ])
+    expect(pick(run(filmCompanies({ titleId: 'test_bravo' })), 'company_id', 'name')).toEqual([
+      ['C1', 'Test Productions One'],
+      ['C2', 'Test Productions Two'],
+    ])
+    expect(run(filmCompanies({ titleId: 'test_charlie' }))).toEqual([])
   })
 })
 

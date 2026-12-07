@@ -21,6 +21,11 @@ export function PersonLink({ id, name }: { id: unknown; name: unknown }) {
   return <Link to={`/person/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
 }
 
+/** A production company, linked to its page (named by its Wikidata ID when it has no name). */
+export function CompanyLink({ id, name }: { id: unknown; name: unknown }) {
+  return <Link to={`/company/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
+}
+
 /** A distributor as charted, linked to the studio it counts toward (plain text without one). */
 export function StudioLink({ id, name }: { id: unknown; name: unknown }) {
   if (name === null || name === undefined) return <>–</>

@@ -1,5 +1,5 @@
-"""M4: directors and cast of the matched films, from Wikidata (CC0), billed in the order of
-their Wikipedia articles' Starring lists.
+"""M4: directors, cast and production companies of the matched films, from Wikidata (CC0),
+the cast billed in the order of their Wikipedia articles' Starring lists.
 
 For every title with a Wikidata item (``titles.parquet``), highest-grossing first:
 
@@ -13,6 +13,10 @@ For every title with a Wikidata item (``titles.parquet``), highest-grossing firs
   three properties and the article title are kept in the raw cache.
 * **People**, from QLever, 200 films a query: the English label (else
   ``mul``) and IMDb person id (P345) of everyone in those statements.
+* **Production companies**, from QLever, 200 films a query: each film's
+  production company (P272) statements that aren't deprecated, with the
+  company's English label (else ``mul``). They need no order, so they come
+  from QLever, not the API.
 * **Starring lists**, from the English Wikipedia API (en.wikipedia.org), 50
   articles a request: the ``starring`` field of each article's
   ``{{Infobox film}}``, which lists the stars in the film's billing (poster)
@@ -37,8 +41,9 @@ the actor. Deprecated statements and unknown values are skipped. A Starring
 name that matches no cast member is left out (it has no Wikidata item here).
 Directors have no billing.
 
-Writes ``people.parquet`` and ``credits.parquet`` to ``site/public/data/`` and
-``credits_report.json`` to ``data/build/``.
+Writes ``people.parquet``, ``credits.parquet``, ``companies.parquet`` and
+``title_companies.parquet`` to ``site/public/data/`` and ``credits_report.json`` to
+``data/build/``.
 """
 
 from __future__ import annotations
@@ -65,8 +70,9 @@ WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 CLAIMS_BATCH = 50  # wbgetentities' limit without bot rights
 PEOPLE_BATCH = 200  # films a QLever people query: ~8 s and a ~4 kB URL for the 200 biggest (Nov 2026)
 WIKIPEDIA_BATCH = 50  # titles a query without bot rights: ~0.5 MB of lead sections for 50 big films (Dec 2026)
-CLAIMS, LEGACY_CLAIMS, PEOPLE, WIKIPEDIA = "claims", "claims-legacy", "people", "wikipedia"
-KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, WIKIPEDIA: 2}  # a batch's claims come first: they name its articles
+COMPANIES_BATCH = 200  # films a QLever companies query: a ~4 kB URL, like the people query's
+CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, WIKIPEDIA = "claims", "claims-legacy", "people", "companies", "wikipedia"
+KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, COMPANIES: 2, WIKIPEDIA: 3}  # a batch's claims come first: they name its articles
 DIRECTOR, ACTOR = "director", "actor"
 PROPS = ("P57", "P161", "P725")
 ORDINAL = "P1545"
@@ -80,7 +86,7 @@ DEFAULT_MINUTES = 60.0  # a full month's refresh took ~40 min (Nov 2026) before 
 REQUEST_ID = "BoxOfficeBozo-credits-{stamp}"
 REQUEST_ID_RE = re.compile(r"^BoxOfficeBozo-credits-(?P<stamp>\d{4}-\d{2})$")
 MARKER = "# BoxOfficeBozo Wikidata credits {stamp} ({what})"  # not wikidata.MARKER_RE: M3's pruning skips it
-MARKER_RE = re.compile(r"^# BoxOfficeBozo Wikidata credits (?P<stamp>\d{4}-\d{2}) ")
+MARKER_RE = re.compile(r"^# BoxOfficeBozo Wikidata credits (?P<stamp>\d{4}-\d{2}) \((?P<what>[a-z]+) ")
 VALUES_RE = re.compile(r"VALUES \?film \{([^}]*)\}")
 QID_RE = re.compile(r"^Q\d+$")
 NM_RE = re.compile(r"^nm\d{7,}$")
@@ -100,9 +106,23 @@ WHERE {{
 }}
 GROUP BY ?person"""
 
+COMPANIES_QUERY = """SELECT ?film ?company (GROUP_CONCAT(DISTINCT ?en; separator="|") AS ?labelEn)
+  (GROUP_CONCAT(DISTINCT ?mul; separator="|") AS ?labelMul)
+WHERE {{
+  VALUES ?film {{ {values} }}
+  ?film p:P272 ?st . ?st ps:P272 ?company . ?st wikibase:rank ?rank .
+  FILTER(?rank != wikibase:DeprecatedRank)
+  FILTER(STRSTARTS(STR(?company), "http://www.wikidata.org/entity/Q"))
+  OPTIONAL {{ ?company rdfs:label ?en . FILTER(LANG(?en) = "en") }}
+  OPTIONAL {{ ?company rdfs:label ?mul . FILTER(LANG(?mul) = "mul") }}
+}}
+GROUP BY ?film ?company"""
+
 CREDITS_SCHEMA = {"title_id": pl.String, "person_id": pl.String, "role": pl.String, "billing": pl.Int32,
                   "billing_source": pl.String}
 PEOPLE_SCHEMA = {"person_id": pl.String, "imdb_id": pl.String, "name": pl.String}
+COMPANIES_SCHEMA = {"company_id": pl.String, "name": pl.String}
+TITLE_COMPANIES_SCHEMA = {"title_id": pl.String, "company_id": pl.String}
 
 
 # --- requests ------------------------------------------------------------------
@@ -130,15 +150,27 @@ def wikipedia_url(titles: list[str], stamp: str) -> str:
         "requestid": REQUEST_ID.format(stamp=stamp)})
 
 
-def people_query(qids: list[str], stamp: str) -> str:
+def _film_query(kind: str, template: str, qids: list[str], stamp: str) -> str:
     _check_qids(qids)
-    marker = MARKER.format(stamp=stamp, what=f"people {qids[0]}+{len(qids) - 1}")
+    marker = MARKER.format(stamp=stamp, what=f"{kind} {qids[0]}+{len(qids) - 1}")
     prefixes = wd.PREFIXES + "PREFIX ps: <http://www.wikidata.org/prop/statement/>\n"
-    return marker + "\n" + prefixes + PEOPLE_QUERY.format(values=" ".join(f"wd:{q}" for q in qids))
+    return marker + "\n" + prefixes + template.format(values=" ".join(f"wd:{q}" for q in qids))
+
+
+def people_query(qids: list[str], stamp: str) -> str:
+    return _film_query(PEOPLE, PEOPLE_QUERY, qids, stamp)
 
 
 def people_url(qids: list[str], stamp: str) -> str:
     return wd.query_url(people_query(qids, stamp))
+
+
+def companies_query(qids: list[str], stamp: str) -> str:
+    return _film_query(COMPANIES, COMPANIES_QUERY, qids, stamp)
+
+
+def companies_url(qids: list[str], stamp: str) -> str:
+    return wd.query_url(companies_query(qids, stamp))
 
 
 def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
@@ -159,9 +191,9 @@ def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
     if url.startswith(wd.ENDPOINT + "?"):
         text = query.get("query", [""])[0]
         m, values = MARKER_RE.match(text), VALUES_RE.search(text)
-        if not m or not values:
+        if not m or not values or m["what"] not in (PEOPLE, COMPANIES):
             return None
-        return "people", m["stamp"], tuple(re.findall(r"wd:(Q\d+)", values[1]))
+        return m["what"], m["stamp"], tuple(re.findall(r"wd:(Q\d+)", values[1]))
     return None
 
 
@@ -232,6 +264,27 @@ def parse_people(rows: list[dict[str, str]]) -> dict[str, dict]:
         nms = sorted(n for n in _split(r.get("imdbs")) if NM_RE.match(n))
         out[qid] = {"person_id": qid, "imdb_id": nms[0] if nms else None, "name": labels[0] if labels else None}
     return out
+
+
+def parse_companies(rows: list[dict[str, str]]) -> tuple[dict[str, list[str]], dict[str, str | None]]:
+    """QLever rows -> (film id -> its production companies, company id -> name). English label,
+    else mul, as for people."""
+    films: dict[str, list[str]] = {}
+    names: dict[str, str | None] = {}
+    for r in rows:
+        film, company = r.get("film", ""), r.get("company", "")
+        if not film.startswith(ENTITY + "Q") or not company.startswith(ENTITY + "Q"):
+            continue
+        fid, cid = film.removeprefix(ENTITY), company.removeprefix(ENTITY)
+        if not QID_RE.match(fid) or not QID_RE.match(cid):
+            continue
+        labels = [v for key in ("labelEn", "labelMul") for v in sorted(_split(r.get(key))) if not QID_RE.match(v)]
+        films.setdefault(fid, [])
+        if cid not in films[fid]:
+            films[fid].append(cid)
+        if names.get(cid) is None:
+            names[cid] = labels[0] if labels else None
+    return films, names
 
 
 def _split(value: str | None) -> list[str]:
@@ -489,7 +542,7 @@ def film_credits(title_id: str, rec: dict, starring: list[tuple[str, str]] | Non
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE or WIKIPEDIA
+    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES or WIKIPEDIA
     stamp: str
     qids: tuple[str, ...]  # film ids; article titles for WIKIPEDIA
     path: Path
@@ -546,7 +599,8 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
     articles = month_articles(entries, stamp)
     pages = _covered(entries, WIKIPEDIA, stamp)
     plan = []
-    for kind, size in ((CLAIMS, CLAIMS_BATCH), (PEOPLE, PEOPLE_BATCH), (WIKIPEDIA, WIKIPEDIA_BATCH)):
+    for kind, size in ((CLAIMS, CLAIMS_BATCH), (PEOPLE, PEOPLE_BATCH), (COMPANIES, COMPANIES_BATCH),
+                       (WIKIPEDIA, WIKIPEDIA_BATCH)):
         if kind == WIKIPEDIA:
             need = _wikipedia_pending(qids, articles, pages)
         else:
@@ -573,6 +627,8 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
                 articles.update(_articles(path, batch))
             elif kind == PEOPLE:
                 fetcher.fetch(people_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
+            elif kind == COMPANIES:
+                fetcher.fetch(companies_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
             else:
                 fetcher.fetch(wikipedia_url(titles, stamp), suffix=".json", validate=validate_wikipedia,
                               reduce=reduce_wikipedia)
@@ -615,6 +671,8 @@ class Film:
 class Credits:
     people: pl.DataFrame
     credits: pl.DataFrame
+    companies: pl.DataFrame
+    title_companies: pl.DataFrame
     report: dict
 
 
@@ -630,6 +688,8 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     people: dict[str, dict] = {}
     pages: dict[str, str | None] = {}  # article -> its Starring field
     redirects: dict[str, str] = {}
+    film_companies: dict[str, list[str]] = {}  # film -> its production companies, from its newest answer
+    company_names: dict[str, str | None] = {}
     # Oldest month first, and a month's legacy claims before its own: the newest answer wins.
     for e in sorted(entries, key=lambda e: (e.stamp, e.kind == CLAIMS)):
         if e.kind in (CLAIMS, LEGACY_CLAIMS) and wanted_set.intersection(e.qids):
@@ -638,6 +698,11 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
                     claims[key] = (e.stamp, rec)
         elif e.kind == PEOPLE and wanted_set.intersection(e.qids):
             people.update(parse_people(wd.parse_sparql_json(e.path.read_bytes())))
+        elif e.kind == COMPANIES and wanted_set.intersection(e.qids):
+            by_film, names_here = parse_companies(wd.parse_sparql_json(e.path.read_bytes()))
+            for q in e.qids:  # a film the answer has no rows for has no production company
+                film_companies[q] = by_film.get(q, [])
+            company_names.update({c: n for c, n in names_here.items() if n is not None or c not in company_names})
         elif e.kind == WIKIPEDIA:
             doc = load_wikipedia(e.path)
             redirects.update(doc["redirects"])
@@ -645,7 +710,7 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     if not claims and stats["stopped"] == "fetching disabled":
         raise FetchDisabledError("Wikidata credits are not cached in data/raw/ (they are fetched in CI)")
 
-    current = _covered(entries, CLAIMS, stamp) & _covered(entries, PEOPLE, stamp)
+    current = _covered(entries, CLAIMS, stamp) & _covered(entries, PEOPLE, stamp) & _covered(entries, COMPANIES, stamp)
     pending = _wikipedia_pending(wanted, month_articles(entries, stamp), _covered(entries, WIKIPEDIA, stamp))
     complete = wanted_set <= current and not pending
     pruned = prune(entries, stamp) if complete else 0
@@ -684,7 +749,29 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
                      voice_films, pruned, fetcher)
     report["wikipedia"] = {**wiki, "films_pending": len(pending), "films_billed_from_starring": int(
         credits.filter(pl.col("billing_source") == BILLED_BY[0])["title_id"].n_unique())}
-    return Credits(people_df, credits, report)
+    companies_df, title_companies = _companies(films, film_companies, company_names)
+    covered = _covered(entries, COMPANIES, stamp)
+    report["companies"] = {
+        "films_asked": sum(f.qid in film_companies for f in films),
+        "films_asked_this_month": sum(f.qid in covered for f in films),
+        "films_with_company": int(title_companies["title_id"].n_unique()),
+        "links": title_companies.height,
+        "companies": companies_df.height,
+        "companies_without_name": int(companies_df["name"].is_null().sum()),
+        "companies_without_name_examples": companies_df.filter(pl.col("name").is_null())["company_id"].head(20).to_list(),
+    }
+    return Credits(people_df, credits, companies_df, title_companies, report)
+
+
+def _companies(films: list[Film], film_companies: dict[str, list[str]], names: dict[str, str | None]
+               ) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """companies.parquet (every company credited on a film here) and title_companies.parquet."""
+    links = [{"title_id": f.title_id, "company_id": c} for f in films for c in film_companies.get(f.qid, [])]
+    title_companies = (pl.DataFrame(links, schema=TITLE_COMPANIES_SCHEMA).unique()
+                       .sort("title_id", "company_id"))
+    ids = sorted(set(title_companies["company_id"].to_list()))
+    companies = pl.DataFrame([{"company_id": c, "name": names.get(c)} for c in ids], schema=COMPANIES_SCHEMA)
+    return companies, title_companies
 
 
 def _starring_field(title: str | None, pages: dict[str, str | None], redirects: dict[str, str]) -> str | None:
@@ -765,7 +852,8 @@ def _env_minutes() -> float:
 
 
 def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: float | None = None) -> list[Path]:
-    """Build step, after matching: write people.parquet and credits.parquet. ``deadline``
+    """Build step, after matching: write people.parquet, credits.parquet, companies.parquet and
+    title_companies.parquet. ``deadline``
     (time.monotonic()) caps this step's own budget, so the whole build fits its job."""
     fetcher = fetcher or default_fetcher
     today = today or datetime.now(timezone.utc).date()
@@ -776,9 +864,12 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
         return []
     own = time.monotonic() + _env_minutes() * 60
     result = ingest(fetcher, films, today, min(own, deadline) if deadline is not None else own)
-    out = [site_dir / "people.parquet", site_dir / "credits.parquet"]
+    out = [site_dir / "people.parquet", site_dir / "credits.parquet", site_dir / "companies.parquet",
+           site_dir / "title_companies.parquet"]
     result.people.write_parquet(out[0])
     result.credits.write_parquet(out[1])
+    result.companies.write_parquet(out[2])
+    result.title_companies.write_parquet(out[3])
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "credits_report.json").write_text(json.dumps(result.report, indent=2) + "\n", encoding="utf-8")
     r = result.report
@@ -790,5 +881,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"billed from a Wikipedia Starring list: {r['wikipedia']['films_billed_from_starring']} films "
           f"({r['wikipedia']['starring_unmatched']} of {r['wikipedia']['starring_names']} names matched no cast "
           f"member; {r['wikipedia']['films_pending']} films' lists not fetched this month); "
-          f"{r['network_requests']} requests; fetch {r['fetch']}")
+          f"production companies for {r['companies']['films_with_company']} films "
+          f"({r['companies']['companies']} companies, {r['companies']['films_asked_this_month']} films asked "
+          f"this month); {r['network_requests']} requests; fetch {r['fetch']}")
     return out

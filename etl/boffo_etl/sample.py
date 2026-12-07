@@ -25,7 +25,7 @@ from .cume import CUME_SCHEMA, RELEASE_CUME_SCHEMA, TICKET_SCHEMA
 from .match import TITLE_SCHEMA
 from .sources.blank_check import SCHEMA as BLANK_CHECK_SCHEMA
 from .sources.cpi import SCHEMA as CPI_SCHEMA
-from .sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
+from .sources.credits import COMPANIES_SCHEMA, CREDITS_SCHEMA, PEOPLE_SCHEMA, TITLE_COMPANIES_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
@@ -50,6 +50,8 @@ FIRST = ["Alex", "Sam", "Jo", "Robin", "Casey", "Dana", "Jesse", "Morgan", "Rile
 LAST = ["Lorem", "Ipsum", "Dolor", "Placeholder", "Testcase", "Mockwell", "Stubbs", "Fixture", "Sandbox",
         "Draft", "Example", "Specimen"]
 STUDIOS = ["Sample Pictures", "Fictional Films", "Imaginary Studios", "Placeholder Bros."]
+COMPANIES = ["Sample Productions", "Placeholder Entertainment", "Lorem Ipsum Films", "Mock-Up Media",
+             "Stand-In Studios"]
 GENRES = ["Action", "Comedy", "Drama", "Horror", "Family", "Sci-Fi"]
 COVERED = 24  # sample films "covered" by a sample podcast feed, for Blank Check mode
 SERIES = ["Sample Miniseries One", "Sample Miniseries Two", "Sample Commentaries"]
@@ -263,6 +265,13 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "titles": pl.DataFrame(titles, schema=TITLE_SCHEMA),
         "people": pl.DataFrame(people, schema=PEOPLE_SCHEMA),
         "credits": pl.DataFrame(credits, schema=CREDITS_SCHEMA),
+        # Production companies: one for every sample film, and a second for every fourth.
+        "companies": pl.DataFrame([{"company_id": f"sample_c{k}", "name": n} for k, n in enumerate(COMPANIES)],
+                                  schema=COMPANIES_SCHEMA),
+        "title_companies": pl.DataFrame(
+            [{"title_id": f"sample_{i:03d}", "company_id": f"sample_c{k}"} for i in range(FILMS)
+             for k in sorted({i % len(COMPANIES), *([(i * 3 + 1) % len(COMPANIES)] if i % 4 == 0 else [])})],
+            schema=TITLE_COMPANIES_SCHEMA),
         "cpi": pl.DataFrame([{"month": m, "cpi": v, "is_interpolated": False} for m, v in cpi.items()], schema=CPI_SCHEMA),
         "ticket_prices": pl.DataFrame([{"year": y, "avg_price": p, "source": NOTE, "is_interpolated": False}
                                        for y, p in prices.items()], schema=TICKET_SCHEMA),

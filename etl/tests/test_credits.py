@@ -48,7 +48,8 @@ def infobox(starring: str) -> str:
 
 
 class FakeWikidata:
-    """The Wikidata API (wbgetentities), QLever's people query and the Wikipedia API, in memory."""
+    """The Wikidata API (wbgetentities), QLever's people and companies queries and the Wikipedia
+    API, in memory."""
 
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
@@ -56,6 +57,8 @@ class FakeWikidata:
         self.articles: dict[str, str] = {}  # film -> its English Wikipedia article
         self.leads: dict[str, str] = {}  # article -> its lead section's wikitext
         self.moved: dict[str, str] = {}  # article -> the article it redirects to
+        self.produced: dict[str, list[tuple[str, str]]] = {}  # film -> its P272 statements: (company, rank)
+        self.companies: dict[str, dict] = {}  # company -> {"en": ..., "mul": ...}
         self.requests: list[tuple[str, tuple[str, ...]]] = []
         self.down: set[str] = set()
 
@@ -67,6 +70,9 @@ class FakeWikidata:
 
     def person(self, qid, en=None, *, mul=None, nm=None) -> None:
         self.persons[qid] = {"en": en, "mul": mul, "nm": nm}
+
+    def company(self, qid, en=None, *, mul=None) -> None:
+        self.companies[qid] = {"en": en, "mul": mul}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -99,6 +105,8 @@ class FakeWikidata:
         assert host == "qlever.dev"
         text = query["query"][0]
         films = re.findall(r"wd:(Q\d+)", cr.VALUES_RE.search(text)[1])
+        if "(companies " in text.splitlines()[0]:
+            return self._companies(films)
         self.requests.append(("people", tuple(films)))
         credited = {c["mainsnak"]["datavalue"]["value"]["id"] for f in films for p in cr.PROPS
                     for c in self.entities.get(f, {}).get("claims", {}).get(p, [])
@@ -116,6 +124,23 @@ class FakeWikidata:
         return httpx.Response(200, json={"head": {"vars": ["person"]}, "results": {"bindings": rows}},
                               headers={"content-type": "application/sparql-results+json"})
 
+    def _companies(self, films: list[str]) -> httpx.Response:
+        self.requests.append(("companies", tuple(films)))
+        rows = []
+        for f in films:
+            for qid, rank in self.produced.get(f, []):
+                if rank == "deprecated":
+                    continue
+                c = self.companies.get(qid, {})
+                row = {"film": {"type": "uri", "value": E + f}, "company": {"type": "uri", "value": E + qid}}
+                if c.get("en"):
+                    row["labelEn"] = {"type": "literal", "value": c["en"]}
+                if c.get("mul"):
+                    row["labelMul"] = {"type": "literal", "value": c["mul"]}
+                rows.append(row)
+        return httpx.Response(200, json={"head": {"vars": ["film", "company"]}, "results": {"bindings": rows}},
+                              headers={"content-type": "application/sparql-results+json"})
+
     def fetcher(self) -> Fetcher:
         return Fetcher(httpx.Client(transport=httpx.MockTransport(self)), min_interval=0, sleep=lambda s: None)
 
@@ -125,6 +150,7 @@ def fake(repo, monkeypatch):
     monkeypatch.setenv("BOFFO_FETCH", "1")
     monkeypatch.setattr(cr, "CLAIMS_BATCH", 2)
     monkeypatch.setattr(cr, "PEOPLE_BATCH", 3)
+    monkeypatch.setattr(cr, "COMPANIES_BATCH", 3)
     monkeypatch.setattr(cr, "WIKIPEDIA_BATCH", 2)
     f = FakeWikidata()
     # Jaws: one director, cast in statement order; its sitelink is an old title that redirects.
@@ -156,6 +182,15 @@ def fake(repo, monkeypatch):
                           ("Q4678990", "Adam Driver", None), ("Q187364", "Robert Zemeckis", None),
                           ("Q180272", "Robin Wright", None)):
         f.person(qid, name, nm=nm)
+    # Production companies (P272): Force Awakens has a deprecated one, Forrest Gump none here, and
+    # Toy Story's second has only a mul label.
+    f.produced = {"Q6074": [("Q242446", "normal"), ("Q4840735", "normal"), ("Q7777", "deprecated")],
+                  "Q189505": [("Q168383", "preferred")],
+                  "Q171048": [("Q127552", "normal"), ("Q191224", "normal")]}
+    for qid, en, mul in (("Q242446", "Lucasfilm", None), ("Q4840735", "Bad Robot", None),
+                         ("Q7777", "Deprecated Films", None), ("Q168383", "Universal Pictures", None),
+                         ("Q127552", "Pixar", None), ("Q191224", None, "Walt Disney Pictures")):
+        f.company(qid, en, mul=mul)
     return f
 
 
@@ -191,6 +226,11 @@ def test_requests_carry_the_month_and_their_films():
     assert q.startswith("# BoxOfficeBozo Wikidata credits 2026-11 (people Q189505+1)\nPREFIX wd:")
     assert "VALUES ?film { wd:Q189505 wd:Q171048 }" in q
     assert cr.parse_request(people) == ("people", "2026-11", ("Q189505", "Q171048"))
+    companies = cr.companies_url(["Q189505", "Q171048"], "2026-11")
+    q = parse_qs(urlsplit(companies).query)["query"][0]
+    assert q.startswith("# BoxOfficeBozo Wikidata credits 2026-11 (companies Q189505+1)\nPREFIX wd:")
+    assert "?film p:P272 ?st . ?st ps:P272 ?company" in q and "VALUES ?film { wd:Q189505 wd:Q171048 }" in q
+    assert cr.parse_request(companies) == ("companies", "2026-11", ("Q189505", "Q171048"))
     assert cr.claims_url(["Q1"], "2026-12") != cr.claims_url(["Q1"], "2026-11")
     assert cr.parse_request(wd.snapshot_pages("2026-11")[0].url) is None  # M3's own queries aren't ours
     with pytest.raises(ValueError):
@@ -360,9 +400,10 @@ def test_fetches_biggest_films_first_and_builds_the_tables(fake):
     res = cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
     # Each batch's Starring lists right after its claims, which name the articles.
     assert fake.requests == [("claims", ("Q6074", "Q134773")), ("people", ("Q6074", "Q134773", "Q189505")),
+                             ("companies", ("Q6074", "Q134773", "Q189505")),
                              ("wikipedia", ("Star Wars: The Force Awakens", "Forrest Gump")),
                              ("claims", ("Q189505", "Q171048")), ("wikipedia", ("Jaws (1975 film)",)),
-                             ("people", ("Q171048",))]
+                             ("people", ("Q171048",)), ("companies", ("Q171048",))]
     assert _credits(res, "tt2488496") == [("Q81328", 1, "wikipedia"), ("Q210447", 2, "wikipedia"),
                                           ("Q108941", 3, "wikipedia"), ("Q4678990", 4, "wikipedia")]
     assert _credits(res, "tt0073195") == [("Q216569", 1, "wikipedia"), ("Q313727", 2, "wikipedia"),
@@ -383,7 +424,7 @@ def test_fetches_biggest_films_first_and_builds_the_tables(fake):
                               "starring_unmatched": 1,
                               "starring_unmatched_examples": ["Star Wars: The Force Awakens: Daisy Ridley"],
                               "films_pending": 0, "films_billed_from_starring": 2}
-    assert r["fetch"] == {"planned": 6, "done": 6, "stopped": None}
+    assert r["fetch"] == {"planned": 8, "done": 8, "stopped": None}
     # Only the credit statements and Starring fields are cached, and the meta files say so.
     for host in ("www.wikidata.org", "en.wikipedia.org"):
         metas = list((paths.data_raw() / "http" / host).glob("*.meta.json"))
@@ -398,7 +439,7 @@ def test_same_month_reruns_use_the_cache_and_new_films_get_their_own_requests(fa
     fake.film("Q167726", directors=["Q8877"], cast=["Q51506"])
     more = [*FILMS[:2], cr.Film("tt0107290", "Q167726", "Jurassic Park", 357_067_947), *FILMS[2:]]
     res = cr.ingest(fake.fetcher(), more, NOV, LATER, log=lambda *a: None)
-    assert fake.requests == [("claims", ("Q167726",)), ("people", ("Q167726",))]
+    assert fake.requests == [("claims", ("Q167726",)), ("people", ("Q167726",)), ("companies", ("Q167726",))]
     assert _credits(res, "tt0107290", "director") == [("Q8877", None, None)]
 
 
@@ -412,9 +453,9 @@ def test_an_unfinished_month_falls_back_to_the_last_and_prunes_it_once_complete(
     assert stale.report["fetch"]["stopped"] == "time budget" and stale.credits.height > 0
     assert {e.stamp for e in cr.cached_entries()} == {"2026-11"}
     fresh = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
-    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 6
+    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 8
     assert {e.stamp for e in cr.cached_entries()} == {"2026-12"}
-    assert fresh.credits.equals(stale.credits)
+    assert fresh.credits.equals(stale.credits) and fresh.title_companies.equals(stale.title_companies)
 
 
 def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fake, monkeypatch):
@@ -425,7 +466,7 @@ def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fa
 
     monkeypatch.setattr(cr, "claims_url", legacy_url)
     old = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
-    assert {e.kind for e in cr.cached_entries()} == {"claims-legacy", "people"}
+    assert {e.kind for e in cr.cached_entries()} == {"claims-legacy", "people", "companies"}
     assert old.report["month_complete"] is False and old.report["wikipedia"]["films_pending"] == 4
     assert _credits(old, "tt2488496")[0] == ("Q81328", 1, "p1545")
     monkeypatch.setattr(cr, "claims_url", current_url)
@@ -435,7 +476,7 @@ def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fa
     new = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
     assert [k for k, _ in fake.requests] == ["claims", "wikipedia", "claims", "wikipedia"]
     assert new.report["month_complete"] is True and new.report["pruned_cache_entries"] == 2
-    assert {e.kind for e in cr.cached_entries()} == {"claims", "people", "wikipedia"}
+    assert {e.kind for e in cr.cached_entries()} == {"claims", "people", "companies", "wikipedia"}
     assert _credits(new, "tt2488496")[0] == ("Q81328", 1, "wikipedia")
 
 
@@ -446,6 +487,7 @@ def test_a_failing_host_stops_fetching_but_what_is_cached_is_published(fake):
     assert res.report["films_with_statements"] == 2 and res.report["films_without_statements"] == 2
     assert res.people["name"].is_null().all()  # no names yet; the next run fetches them
     assert res.report["people_without_name"] == res.people.height
+    assert res.title_companies.height == 0 and res.report["companies"]["films_asked"] == 0
 
 
 def test_without_the_starring_lists_the_month_is_unfinished_and_billing_falls_back(fake):
@@ -477,7 +519,7 @@ def test_names_fall_back_to_mul_and_skip_bare_ids(fake):
 def test_m3_snapshot_pruning_leaves_credits_alone(fake):
     cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
     assert wd.prune_snapshots(set()) == 0
-    assert len(cr.cached_entries()) == 6
+    assert len(cr.cached_entries()) == 8
 
 
 def test_run_reads_the_matched_titles_and_writes_the_tables(fake):
@@ -492,8 +534,36 @@ def test_run_reads_the_matched_titles_and_writes_the_tables(fake):
         site / "snapshots.parquet")
     assert [f.title_id for f in cr.matched_films(site)] == ["tt0073195", "tt0114709"]
     out = cr.run(fake.fetcher(), today=NOV, deadline=LATER)
-    assert [p.name for p in out] == ["people.parquet", "credits.parquet"]
+    assert [p.name for p in out] == ["people.parquet", "credits.parquet", "companies.parquet",
+                                     "title_companies.parquet"]
     assert pl.read_parquet(site / "credits.parquet").schema == pl.Schema(cr.CREDITS_SCHEMA)
     assert pl.read_parquet(site / "people.parquet").schema == pl.Schema(cr.PEOPLE_SCHEMA)
+    assert pl.read_parquet(site / "companies.parquet").schema == pl.Schema(cr.COMPANIES_SCHEMA)
+    assert pl.read_parquet(site / "title_companies.parquet").rows() == [
+        ("tt0073195", "Q168383"), ("tt0114709", "Q127552"), ("tt0114709", "Q191224")]
     report = json.loads((paths.data_build() / "credits_report.json").read_text())
     assert report["films"] == 2 and report["top_without_director"] == []
+
+
+def test_production_companies_come_with_their_names(fake):
+    res = cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
+    assert res.title_companies.rows() == [("tt0073195", "Q168383"), ("tt0114709", "Q127552"),
+                                          ("tt0114709", "Q191224"), ("tt2488496", "Q242446"),
+                                          ("tt2488496", "Q4840735")]  # not the deprecated one
+    assert res.companies.rows() == [("Q127552", "Pixar"), ("Q168383", "Universal Pictures"),
+                                    ("Q191224", "Walt Disney Pictures"), ("Q242446", "Lucasfilm"),
+                                    ("Q4840735", "Bad Robot")]  # Disney by its mul label
+    assert res.report["companies"] == {"films_asked": 4, "films_asked_this_month": 4, "films_with_company": 3,
+                                       "links": 5, "companies": 5, "companies_without_name": 0,
+                                       "companies_without_name_examples": []}
+
+
+def test_a_newer_months_companies_replace_the_older(fake):
+    cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
+    fake.produced["Q171048"] = [("Q127552", "normal")]  # Disney taken off Toy Story
+    fake.produced["Q134773"] = [("Q3041294", "normal")]  # a company with no label
+    fake.company("Q3041294")
+    res = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
+    assert res.title_companies.filter(pl.col("title_id") == "tt0114709")["company_id"].to_list() == ["Q127552"]
+    assert res.companies.filter(pl.col("company_id") == "Q3041294").rows() == [("Q3041294", None)]
+    assert res.report["companies"]["companies_without_name"] == 1

@@ -511,6 +511,10 @@ def check_credits_report() -> list[Issue]:
           f"{r['films_with_director_share']:.1%} of films have a director, "
           f"{r['films_with_top_billed_cast_share']:.1%} at least {r['top_billed']} cast; "
           f"{r['voice_cast_films']} films have a voice cast")
+    co = r.get("companies")  # reports from before production companies have none
+    if co:
+        print(f"production companies: {co['links']} for {co['films_with_company']} films, {co['companies']} "
+              f"companies; {co['films_asked_this_month']} of {r['films']} films asked this month")
     issues: list[Issue] = []
     if r["films_without_statements"]:
         issues.append(Issue("warning", name, 0, f"{r['films_without_statements']} films have no Wikidata statements "
@@ -535,6 +539,10 @@ def check_credits_report() -> list[Issue]:
         issues.append(Issue("warning", name, 0, f"{r['people_without_name']} credited people have no English or "
                             "mul label, " + _examples([(p,) for p in r["people_without_name_examples"]],
                                                       lambda x: x[0])))
+    if co and co["companies_without_name"]:
+        issues.append(Issue("warning", name, 0, f"{co['companies_without_name']} production companies have no "
+                            "English or mul label, " + _examples([(c,) for c in co["companies_without_name_examples"]],
+                                                                 lambda x: x[0])))
     return issues
 
 
@@ -593,6 +601,47 @@ def check_credits() -> list[Issue]:
         if bad_ids:
             issues.append(Issue("error", "people.parquet", 0, f"{len(bad_ids)} people have malformed ids, "
                                 + _examples(bad_ids, lambda x: f"{x[0]} {x[1]}")))
+    con.close()
+    return issues
+
+
+def check_companies() -> list[Issue]:
+    """Production companies (title_companies.parquet) point at films and companies that exist, once each."""
+    links, companies = _site_table("title_companies"), _site_table("companies")
+    if links is None:
+        return []
+    name = "title_companies.parquet"
+    issues: list[Issue] = []
+    con = _connect()
+    _view(con, "tc", links)
+
+    def rows(sql: str) -> list[tuple]:
+        return con.execute(sql).fetchall()
+
+    dup = rows("SELECT title_id, company_id FROM tc GROUP BY ALL HAVING count(*) > 1 ORDER BY 1, 2")
+    if dup:
+        issues.append(Issue("error", name, 0, f"{len(dup)} production companies appear more than once on a film, "
+                            + _examples(dup, lambda x: f"{x[0]} {x[1]}")))
+    titles = _site_table("titles")
+    if titles is not None:
+        _view(con, "t", titles)
+        orphan = rows("SELECT DISTINCT title_id FROM tc ANTI JOIN t USING (title_id) ORDER BY 1")
+        if orphan:
+            issues.append(Issue("error", name, 0, f"{len(orphan)} title_ids are not in titles, "
+                                + _examples(orphan, lambda x: x[0])))
+    if companies is None:
+        issues.append(Issue("error", name, 0, "companies.parquet is missing"))
+    else:
+        _view(con, "co", companies)
+        missing = rows("SELECT DISTINCT company_id FROM tc ANTI JOIN co USING (company_id) ORDER BY 1")
+        if missing:
+            issues.append(Issue("error", "companies.parquet", 0, f"{len(missing)} production companies are missing, "
+                                + _examples(missing, lambda x: x[0])))
+        bad = rows("""SELECT company_id FROM co WHERE NOT regexp_full_match(coalesce(company_id, ''), 'Q[0-9]+')
+                      UNION ALL SELECT company_id FROM co GROUP BY 1 HAVING count(*) > 1 ORDER BY 1""")
+        if bad:
+            issues.append(Issue("error", "companies.parquet", 0, f"{len(bad)} company_ids are malformed or repeated, "
+                                + _examples(bad, lambda x: str(x[0]))))
     con.close()
     return issues
 
@@ -911,6 +960,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_titles,
     check_credits_report,
     check_credits,
+    check_companies,
     check_cpi_report,
     check_cpi,
     check_ticket_prices,

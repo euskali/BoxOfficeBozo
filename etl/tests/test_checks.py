@@ -421,6 +421,42 @@ def test_credit_coverage_warnings(repo, capsys):
     assert "1 credited people have no English or mul label, e.g. Q77" in out
 
 
+def write_companies(repo, links: list[tuple], companies: list[tuple]) -> None:
+    from boffo_etl.sources.credits import COMPANIES_SCHEMA, TITLE_COMPANIES_SCHEMA
+
+    site = repo / "site" / "public" / "data"
+    site.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(links, schema=TITLE_COMPANIES_SCHEMA, orient="row").write_parquet(site / "title_companies.parquet")
+    pl.DataFrame(companies, schema=COMPANIES_SCHEMA, orient="row").write_parquet(site / "companies.parquet")
+
+
+def test_clean_companies_pass(repo, capsys):
+    companies = {"films_asked": 2, "films_asked_this_month": 2, "films_with_company": 1, "links": 2, "companies": 2,
+                 "companies_without_name": 0, "companies_without_name_examples": []}
+    write_build_json(repo, "credits_report.json", credits_report(companies=companies))
+    write_credits(repo, GOOD_CREDITS, GOOD_PEOPLE)
+    write_companies(repo, [("tt0000001", "Q10"), ("tt0000001", "Q11")], [("Q10", "Pixar"), ("Q11", "Lucasfilm")])
+    write_titles(repo, [{"title_id": "tt0000001"}])
+    code, out = run(capsys)
+    assert code == 0, out
+    assert "production companies: 2 for 1 films, 2 companies; 2 of 2 films asked this month" in out
+
+
+def test_company_integrity_errors_and_warnings(repo, capsys):
+    companies = {"films_asked": 2, "films_asked_this_month": 1, "films_with_company": 1, "links": 3, "companies": 3,
+                 "companies_without_name": 1, "companies_without_name_examples": ["Q12"]}
+    write_build_json(repo, "credits_report.json", credits_report(companies=companies))
+    write_companies(repo, [("tt0000001", "Q10"), ("tt0000001", "Q10"), ("tt0000002", "Q13")],
+                    [("Q10", "Pixar"), ("Q10", "Pixar"), ("Q12", None), ("x", "Bad")])
+    write_titles(repo, [{"title_id": "tt0000001"}])
+    code, out = run(capsys)
+    assert code == 1
+    for message in ("1 production companies appear more than once on a film, e.g. tt0000001 Q10",
+                    "1 title_ids are not in titles, e.g. tt0000002", "1 production companies are missing, e.g. Q13",
+                    "2 company_ids are malformed or repeated", "1 production companies have no English or mul label, e.g. Q12"):
+        assert message in out, message
+
+
 # --- M5 ---------------------------------------------------------------------------
 
 def write_m5(repo, *, cpi_rows=None, tickets=None, cume_rows=None, report=None, cpi_report=None) -> None:
