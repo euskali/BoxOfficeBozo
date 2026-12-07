@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { FilmLink, num, PersonLink, str } from '../components/Cells'
+import { FilmLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -76,7 +76,7 @@ function Facts({
   const ww = useQuery(worldwideFilm({ titleId: String(f.title_id) }))
   const rows: [string, ReactNode][] = [
     ['Released', str(f.release_date) ? longDay(str(f.release_date)!) : num(f.year)],
-    ['Distributor', str(f.distributor) ?? '–'],
+    ['Distributor', <StudioLink id={f.studio_id} name={f.distributor} />],
     ['Genre', str(f.genres) ?? '–'],
     ['Rating', str(f.mpaa) ?? '–'],
     [
@@ -324,7 +324,9 @@ function Releases({ rows }: { rows: Row[] }) {
                 {str(r.title) && <span className="text-muted"> ({str(r.title)})</span>}
               </th>
               <td>{str(r.release_date) ? shortDay(str(r.release_date)!) : str(r.first_weekend) ? shortDay(str(r.first_weekend)!) : '–'}</td>
-              <td>{str(r.distributor) ?? '–'}</td>
+              <td>
+                <StudioLink id={r.studio_id} name={r.distributor} />
+              </td>
               <td className="num">{num(r.weekends) ?? '–'}</td>
               <td className="num">{num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}</td>
             </tr>

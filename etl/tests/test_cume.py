@@ -61,6 +61,11 @@ def rows(b, title_id: str) -> list[tuple]:
         "as_of", "cume_nominal", "cume_cpi", "cume_admissions").rows()
 
 
+def release_rows(b, release_id: str) -> list[tuple]:
+    return b.releases.filter(pl.col("release_id") == release_id).select(
+        "as_of", "cume_nominal", "cume_cpi", "cume_admissions").rows()
+
+
 def test_delta_deflation_three_weekends_by_hand():
     """The M5 accept example. One release over three weekends that cross a month and a year:
 
@@ -91,6 +96,11 @@ def test_releases_of_a_title_add_up_and_unchanged_weekends_are_dropped():
                                                (D(1997, 6, 1), 180), (D(1997, 6, 8), 190)]
     assert rows(b, "tt2") == [(D(1990, 6, 10), 7, 7.0, 0.7)]
     assert b.report["final_nominal"] == b.report["release_last_totals"] == 197
+    # Release by release, for the studio totals: the same money, each release on its own.
+    assert [r[:2] for r in release_rows(b, "orig")] == [(D(1990, 6, 3), 100), (D(1990, 6, 10), 150)]
+    assert release_rows(b, "rr") == [(D(1997, 6, 1), 30, 30.0, 3.0), (D(1997, 6, 8), 40, 40.0, 4.0)]
+    assert b.releases.schema == pl.Schema(cume.RELEASE_CUME_SCHEMA)
+    assert (b.report["releases"], b.report["release_final_nominal"]) == (3, 197)
 
 
 def test_a_total_that_goes_down_is_kept_as_charted():
@@ -113,6 +123,10 @@ def test_a_late_run_counts_only_what_earlier_releases_dont_hold():
         ("late", "late_run", "1985-07-07", 200, 25)
     r = b.report
     assert r["final_nominal"] == r["release_last_totals"] + r["baseline_total"] - r["covered"] == 230
+    # The late run's release counts only what it earned on its own chart: its earlier money
+    # belongs to no release (another distributor may have earned it).
+    assert [x[:2] for x in release_rows(b, "late")] == [(D(2024, 12, 29), 5)]
+    assert r["release_final_nominal"] == 200 + 5
 
 
 def test_a_late_run_alone_counts_its_whole_total_from_its_opening():
@@ -236,6 +250,7 @@ def test_a_baseline_titles_1982_carry_in_isnt_counted_twice():
     o = b.report["overlaps"][0]
     assert (o["kind"], o["covered"], o["excess"]) == ("carry_in", 400, 80)
     assert b.report["final_nominal"] == 515 and b.cume["baseline"].all()
+    assert [x[:2] for x in release_rows(b, "raiders")] == [(D(1982, 1, 3), 20), (D(1982, 1, 10), 35)]
 
 
 def test_months_after_the_latest_cpi_use_the_latest_index():
@@ -282,7 +297,7 @@ def _site(repo, s: pl.DataFrame, t: pl.DataFrame):
     return site
 
 
-def test_run_writes_three_tables_and_a_report(repo):
+def test_run_writes_four_tables_and_a_report(repo):
     s = snaps([("r1", "tt1", D(1990, 12, 23), 1_000, 1_000, 1)])
     site = _site(repo, s, titles([("tt1", 1990, None, None)]))
     (repo / "data/build").mkdir(parents=True)
@@ -290,10 +305,14 @@ def test_run_writes_three_tables_and_a_report(repo):
     (repo / "data/manual/ticket_prices.csv").write_text(
         "year,avg_price_usd,source,source_url,notes\n1990,4.22,NATO table,,\n", encoding="utf-8")
     out = cume.run(D(2026, 11, 22))
-    assert [p.name for p in out] == ["cpi.parquet", "ticket_prices.parquet", "title_cume.parquet"]
+    assert [p.name for p in out] == ["cpi.parquet", "ticket_prices.parquet", "title_cume.parquet",
+                                     "release_cume.parquet"]
     assert all(p.parent == site for p in out)
     tc = pl.read_parquet(site / "title_cume.parquet")
     assert tc.schema == pl.Schema(cume.CUME_SCHEMA) and tc.height == 1
+    rc = pl.read_parquet(site / "release_cume.parquet")
+    assert rc.schema == pl.Schema(cume.RELEASE_CUME_SCHEMA) and rc.rows() == [("r1", D(1990, 12, 23), 1_000, 1_000.0,
+                                                                              pytest.approx(1_000 / 4.22, abs=0.05))]
     report = json.loads((repo / "data/build" / cume.REPORT).read_text())
     assert report["titles"] == 1 and report["built_on"] == "2026-11-22"
 

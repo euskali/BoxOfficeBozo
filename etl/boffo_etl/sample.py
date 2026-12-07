@@ -19,9 +19,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import polars as pl
 
-from . import paths
+from . import paths, studios
 from .build import RELEASES_OUT_SCHEMA, _table_entry
-from .cume import CUME_SCHEMA, TICKET_SCHEMA
+from .cume import CUME_SCHEMA, RELEASE_CUME_SCHEMA, TICKET_SCHEMA
 from .match import TITLE_SCHEMA
 from .sources.blank_check import SCHEMA as BLANK_CHECK_SCHEMA
 from .sources.cpi import SCHEMA as CPI_SCHEMA
@@ -176,6 +176,18 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                     pl.col("admissions").cum_sum().over("title_id").alias("cume_admissions"),
                     "baseline")
             .sort("as_of", "title_id"))
+    # release_cume: the same, release by release (a sample film has no baseline or earlier money).
+    by_release = (snaps.sort("release_id", "weekend_end")
+                  .with_columns(cpi_g=pl.struct("weekend_gross", "weekend_end").map_elements(
+                                    lambda x: x["weekend_gross"] * 100 / cpi[x["weekend_end"].replace(day=1)],
+                                    return_dtype=pl.Float64),
+                                adm_g=pl.struct("weekend_gross", "weekend_end").map_elements(
+                                    lambda x: x["weekend_gross"] / prices[x["weekend_end"].year],
+                                    return_dtype=pl.Float64))
+                  .select("release_id", pl.col("weekend_end").alias("as_of"),
+                          pl.col("weekend_gross").cum_sum().over("release_id").alias("cume_nominal"),
+                          pl.col("cpi_g").cum_sum().over("release_id").alias("cume_cpi"),
+                          pl.col("adm_g").cum_sum().over("release_id").alias("cume_admissions")))
 
     # Blank Check mode: made-up episodes of made-up series, every few films, main feed and Patreon.
     covered = []
@@ -255,6 +267,9 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "ticket_prices": pl.DataFrame([{"year": y, "avg_price": p, "source": NOTE, "is_interpolated": False}
                                        for y, p in prices.items()], schema=TICKET_SCHEMA),
         "title_cume": cume.select(list(CUME_SCHEMA)).cast(CUME_SCHEMA),
+        "release_cume": by_release.cast(RELEASE_CUME_SCHEMA),
+        # Every sample distributor is a studio of its own.
+        "studios": studios.build(pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA), [])[0],
     }
 
 

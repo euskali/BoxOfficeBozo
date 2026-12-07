@@ -1,4 +1,5 @@
-"""M5: inflation and admissions. Builds ``title_cume.parquet``, the table the time machine runs on.
+"""M5: inflation and admissions. Builds ``title_cume.parquet``, the table the time machine runs on,
+and ``release_cume.parquet``, the same for each release, which the studio totals add up.
 
 One row per title per weekend where its total changed, with three cumulative measures:
 
@@ -45,6 +46,11 @@ A month BLS has no index for is interpolated in ``cpi.parquet`` (flagged ``is_in
 Months after the latest published CPI use the latest index, and years after the latest sourced
 ticket price use that price; ``cume_report.json`` counts both, and the ticket price table flags
 every year that isn't a sourced figure (``is_interpolated``).
+
+``release_cume`` cumulates each release's weekend deltas alone: what it earned on the charts
+here. A late run or carry-in's earlier money and a baseline belong to no release (that money was
+earned before the chart, maybe by another distributor), so a studio's total, which adds up its
+releases, leaves them out.
 """
 
 from __future__ import annotations
@@ -68,6 +74,8 @@ CPI_BASE = 100.0  # CPI-U's 1982-84 reference period
 TICKET_SCHEMA = {"year": pl.Int32, "avg_price": pl.Float64, "source": pl.String, "is_interpolated": pl.Boolean}
 CUME_SCHEMA = {"title_id": pl.String, "as_of": pl.Date, "cume_nominal": pl.Int64, "cume_cpi": pl.Float64,
                "cume_admissions": pl.Float64, "baseline": pl.Boolean}
+RELEASE_CUME_SCHEMA = {"release_id": pl.String, "as_of": pl.Date, "cume_nominal": pl.Int64,
+                       "cume_cpi": pl.Float64, "cume_admissions": pl.Float64}
 DELTA_SCHEMA = {"title_id": pl.String, "release_id": pl.String, "as_of": pl.Date, "amount": pl.Int64,
                 "priced_on": pl.Date, "kind": pl.String}
 REPORT = "cume_report.json"
@@ -298,29 +306,42 @@ def apply_estimates(priced: pl.DataFrame, estimates: list[dict], cpi: pl.DataFra
 
 # --- cumulating --------------------------------------------------------------------
 
-def title_cume(priced: pl.DataFrame) -> pl.DataFrame:
-    """Sum deltas per title and weekend, then cumulate. A measure that can't be priced (a year
-    with no ticket price, a month before 1913) leaves that title's measure null from there on."""
-    if priced.height == 0:
-        return pl.DataFrame(schema=CUME_SCHEMA)
-
+def _cumulate(priced: pl.DataFrame, key: str) -> pl.DataFrame:
+    """Sum deltas per ``key`` and weekend, then cumulate, keeping the rows where the total changed
+    (and each key's first). A measure that can't be priced (a year with no ticket price, a month
+    before 1913) leaves that key's measure null from there on."""
     def summed(col: str) -> pl.Expr:
         return pl.when(pl.col(col).null_count() > 0).then(None).otherwise(pl.col(col).sum()).alias(col)
 
-    g = (priced.group_by("title_id", "as_of")
+    g = (priced.group_by(key, "as_of")
          .agg(pl.col("amount").sum(), summed("cpi_dollars"), summed("admissions"),
               (pl.col("amount") != 0).any().alias("changed"), (pl.col("kind") == BASELINE).any().alias("_b"))
-         .sort("title_id", "as_of"))
+         .sort(key, "as_of"))
     out = g.with_columns(
-        pl.col("amount").cum_sum().over("title_id").alias("cume_nominal"),
-        pl.when(pl.col("cpi_dollars").is_null().cum_sum().over("title_id") > 0).then(None)
-          .otherwise(pl.col("cpi_dollars").fill_null(0).cum_sum().over("title_id")).round(2).alias("cume_cpi"),
-        pl.when(pl.col("admissions").is_null().cum_sum().over("title_id") > 0).then(None)
-          .otherwise(pl.col("admissions").fill_null(0).cum_sum().over("title_id")).round(1).alias("cume_admissions"),
-        pl.col("_b").any().over("title_id").alias("baseline"),
-        (pl.int_range(pl.len()).over("title_id") == 0).alias("_first"),
+        pl.col("amount").cum_sum().over(key).alias("cume_nominal"),
+        pl.when(pl.col("cpi_dollars").is_null().cum_sum().over(key) > 0).then(None)
+          .otherwise(pl.col("cpi_dollars").fill_null(0).cum_sum().over(key)).round(2).alias("cume_cpi"),
+        pl.when(pl.col("admissions").is_null().cum_sum().over(key) > 0).then(None)
+          .otherwise(pl.col("admissions").fill_null(0).cum_sum().over(key)).round(1).alias("cume_admissions"),
+        pl.col("_b").any().over(key).alias("baseline"),
+        (pl.int_range(pl.len()).over(key) == 0).alias("_first"),
     )
-    return out.filter(pl.col("changed") | pl.col("_first")).select(list(CUME_SCHEMA)).cast(CUME_SCHEMA)
+    return out.filter(pl.col("changed") | pl.col("_first"))
+
+
+def title_cume(priced: pl.DataFrame) -> pl.DataFrame:
+    """Each title's running totals: every delta of its releases and its baseline."""
+    if priced.height == 0:
+        return pl.DataFrame(schema=CUME_SCHEMA)
+    return _cumulate(priced, "title_id").select(list(CUME_SCHEMA)).cast(CUME_SCHEMA)
+
+
+def release_cume(priced: pl.DataFrame) -> pl.DataFrame:
+    """Each release's running totals from its weekend deltas alone (see the module docstring)."""
+    weekend = priced.filter((pl.col("kind") == WEEKEND) & pl.col("release_id").is_not_null())
+    if weekend.height == 0:
+        return pl.DataFrame(schema=RELEASE_CUME_SCHEMA)
+    return _cumulate(weekend, "release_id").select(list(RELEASE_CUME_SCHEMA)).cast(RELEASE_CUME_SCHEMA)
 
 
 # --- the build step ----------------------------------------------------------------
@@ -331,6 +352,7 @@ class Built:
     tickets: pl.DataFrame
     cume: pl.DataFrame
     report: dict
+    releases: pl.DataFrame = None  # RELEASE_CUME_SCHEMA
 
 
 def build(snapshots: pl.DataFrame, releases: pl.DataFrame, titles: pl.DataFrame, cpi: pl.DataFrame,
@@ -341,7 +363,12 @@ def build(snapshots: pl.DataFrame, releases: pl.DataFrame, titles: pl.DataFrame,
     p = price(d.table, cpi, tickets)
     p.table, applied = apply_estimates(p.table, estimates or [], cpi, tickets)
     cume = title_cume(p.table)
-    return Built(cpi, tickets, cume, _report(d, p, tickets, cume, releases, titles) | {"admissions_estimates": applied})
+    by_release = release_cume(p.table)
+    report = _report(d, p, tickets, cume, releases, titles) | {"admissions_estimates": applied}
+    final = by_release.group_by("release_id").agg(pl.col("cume_nominal").sort_by("as_of").last())
+    report |= {"release_rows": by_release.height, "releases": final.height,
+               "release_final_nominal": int(final["cume_nominal"].sum() or 0)}
+    return Built(cpi, tickets, cume, report, by_release)
 
 
 def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, releases: pl.DataFrame,
@@ -401,7 +428,8 @@ def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, rel
 
 
 def run(today: date | None = None) -> list[Path]:
-    """Build step, after matching: write cpi.parquet, ticket_prices.parquet and title_cume.parquet."""
+    """Build step, after matching: write cpi.parquet, ticket_prices.parquet, title_cume.parquet and
+    release_cume.parquet."""
     today = today or datetime.now(timezone.utc).date()
     site_dir, build_dir = paths.site_data(), paths.data_build()
     tables = {n: site_dir / f"{n}.parquet" for n in ("snapshots", "releases", "titles")}
@@ -415,10 +443,12 @@ def run(today: date | None = None) -> list[Path]:
                   pl.read_parquet(tables["titles"]), pl.read_parquet(cpi_path),
                   load_manual("ticket_prices.csv", paths.data_manual()),
                   load_manual("admissions_estimates.csv", paths.data_manual()))
-    out = [site_dir / "cpi.parquet", site_dir / "ticket_prices.parquet", site_dir / "title_cume.parquet"]
+    out = [site_dir / "cpi.parquet", site_dir / "ticket_prices.parquet", site_dir / "title_cume.parquet",
+           site_dir / "release_cume.parquet"]
     built.cpi.write_parquet(out[0])
     built.tickets.write_parquet(out[1])
     built.cume.write_parquet(out[2])
+    built.releases.write_parquet(out[3])
     r = built.report | {"built_on": today.isoformat()}
     (build_dir / REPORT).write_text(json.dumps(r, indent=2, default=str) + "\n", encoding="utf-8")
     print(f"  cume: {r['titles']} titles, {r['rows']} rows in {r['cpi_base']} dollars; CPI through "

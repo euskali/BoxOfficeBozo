@@ -23,7 +23,7 @@ These are all the sources the data build uses. The site's About page and footer 
 ### Box office figures, 2017–present: archived Box Office Mojo pages
 - **What:** weekend chart figures read from archived copies of Box Office Mojo pages held by the Internet Archive's Wayback Machine (https://web.archive.org) and Common Crawl (https://commoncrawl.org). Each figure records the archive capture it came from.
 - **Worldwide:** worldwide, domestic and international grosses from archived copies of Box Office Mojo's yearly worldwide charts (1989 on) and the top 400 of its lifetime worldwide chart, from the Wayback Machine. Each row records its capture. The old site's charts (1989–2018) gave millions to one decimal, and the site shows them that way.
-- **Distributors:** Box Office Mojo's old charts abbreviated the distributor ("BV", "TriS"). The site spells each one out as the old site's own film pages did ("Buena Vista", "TriStar"), read from the Wayback Machine's copy of one film's page per abbreviation. The build records the capture each name came from.
+- **Distributors:** Box Office Mojo's old charts abbreviated the distributor ("BV", "TriS"). The site spells each one out as the old site's own film pages did ("Buena Vista", "TriStar"), read from the Wayback Machine's copy of one film's page per abbreviation. The build records the capture each name came from. The studio totals count some names together (the old charts' "Universal" with the new site's "Universal Pictures"), each grouping citing an archived Box Office Mojo page that credits a film charted under one name to the other.
 - **We never fetch boxofficemojo.com or imdb.com directly.** IMDb's Conditions of Use (https://www.imdb.com/conditions) prohibit robots and scraping on its sites, and our fetcher blocks those hosts.
 - **Terms:** Internet Archive Terms of Use (https://archive.org/about/terms.php). Common Crawl Terms of Use (https://commoncrawl.org/terms-of-use), which note that crawled content may be subject to its owners' own terms. Rights in the original pages stay with their owners.
 - **Our use:** the same as above, facts and our own calculations only.
@@ -75,6 +75,11 @@ These are all the sources the data build uses. The site's About page and footer 
 - **How:** read in the scans of the issues at World Radio History (https://www.worldradiohistory.com/), a free online library of old broadcasting and entertainment trade papers. The data build fetches nothing from it.
 - **Terms:** its notices page (https://www.worldradiohistory.com/Site-Notices.htm) says the site works like a library and asks that its contents not be resold or redistributed. We do neither: we keep none of its files, and each row links to the scan it was read from. Variety's issues from 1964 on may still be under copyright. What we publish from them is figures, which are facts, and only the top of each list.
 - **Our use:** we publish the figures with their citations. We don't reproduce the scans or Variety's text.
+
+### Studio renames: Variety
+- **What:** the fact that a studio changed its name (Twentieth Century Fox to 20th Century Studios, Lions Gate to Lionsgate), so the studio totals count both names as one company. Each rename is a row in `data/manual/distributor_groups.csv` citing the article, its date, and the Wayback Machine's copy of it where there is one. The other rows there cite archived Box Office Mojo pages (see above).
+- **How:** read in the Wayback Machine's copies of Variety's news articles, or on variety.com for one the Wayback Machine doesn't have. The data build fetches nothing from Variety.
+- **Our use:** we publish only which names count together, with the citation. We don't reproduce Variety's text.
 
 ## Our own calculations
 Inflation-adjusted dollars, estimated admissions, all-time ranks "as of" a date, and career totals are BoxOfficeBozo's own calculations from the sources above. They're estimates, they may contain errors, and they are not official figures from any source. The site's About page explains the method.

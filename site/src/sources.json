@@ -155,6 +155,19 @@
       "hosts": [],
       "cited_as": ["Variety"],
       "citation_hosts": ["www.worldradiohistory.com"]
+    },
+    {
+      "id": "variety-renames",
+      "name": "Variety",
+      "label": "Variety",
+      "url": "https://variety.com/",
+      "terms": "published facts, each row cited",
+      "gives": "news of studios changing their names, so the studio totals count a renamed studio as one company.",
+      "footer_note": "studio renames",
+      "notice": "Studio renames: Variety",
+      "hosts": [],
+      "cited_as": ["Variety"],
+      "citation_hosts": ["web.archive.org", "variety.com"]
     }
   ]
 }

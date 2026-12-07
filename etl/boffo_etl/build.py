@@ -13,7 +13,7 @@ from typing import Callable
 
 import polars as pl
 
-from . import cume, match, paths, trade_lists
+from . import cume, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
 from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, tmdb, wikidata, worldwide
@@ -190,6 +190,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"step cume: FAILED, {REQUIRE_DATA_FLAG}=1 and {exc}", file=sys.stderr)
                 return 1
             print(f"step cume: skipped, {exc}")
+        # The studio totals: each distributor name and the studio it counts toward
+        # (data/manual/distributor_groups.csv). No fetching.
+        print("step studios: running")
+        tables += [_table_entry(p) for p in studios.run()]
         # Worldwide grosses from the archived worldwide charts, matched to the published titles. Like
         # Blank Check mode it's optional: the site does without the table, so it never fails the build.
         print("step worldwide: running")

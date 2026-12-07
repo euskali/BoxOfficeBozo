@@ -697,6 +697,10 @@ def check_cume_report() -> list[Issue]:
           f"(${r['covered']:,} already counted by the title's other releases, ${r['excess']:,} of earlier money "
           f"added); {r['baselines']} baselines ({r['baselines_rental']} rentals); "
           f"{r['negative_deltas']} weekly totals go down")
+    if "releases" in r:
+        print(f"release_cume: {r['releases']} releases, {r['release_rows']} rows; their charted money adds up to "
+              f"${r['release_final_nominal']:,} (the titles' totals, with baselines and earlier money: "
+              f"${r['final_nominal']:,})")
     issues: list[Issue] = []
     name = CUME_REPORT
     if r["ticket_years_carried_forward"]:
@@ -856,6 +860,29 @@ def check_distributors_report() -> list[Issue]:
     return issues
 
 
+STUDIOS_REPORT = "studios_report.json"
+
+
+def check_studios_report() -> list[Issue]:
+    """The studio totals' grouping: distributor_groups.csv rows that match no distributor name
+    (misspelt, or a name the data doesn't have), and names counted as one because they differ
+    only in capitals and punctuation."""
+    r = _report(STUDIOS_REPORT)
+    if r is None:
+        return []
+    print(f"studios: {r['studios']} studios from {r['names']} distributor names ({r['grouped_names']} grouped); "
+          + "; ".join(f"{g['studio']} = {' + '.join(g['names'])}" for g in r["groups"][:10]))
+    issues: list[Issue] = []
+    if r["unused_groups"]:
+        issues.append(Issue("warning", "distributor_groups.csv", 0, f"{len(r['unused_groups'])} rows name a "
+                            "distributor no release has (check the spelling against releases.distributor), "
+                            + _examples(r["unused_groups"], lambda g: f"{g['name']!r} for {g['studio']}")))
+    if r["respelled"]:
+        print(f"  {len(r['respelled'])} studios charted under names that differ only in capitals and "
+              "punctuation, counted as one: " + "; ".join(" = ".join(x["spellings"]) for x in r["respelled"][:20]))
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Each check is a zero-argument callable returning a list of Issue. Checks must
 # flag anomalies, never silently fix them.
@@ -892,6 +919,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_blank_check_report,
     check_tmdb_report,
     check_distributors_report,
+    check_studios_report,
 ]
 
 

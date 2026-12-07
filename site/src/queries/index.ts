@@ -26,6 +26,9 @@ import personTotalsSql from './person_totals.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import showdownSql from './showdown.sql?raw'
+import studioReleasesSql from './studio_releases.sql?raw'
+import studioSql from './studio.sql?raw'
+import studioTotalsSql from './studio_totals.sql?raw'
 import tradeListSql from './trade_list.sql?raw'
 import tradeListsSql from './trade_lists.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
@@ -52,6 +55,8 @@ export const TABLES = [
   'film_info',
   'worldwide',
   'trade_lists',
+  'release_cume',
+  'studios',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
@@ -163,12 +168,48 @@ export function personRank(o: { personId: string; asOf: Day; role: Role; measure
   return personTotals({ ...o, limit: 1, offset: 0 })
 }
 
+/** Studios ranked by their releases' totals on a date (studio_totals.sql). */
+export function studioTotals(o: {
+  asOf: Day
+  measure: Measure
+  limit?: number
+  offset?: number
+  studioId?: string | null
+}): Query {
+  return {
+    name: 'studio_totals',
+    sql: studioTotalsSql,
+    params: [o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0, o.studioId ?? null],
+    tables: ['release_cume', 'releases', 'studios'],
+  }
+}
+
+/** One studio's rank and total among all studios (studio_totals.sql, filtered). */
+export function studioRank(o: { studioId: string; asOf: Day; measure: Measure }): Query {
+  return studioTotals({ ...o, limit: 1, offset: 0 })
+}
+
+/** A studio and the distributor names it charted under (studio.sql). */
+export function studio(o: { studioId: string }): Query {
+  return { name: 'studio', sql: studioSql, params: [o.studioId], tables: ['studios', 'releases'] }
+}
+
+/** A studio's releases with their totals on a date, biggest first (studio_releases.sql). */
+export function studioReleases(o: { studioId: string; asOf: Day; measure: Measure; limit?: number; offset?: number }): Query {
+  return {
+    name: 'studio_releases',
+    sql: studioReleasesSql,
+    params: [o.studioId, o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0],
+    tables: ['release_cume', 'releases', 'studios', 'titles'],
+  }
+}
+
 export function weekendChart(o: { onDate: Day }): Query {
   return {
     name: 'weekend_chart',
     sql: weekendChartSql,
     params: [o.onDate],
-    tables: ['snapshots', 'releases', 'titles'],
+    tables: ['snapshots', 'releases', 'titles', 'studios'],
   }
 }
 
@@ -178,7 +219,7 @@ export function cpiFactor(o: { onDate: Day }): Query {
 }
 
 export function film(o: { titleId: string }): Query {
-  return { name: 'film', sql: filmSql, params: [o.titleId], tables: ['titles', 'title_cume', 'releases'] }
+  return { name: 'film', sql: filmSql, params: [o.titleId], tables: ['titles', 'title_cume', 'releases', 'studios'] }
 }
 
 export function filmCredits(o: { titleId: string }): Query {
@@ -186,7 +227,12 @@ export function filmCredits(o: { titleId: string }): Query {
 }
 
 export function filmReleases(o: { titleId: string }): Query {
-  return { name: 'film_releases', sql: filmReleasesSql, params: [o.titleId], tables: ['releases', 'snapshots'] }
+  return {
+    name: 'film_releases',
+    sql: filmReleasesSql,
+    params: [o.titleId],
+    tables: ['releases', 'snapshots', 'studios'],
+  }
 }
 
 export function filmWeekends(o: { titleId: string }): Query {

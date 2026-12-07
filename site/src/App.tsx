@@ -15,6 +15,8 @@ import People from './pages/People'
 import Person from './pages/Person'
 import Search from './pages/Search'
 import Showdown from './pages/Showdown'
+import Studio from './pages/Studio'
+import Studios from './pages/Studios'
 import Weekend from './pages/Weekend'
 import Worldwide from './pages/Worldwide'
 
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="people" element={<People />} />
         <Route path="showdown" element={<Showdown />} />
         <Route path="person/:personId" element={<Person />} />
+        <Route path="studios" element={<Studios />} />
+        <Route path="studio/:studioId" element={<Studio />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />
