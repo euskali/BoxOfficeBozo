@@ -16,9 +16,8 @@ import pytest
 
 from boffo_etl import paths
 from boffo_etl.sample import is_sample_data
-from boffo_etl.build import RELEASES_OUT_SCHEMA
+from boffo_etl.build import PUBLISHED_SNAPSHOT_SCHEMA, RELEASES_OUT_SCHEMA
 from boffo_etl.manual import TITLE_ID_RE
-from boffo_etl.sources.stat695 import SNAPSHOT_SCHEMA
 
 
 def _require(path):
@@ -53,7 +52,7 @@ def con():
 def test_schemas():
     snaps = pl.read_parquet_schema(_require(paths.site_data() / "snapshots.parquet"))
     rels = pl.read_parquet_schema(_require(paths.site_data() / "releases.parquet"))
-    assert dict(snaps) == SNAPSHOT_SCHEMA
+    assert dict(snaps) == PUBLISHED_SNAPSHOT_SCHEMA  # with theaters_capture_url
     assert dict(rels) == RELEASES_OUT_SCHEMA  # with M3's match_method
 
 

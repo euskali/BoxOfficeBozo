@@ -8,7 +8,9 @@
 -- prev_weekend_end and next_weekend_end are the charts either side of this one (NULL at the
 -- ends), for paging. title is the film's (titles.parquet); charted_title is the release's title
 -- as the chart printed it. capture_url is the archived page a row came from (NULL for stat695
--- rows). studio_id is the studio the distributor counts toward (studios.parquet), for its link.
+-- rows); theaters_capture_url, for a stat695 row, the archived chart its theater count was read
+-- from (stat695data has no count of 1,000 or more). studio_id is the studio the distributor
+-- counts toward (studios.parquet), for its link.
 WITH chosen AS (
     SELECT max(weekend_end) AS w FROM snapshots WHERE weekend_end <= CAST($1 AS DATE)
 ),
@@ -31,7 +33,7 @@ last_week AS (
 SELECT s.weekend_end, s.rank, l.rank AS last_rank, s.release_id, s.title_id, t.title,
        r.title AS charted_title, r.label, r.distributor, st.studio_id, s.weekend_gross,
        l.weekend_gross AS last_weekend_gross, s.theaters, s.total_gross, s.weeks, s.is_estimate,
-       s.source, s.capture_url, p.w AS prev_weekend_end, f.w AS next_weekend_end
+       s.source, s.capture_url, s.theaters_capture_url, p.w AS prev_weekend_end, f.w AS next_weekend_end
 FROM snapshots AS s
 JOIN chosen AS c ON s.weekend_end = c.w
 CROSS JOIN previous AS p

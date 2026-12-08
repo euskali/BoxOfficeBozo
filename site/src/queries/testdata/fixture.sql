@@ -125,18 +125,20 @@ INSERT INTO releases VALUES
 
 CREATE TABLE snapshots (weekend_end DATE, release_id VARCHAR, title_id VARCHAR, rank INTEGER,
                         weekend_gross BIGINT, theaters INTEGER, total_gross BIGINT, weeks INTEGER,
-                        source VARCHAR, capture_url VARCHAR, is_estimate BOOLEAN);
+                        source VARCHAR, capture_url VARCHAR, is_estimate BOOLEAN,
+                        theaters_capture_url VARCHAR);
 INSERT INTO snapshots VALUES
-    (DATE '1990-01-07', 'rel_alpha', 'test_alpha', 1, 100, 10, 100, 1, 'stat695', NULL, false),
-    (DATE '1990-01-07', 'rel_india', 'bb_india', 2, 60, 3, 60, 1, 'stat695', NULL, false),
-    (DATE '1990-01-14', 'rel_alpha', 'test_alpha', 1, 200, 12, 300, 2, 'stat695', NULL, false),
-    (DATE '1990-01-14', 'rel_india', 'bb_india', 2, 10, 3, 55, 2, 'stat695', NULL, false),
-    (DATE '1991-01-06', 'rel_bravo', 'test_bravo', 1, 200, 20, 200, 1, 'stat695', NULL, false),
-    (DATE '1991-01-06', 'rel_charlie', 'test_charlie', 2, 50, 5, 50, 1, 'stat695', NULL, false),
-    (DATE '1991-01-13', 'rel_charlie', 'test_charlie', 1, 250, 25, 300, 2, 'stat695', NULL, false),
-    (DATE '1991-01-13', 'rel_bravo', 'test_bravo', 2, 200, 20, 400, 2, 'stat695', NULL, false),
+    (DATE '1990-01-07', 'rel_alpha', 'test_alpha', 1, 100, 10, 100, 1, 'stat695', NULL, false, NULL),
+    (DATE '1990-01-07', 'rel_india', 'bb_india', 2, 60, 3, 60, 1, 'stat695', NULL, false, NULL),
+    (DATE '1990-01-14', 'rel_alpha', 'test_alpha', 1, 200, 12, 300, 2, 'stat695', NULL, false, NULL),
+    (DATE '1990-01-14', 'rel_india', 'bb_india', 2, 10, 3, 55, 2, 'stat695', NULL, false, NULL),
+    (DATE '1991-01-06', 'rel_bravo', 'test_bravo', 1, 200, 20, 200, 1, 'stat695', NULL, false,
+     'https://web.archive.org/web/2/example.invalid/chart'),
+    (DATE '1991-01-06', 'rel_charlie', 'test_charlie', 2, 50, 5, 50, 1, 'stat695', NULL, false, NULL),
+    (DATE '1991-01-13', 'rel_charlie', 'test_charlie', 1, 250, 25, 300, 2, 'stat695', NULL, false, NULL),
+    (DATE '1991-01-13', 'rel_bravo', 'test_bravo', 2, 200, 20, 400, 2, 'stat695', NULL, false, NULL),
     (DATE '1995-06-04', 'rel_delta', 'test_delta', 1, 1000, 30, 1000, 1, 'wayback',
-     'https://web.archive.org/web/1/example.invalid/weekend', true);
+     'https://web.archive.org/web/1/example.invalid/weekend', true, NULL);
 
 CREATE TABLE cpi (month DATE, cpi DOUBLE, is_interpolated BOOLEAN);
 INSERT INTO cpi VALUES

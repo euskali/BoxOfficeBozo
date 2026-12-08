@@ -171,7 +171,11 @@ A: * Films released before 1982 without a baseline
      month BLS never published is filled in between
      its neighbours.
    * Many 1982-2016 chart rows have no theater count.
-     The tables show a dash.
+     The tables show a dash. The ones of 1,000 or more
+     are read from the archived Box Office Mojo charts
+     where the Wayback Machine has them. The theater
+     record charts leave out a weekend with any count
+     still missing.
    * Box Office Mojo's own running totals sometimes go
      down from one weekend to the next. We keep them
      as charted. The Data checks page lists them.

@@ -111,6 +111,18 @@ def test_old_weekend_chart():
     assert (c.theaters, c.weeks, c.is_estimate) == (None, 29, None)
 
 
+def test_old_weekend_chart_as_captured_in_2002_to_2005():
+    # Those captures name two columns differently: "Title (Click to view daily chart)" and
+    # "Theater Count/Change", and link films through /movies/?page=weekend&id=...
+    html = (old_weekend_page("December 19-21, 1997", OLD_ROWS)
+            .replace("<b>Title (click to view)</b>", "<b>Title (Click to view daily chart)</b>")
+            .replace("<b>Theater Count / Change</b>", "<b>Theater Count/Change</b>")
+            .replace('href="/movies/?id=', 'href="/movies/?page=weekend&id='))
+    page = parse_old_weekend(html)
+    assert (page.start, page.end) == (date(1997, 12, 19), date(1997, 12, 21))
+    assert [(r.key, r.theaters) for r in page.rows] == [("split2017", 3_373), ("rings", 2_931), ("moonlight2016", None)]
+
+
 def test_old_weekend_estimates_page_marks_rows():
     page = parse_old_weekend(old_weekend_page("February 3-5, 2017", OLD_ROWS, estimates=True))
     assert all(r.is_estimate for r in page.rows)

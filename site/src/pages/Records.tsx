@@ -22,13 +22,12 @@ import {
   RATINGS,
   seasonName,
   SEASONS,
-  THEATERS_FROM,
   WIDE,
   type ChartPick,
   type Split,
 } from '../lib/records'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { records } from '../queries'
+import { records, theaterGaps } from '../queries'
 
 const PAGE_SIZE = 100
 
@@ -163,6 +162,8 @@ export default function Records() {
         })
       : null,
   )
+  const gaps = useQuery(def.theaters ? theaterGaps() : null).rows?.[0]
+  const gapWeekends = num(gaps?.weekends) ?? 0
   const rows = q.rows
   const error = q.error ?? latestError
   const total = num(rows?.[0]?.matching) ?? 0
@@ -203,10 +204,7 @@ export default function Records() {
           )}
           {rows.length === 0 ? (
             <p>
-              Nothing on this chart yet on this date.
-              {def.theaters && asOf < THEATERS_FROM
-                ? ` Theater counts start with the weekend of ${shortDay(THEATERS_FROM)} (see the notes below).`
-                : ' Our weekend charts start in 1982.'}
+              Nothing on this chart yet on this date. Our weekend charts start in 1982.
             </p>
           ) : (
             <>
@@ -311,10 +309,22 @@ export default function Records() {
           }${
             def.theaters
               ? `
-* Theater counts start with the weekend of
-  ${shortDay(THEATERS_FROM)}. The older charts we have
-  (1982 to 2016) leave out every count of 1,000
-  or more, so they can't rank theaters.${
+* The Purdue dataset (1982 to 2016) leaves out
+  every theater count of 1,000 or more. We read
+  those from the same Box Office Mojo charts in
+  the Wayback Machine.${
+                  gapWeekends > 0
+                    ? `
+* ${
+                        gapWeekends === 1
+                          ? `The weekend of ${shortDay(str(gaps?.first_weekend)!)} is left out: we
+  don't have every theater count for it.`
+                          : `${count(gapWeekends)} weekends from ${shortDay(str(gaps?.first_weekend)!)} to ${shortDay(str(gaps?.last_weekend)!)}
+  are left out: we don't have every theater
+  count for them.`
+                      }`
+                    : ''
+                }${
                   pick.chart === 'second_drop'
                     ? `
 * The drop is from opening weekend to the next.

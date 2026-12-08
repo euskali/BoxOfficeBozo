@@ -16,6 +16,7 @@ import cpiFactorSql from './cpi_factor.sql?raw'
 import filmCompaniesSql from './film_companies.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
+import theaterGapsSql from './theater_gaps.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
 import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
@@ -498,4 +499,9 @@ export function filmRecords(o: { titleId: string; asOf: Day; measure: Measure })
     params: [o.titleId, o.asOf, o.measure],
     tables: ['record_entries', 'releases'],
   }
+}
+
+/** How many 1982-2016 weekends the theater record charts leave out, the first and the last (theater_gaps.sql). */
+export function theaterGaps(): Query {
+  return { name: 'theater_gaps', sql: theaterGapsSql, params: [], tables: ['snapshots'] }
 }

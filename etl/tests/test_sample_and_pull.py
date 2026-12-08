@@ -10,13 +10,12 @@ import polars as pl
 import pytest
 
 from boffo_etl import checks, paths, pull_data, queries, sample
-from boffo_etl.build import RELEASES_OUT_SCHEMA
+from boffo_etl.build import PUBLISHED_SNAPSHOT_SCHEMA, RELEASES_OUT_SCHEMA
 from boffo_etl.cume import CUME_SCHEMA
 from boffo_etl.match import TITLE_SCHEMA
 from boffo_etl.sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
-from boffo_etl.sources.stat695 import SNAPSHOT_SCHEMA
 
-SCHEMAS = {"snapshots": SNAPSHOT_SCHEMA, "releases": RELEASES_OUT_SCHEMA, "titles": TITLE_SCHEMA,
+SCHEMAS = {"snapshots": PUBLISHED_SNAPSHOT_SCHEMA, "releases": RELEASES_OUT_SCHEMA, "titles": TITLE_SCHEMA,
            "credits": CREDITS_SCHEMA, "people": PEOPLE_SCHEMA, "title_cume": CUME_SCHEMA}
 
 

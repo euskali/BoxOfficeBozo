@@ -205,7 +205,7 @@ def check_bom_weekend_report() -> list[Issue]:
 
 
 SNAPSHOT_COLUMNS = ("weekend_end", "release_id", "title_id", "rank", "weekend_gross", "theaters",
-                    "total_gross", "weeks", "source", "capture_url", "is_estimate")
+                    "total_gross", "weeks", "source", "capture_url", "is_estimate", "theaters_capture_url")
 
 
 def check_snapshots() -> list[Issue]:
@@ -930,6 +930,48 @@ def check_distributors_report() -> list[Issue]:
     return issues
 
 
+THEATERS_REPORT = "theaters_report.json"
+
+
+def check_theaters_report() -> list[Issue]:
+    """stat695data's missing theater counts (1,000 or more), read from the archived charts: weekends
+    not every count could be settled for (the record charts leave them out of the theater charts),
+    weekends not read yet, and counts to look at."""
+    r = _report(THEATERS_REPORT)
+    if r is None:
+        return []
+    print(f"theaters: {r['filled']} of {r['rows_missing']} missing theater counts filled from archived charts "
+          f"({r['none_on_chart']} listed with none, {r['unsettled']} unsettled) on {r['weekends']} weekends "
+          f"{r['statuses']}; matched {r['matches']}; {r['stat695_checked']} of stat695data's own counts checked, "
+          f"{r['disagreements']} differ; {r['gross_differs']} filled rows' grosses differ from the chart by 2%+")
+    issues: list[Issue] = []
+    gaps = r.get("gaps") or []
+    if gaps:
+        def fmt(g: dict) -> str:
+            films = ", ".join(f"{x['title'] or x['release_id']}" for x in g["unsettled_rows"][:3])
+            return f"{g['weekend_end']} {g['status']} ({g['unsettled']} unsettled: {films})"
+        issues.append(Issue("warning", THEATERS_REPORT, 0, f"{len(gaps)} weekends of 1982-2016 still lack theater "
+                            "counts the archived charts couldn't give, so the theater record charts leave them "
+                            "out: " + _examples(gaps, fmt, limit=GAPS_LISTED)))
+    left = {s: n for s, n in r["statuses"].items() if s in ("not_fetched", "error", "not_cached")}
+    if left:
+        issues.append(Issue("warning", THEATERS_REPORT, 0, f"{sum(left.values())} weekend charts not read yet "
+                            f"for theater counts {left}, first {r.get('first_unfetched')} "
+                            f"({r.get('stopped') or 'fetch errors'}); the next pass reads them"))
+    if r["disagreements"]:
+        issues.append(Issue("warning", THEATERS_REPORT, 0, f"{r['disagreements']} of stat695data's own theater "
+                            "counts differ from the archived chart's, "
+                            + _examples(r["disagreement_examples"],
+                                        lambda d: f"{d['release_id']} {d['weekend_end']}: {d['stat695']} vs "
+                                                  f"{d['chart']}")))
+    if r["fills_under_1000"]:
+        issues.append(Issue("warning", THEATERS_REPORT, 0, f"{r['fills_under_1000']} filled counts are under "
+                            "1,000, where stat695data's empty count should be one with a thousands comma, "
+                            + _examples(r["fills_under_1000_examples"],
+                                        lambda f: f"{f['release_id']} {f['weekend_end']}: {f['theaters']}")))
+    return issues
+
+
 STUDIOS_REPORT = "studios_report.json"
 
 
@@ -990,6 +1032,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_blank_check_report,
     check_tmdb_report,
     check_distributors_report,
+    check_theaters_report,
     check_studios_report,
 ]
 

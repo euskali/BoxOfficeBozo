@@ -16,6 +16,8 @@ anything is left that another pass could fetch:
 * worldwide chart pages not read yet, or whose fetch failed (pages never archived don't count);
 * distributor abbreviations whose old film pages weren't read yet, or whose fetch failed (films
   never archived don't count);
+* 1982-2016 weekend charts not read yet for their theater counts, or whose fetch failed (charts
+  never archived don't count);
 * a missing report (the step didn't run).
 
 Archived release pages aren't on the list: they are fetched a batch per run by design, so
@@ -39,7 +41,8 @@ from .sources import bom_weekend
 
 WEEKENDS_CSV = "bom_weekend_weekends.csv"
 REPORTS = ("bom_weekend_report.json", "wikidata_report.json", "cpi_report.json", "credits_report.json",
-           "blank_check_report.json", "tmdb_report.json", "worldwide_report.json", "distributors_report.json")
+           "blank_check_report.json", "tmdb_report.json", "worldwide_report.json", "distributors_report.json",
+           "theaters_report.json")
 # Weekend statuses that another run can still turn into a chart or an explained gap.
 UNFINISHED_WEEKENDS = (bom_weekend.PENDING, bom_weekend.ERROR, bom_weekend.UNCHECKED)
 
@@ -114,6 +117,13 @@ def unfinished(build_dir: Path | None = None) -> list[str]:
         left = [n["charted"] for n in dr.get("names", []) if n.get("status") in ("not_fetched", "error", "not_cached")]
         reasons.append(f"distributors: {len(left)} abbreviation{'' if len(left) == 1 else 's'} not spelled out yet, "
                        f"first {left[0] if left else '?'} ({dr.get('stopped') or 'fetch errors'})"[:300])
+
+    th = _report(build_dir, "theaters_report.json")
+    if th and not th.get("complete", False):
+        left = [s for s in th.get("statuses", {}) if s in ("not_fetched", "error", "not_cached")]
+        n = sum(th["statuses"][s] for s in left)
+        reasons.append(f"theaters: {n} weekend chart{'' if n == 1 else 's'} not read yet for theater counts, first "
+                       f"{th.get('first_unfetched') or '?'} ({th.get('stopped') or 'fetch errors'})"[:300])
     return reasons
 
 

@@ -209,7 +209,8 @@ def parse_new_weekend(html: str) -> ChartPage:
 OLD_COLUMNS: dict[str, tuple[str, ...]] = {
     "rank": ("TW",),
     "lw": ("LW",),
-    "title": ("Title (click to view)", "Title"),
+    # Captures from 2002 to 2005: "Title (Click to view daily chart)", "Theater Count/Change".
+    "title": ("Title (click to view)", "Title (click to view daily chart)", "Title"),
     "distributor": ("Studio",),
     "weekend_gross": ("Weekend Gross",),
     "theaters": ("Theater Count / Change", "Theater Count", "Theaters"),
@@ -218,6 +219,14 @@ OLD_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 OLD_REQUIRED = ("rank", "title", "weekend_gross", "total_gross")
 _LEGACY_RE = re.compile(r"/movies/\?(?:[^\"'#]*&(?:amp;)?)?id=([^&\"'#]+?)\.html?\b", re.I)
+
+
+def _header_name(text: str) -> str:
+    """A header cell's text as OLD_COLUMNS lists it, whatever its case or its spacing around "/"."""
+    return re.sub(r"\s*/\s*", " / ", " ".join(text.split())).lower()
+
+
+_OLD_NAMES = {key: {_header_name(n) for n in names} for key, names in OLD_COLUMNS.items()}
 
 
 def _expand(header: list[Cell]) -> list[Cell]:
@@ -241,9 +250,9 @@ def parse_old_weekend(html: str) -> ChartPage:
             if "TW" in texts and any(t.startswith("Title") for t in texts):
                 expanded = _expand(row.cells)
                 firsts: dict[str, int] = {}
-                for key, names in OLD_COLUMNS.items():
+                for key, names in _OLD_NAMES.items():
                     for j, c in enumerate(expanded):
-                        if c.text in names and key not in firsts:
+                        if _header_name(c.text) in names and key not in firsts:
                             firsts[key] = j
                 if all(k in firsts for k in OLD_REQUIRED):
                     header_index, cols = i, firsts

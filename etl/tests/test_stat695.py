@@ -178,6 +178,9 @@ def test_exact_duplicates_dropped_and_reported():
     assert r["source_rows"] == 6 and r["exact_duplicates_dropped"] == 2
     assert r["duplicate_chart_labels"] == [{"chart": "1982W53", "same_as": "1983W01", "rows": 2}]
     assert r["snapshot_rows"] + r["exact_duplicates_dropped"] + r["unkeyed_rows"] == r["source_rows"]
+    # Both labels are kept as pages the weekend's chart was scraped from (the theaters step reads them).
+    assert ing.charts.rows() == [(1982, 53, date(1983, 1, 9), 2), (1983, 1, date(1983, 1, 9), 2),
+                                 (1983, 2, date(1983, 1, 16), 2)]
 
 
 def test_conflicting_rows_are_kept_not_fixed():
@@ -410,6 +413,10 @@ def test_write_outputs(tmp_path):
     stat695.write_outputs(ing, tmp_path)
     assert pl.read_parquet(tmp_path / "stat695_snapshots.parquet").equals(ing.snapshots)
     assert pl.read_parquet(tmp_path / "stat695_releases.parquet").height == 3
+    charts = pl.read_parquet(tmp_path / "stat695_charts.parquet")
+    assert charts.schema == pl.Schema(stat695.CHARTS_SCHEMA)
+    assert charts.rows() == [(1983, 1, date(1983, 1, 9), 2), (1983, 2, date(1983, 1, 16), 2),
+                             (1997, 5, date(1997, 2, 2), 1)]
     import json
     assert json.loads((tmp_path / "stat695_report.json").read_text())["snapshot_rows"] == 5
     review = (tmp_path / "stat695_rereleases.csv").read_text(encoding="utf-8").splitlines()

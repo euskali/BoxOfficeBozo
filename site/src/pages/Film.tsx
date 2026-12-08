@@ -556,7 +556,7 @@ export default function Film() {
               <p className="text-small">
                 Where it stood on the <Link to={`/records${link({ hl: null })}`}>record charts</Link>, worked out from the
                 weekend charts. T means tied (the fastest and slowest charts count whole weekends, so many films
-                tie). Theater charts start in 2017.
+                tie). Theater charts leave out any weekend we don't have every theater count for.
               </p>
             </>
           )}

@@ -17,6 +17,13 @@ def canonical(url: str) -> str:
     return u.rstrip("/")
 
 
+def sorted_key(url: str) -> str:
+    """The URL as the CDX index keys it, roughly: canonical, with its query's keys sorted. A
+    wildcard query (``url=...*``) matches the captures whose key starts with the rest."""
+    base, _, query = canonical(url).partition("?")
+    return base.rstrip("/") + ("?" + "&".join(sorted(query.split("&"))) if query else "")
+
+
 class FakeArchive:
     def __init__(self) -> None:
         self.wayback: dict[str, list[tuple[str, str]]] = {}
@@ -62,7 +69,11 @@ class FakeArchive:
         q = {k: v[0] for k, v in parse_qs(parts.query, keep_blank_values=True).items()}
         host = parts.hostname
         if host == "web.archive.org" and parts.path == "/cdx/search/cdx":
-            caps = self.wayback.get(canonical(q["url"]), [])
+            if q["url"].endswith("*"):
+                prefix = sorted_key(q["url"][:-1])
+                caps = [c for found in self.wayback.values() for c in found if sorted_key(c[1]).startswith(prefix)]
+            else:
+                caps = self.wayback.get(canonical(q["url"]), [])
             lo, hi = q.get("from", ""), q.get("to", "")
             caps = [(ts, o) for ts, o in caps if ts[:len(lo)] >= lo and (not hi or ts[:len(hi)] <= hi)]
             return httpx.Response(200, content=cdx_json(sorted(caps)), headers={"content-type": "text/plain"})
