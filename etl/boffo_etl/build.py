@@ -16,7 +16,8 @@ import polars as pl
 from . import cume, genres, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, theaters, tmdb, wikidata, worldwide
+from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, stat695, theaters, tmdb,
+                      wikidata, worldwide)
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -248,6 +249,15 @@ def main(argv: list[str] | None = None) -> int:
         if any(t["name"] == "blank_check" for t in tables) and any(t["name"] == "title_cume" for t in tables):
             print("step tmdb: running")
             tables += [_table_entry(p) for p in tmdb.run(deadline=started + _build_minutes() * 60)]
+    # Daily grosses (2002 on) from the archived release pages and old film pages' Daily tabs, for the
+    # daily record charts. Last, under its own time budget, so a long first read never holds up the
+    # rest; optional: the site does without the table.
+    if any(t["name"] == "releases" for t in tables) and any(t["name"] == "snapshots" for t in tables):
+        print("step daily: running")
+        try:
+            tables += [_table_entry(p) for p in daily.run(deadline=started + _build_minutes() * 60)]
+        except FetchDisabledError as exc:
+            print(f"step daily: skipped, {exc}")
     for t in tables:
         print(f"published {t['file']}: {t['rows']} rows")
     write_manifest(tables)

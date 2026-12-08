@@ -657,3 +657,62 @@ def test_m5_report_warnings(repo, capsys):
                     "1 releases charted without a total gross on any weekend, so they add nothing to their "
                     "titles' totals, e.g. legacy:venom 'Venom'"):
         assert message in out, message
+
+
+# --- daily grosses -----------------------------------------------------------
+
+FRI = date(2002, 5, 3)  # a Friday
+
+
+def day_row(release: str, offset: int, num: int | None, gross: int, to_date: int) -> dict:
+    return {"release_id": f"legacy:{release}", "day": FRI + timedelta(days=offset), "day_num": num, "gross": gross,
+            "theaters": 10, "to_date": to_date, "rank": 1, "is_estimate": None, "label": None, "source": "old_daily",
+            "capture_url": "https://web.archive.org/web/2003/x"}
+
+
+def write_daily(repo, rows: list[dict]) -> None:
+    from boffo_etl.sources.daily import SCHEMA
+
+    site = repo / "site" / "public" / "data"
+    site.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(rows, schema=SCHEMA).write_parquet(site / "daily.parquet")
+
+
+# Friday to Monday: the weekend's three days add up to its chart's 60.
+DAILY = [day_row("a", 0, 1, 10, 10), day_row("a", 1, 2, 20, 30), day_row("a", 2, 3, 30, 60), day_row("a", 3, 4, 5, 65)]
+
+
+def test_clean_daily_grosses_pass(repo, capsys):
+    write_tables(repo, [snap(0, "a", 1, 60, weekend=60, end=FRI + timedelta(days=2))])
+    write_daily(repo, DAILY)
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("daily: 4 days of 1 releases from 2002-05-03 to 2002-05-06; 1 weekends with every day checked against "
+            "the weekend charts, 0 differ by 3% or more") in out
+    assert "0 error(s), 0 warning(s)" in out
+
+
+def test_daily_anomalies_are_flagged(repo, capsys):
+    write_tables(repo, [snap(0, "a", 1, 60, weekend=70, end=FRI + timedelta(days=2)),
+                        # A holiday weekend's chart ends on the Monday: Friday to Monday add up.
+                        snap(0, "b", 1, 65, weekend=65, end=FRI + timedelta(days=3)),
+                        # Not every day of the weekend is there: not checked.
+                        snap(0, "c", 2, 50, weekend=50, end=FRI + timedelta(days=2))])
+    write_daily(repo, DAILY + [
+        day_row("b", 0, 1, 10, 10), day_row("b", 1, 2, 20, 30), day_row("b", 2, 4, 30, 60),  # day 3 then 4
+        day_row("b", 3, 5, 5, 55),  # to date goes down
+        day_row("c", 0, 2, 10, 20), day_row("c", 2, 4, 30, 50),  # starts on day 2, and Saturday is missing
+    ])
+    code, out = run(capsys)
+    assert code == 0, out
+    assert "1 releases have days missing from their daily run (1 days in 1 gaps)" in out
+    assert "legacy:c between 2002-05-03 and 2002-05-05 (1 days)" in out
+    assert "day numbers skip 1 times in 1 releases, e.g. legacy:b 2002-05-05: day 2 then 4" in out
+    assert "1 releases' daily runs don't start on day 1" in out and "legacy:c starts 2002-05-03 (day 2)" in out
+    assert "gross to date goes down 1 times in 1 releases" in out and "legacy:b 2002-05-06: 60 -> 55" in out
+    assert "1 of 2 weekends' days don't add up to the weekend chart's gross" in out
+    assert "legacy:a 2002-05-05: days 60, chart 70" in out
+
+    write_daily(repo, DAILY + [day_row("a", 0, 1, 10, 10)])
+    code, out = run(capsys)
+    assert code == 1 and "1 (release_id, day) pairs appear more than once, e.g. legacy:a on 2002-05-03 x2" in out

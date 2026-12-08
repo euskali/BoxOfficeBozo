@@ -79,7 +79,9 @@ def test_full_build_from_cached_rda(repo, monkeypatch, capsys):
     assert snaps["theaters"].null_count() == 2 and snaps["theaters_capture_url"].null_count() == 4
     assert pl.read_parquet(site / "releases.parquet").height == 2
     tables = {t["name"]: t for t in json.loads((site / "manifest.json").read_text())["tables"]}
-    assert set(tables) == {"snapshots", "releases", "titles", "studios", "genres", "title_genres"}
+    assert set(tables) == {"snapshots", "releases", "titles", "studios", "genres", "title_genres", "daily"}
+    # The fixture's films opened before 2002, so there are no daily grosses to read.
+    assert "daily: 0 of 0 releases read" in out and tables["daily"]["rows"] == 0
     assert tables["snapshots"]["rows"] == 4 and len(tables["snapshots"]["sha256"]) == 64
     # No Wikidata snapshot offline: every release keeps its provisional id, and says so.
     rels = pl.read_parquet(site / "releases.parquet")

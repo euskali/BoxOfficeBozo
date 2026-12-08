@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from datetime import date
+from datetime import date, timedelta
 
 
 def money(v: int | None) -> str:
@@ -283,3 +283,141 @@ def old_film_page(title: str, distributor: str | None, *, studio_key: str = "stu
 <td valign="top">Release Date: <b><nobr>May 22, 1985</nobr></b></td></tr>
 <tr bgcolor="#ffffff"><td valign="top">Genre: <b>Action</b></td><td valign="top">Runtime: <b>1 hrs. 36 min.</b></td></tr>
 </table></td></tr></table></body></html>"""
+
+
+# --- daily grosses (sources/daily.py) -------------------------------------------------------------
+# Each day is a dict: day (date), gross, and optionally theaters, to_date, num (day number), rank,
+# est, label, and on a calendar's Sunday weekend and wk_rank (that weekend's gross and rank).
+
+_DOW = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def release_daily_page(title: str, days: list[dict]) -> str:
+    """A new-site release page: the summary, then its daily run in a mojo-body-table whose headers
+    carry title attributes, the date and weekday linking to that day's chart, a holiday as a grey
+    sub-label and a hidden Estimated column."""
+    head = (
+        '<tr><th class="a-text-left mojo-sort-column"><a class="a-link-normal" title="Date" href="?sort=date">'
+        '<span class="a-color-state">Date</span></a></th>'
+        '<th class="a-text-left"><span title="Day Of Week">DOW</span></th>'
+        '<th class="a-text-right"><a class="a-link-normal" title="Rank" href="?sort=rank">Rank</a></th>'
+        '<th class="a-text-right"><span title="Daily Gross">Daily</span></th>'
+        '<th class="a-text-right"><span title="Gross Change/Day">%± YD</span></th>'
+        '<th class="a-text-right"><span title="Gross Change/Week">%± LW</span></th>'
+        '<th class="a-text-right"><a class="a-link-normal" title="Number of Theaters" href="?sort=t">Theaters</a></th>'
+        '<th class="a-text-right"><a class="a-link-normal" title="Per Theater Average Gross" href="?sort=a">Avg</a></th>'
+        '<th class="a-text-right"><a class="a-link-normal" title="Gross To Date" href="?sort=g">To Date</a></th>'
+        '<th class="a-text-right"><span title="Day">Day</span></th>'
+        '<th class="a-text-right hidden"><span title="Estimated">Estimated</span></th></tr>'
+    )
+    body = []
+    for i, d in enumerate(days, 1):
+        iso = d["day"].isoformat()
+        label = (f'<div class="a-section a-spacing-none"><span class="a-size-small a-color-secondary">'
+                 f'{d["label"]}</span></div>') if d.get("label") else ""
+        body.append(
+            f'<tr><td class="a-text-left mojo-header-column"><a class="a-link-normal" href="/date/{iso}/?ref_=bo_rl_table_{i}">'
+            f'{d["day"].strftime("%b")} {d["day"].day}, {d["day"].year}</a>{label}</td>'
+            f'<td class="a-text-left"><a class="a-link-normal" href="/date/{iso}/">{_DOW[d["day"].weekday()]}</a></td>'
+            f'<td class="a-text-right mojo-field-type-rank">{d.get("rank", 1)}</td>'
+            f'<td class="a-text-right mojo-field-type-money">{money(d["gross"])}</td>'
+            '<td class="a-text-right">-</td><td class="a-text-right">-</td>'
+            f'<td class="a-text-right">{num(d.get("theaters"))}</td>'
+            '<td class="a-text-right">$1,234</td>'
+            f'<td class="a-text-right mojo-field-type-money">{money(d.get("to_date"))}</td>'
+            f'<td class="a-text-right">{d.get("num", i)}</td>'
+            f'<td class="a-text-right hidden">{"true" if d.get("est") else "false"}</td></tr>'
+        )
+    return (
+        f"<html><head><title>{title} - Box Office Mojo</title></head><body>"
+        f'<h1 class="a-size-extra-large">{title}</h1>'
+        '<div class="a-section mojo-summary-values"><div><span>Distributor</span><span>Testing Pictures</span></div></div>'
+        '<table class="a-bordered a-horizontal-stripes mojo-body-table">' + head + "".join(body) + "</table></body></html>"
+    )
+
+
+def _old_daily_shell(key: str, title: str, inner: str) -> str:
+    return (
+        f"<html><head><title>{title} - Daily Box Office Results - Box Office Mojo</title></head><body>"
+        f'<table><tr><td><font face="Verdana" size="6"><b>{title}</b></font></td></tr></table>'
+        f'<ul class="nav_tabs"><li><a href="/movies/?page=main&id={key}.htm">Summary</a></li>'
+        f'<li class="nav_tab_current"><a href="/movies/?page=daily&id={key}.htm">Daily</a></li></ul>'
+        f"{inner}</body></html>"
+    )
+
+
+def old_daily_chart_page(key: str, title: str, days: list[dict]) -> str:
+    """An old film page's Daily tab in its chart view: a header row of <td>s with two colspan pairs."""
+    head = ('<tr bgcolor="#dcdcdc"><td align="center"><font size="2"><a href="?sort=dayname">Day</a></font></td>'
+            '<td align="center"><font size="2"><a href="?sort=date"><b>Date</b></a></font></td>'
+            '<td align="center"><font size="2"><a href="?sort=rank">Rank</a></font></td>'
+            '<td align="center"><font size="2"><a href="?sort=dailygross">Gross</a></font></td>'
+            '<td align="center" colspan="2"><font size="2"><a href="?sort=percyd">% +/- YD</a> / LW*</font></td>'
+            '<td align="center" colspan="2"><font size="2"><a href="?sort=theaters">Theaters</a> / Avg</font></td>'
+            '<td align="center"><font size="2"><a href="?sort=grosstodate">Gross-to-Date</a></font></td>'
+            '<td align="center"><font size="2"><a href="?sort=days">Day #</a></font></td></tr>')
+    body = []
+    for i, d in enumerate(days, 1):
+        mon = d["day"].strftime("%b") + ("." if d["day"].month != 5 else "")
+        body.append(
+            f'<tr bgcolor="#ffffff"><td align="center"><font size="2">{_DOW[d["day"].weekday()][:3]}</font></td>\n'
+            f'<td align="center"><font size="2"><b>{mon} {d["day"].day}, {d["day"].year}</b></font></td>\n'
+            f'<td align="center"><font size="2">{d.get("rank", 1)}</font></td>\n'
+            f'<td align="right"><font size="2">{money(d["gross"])}</font></td>\n'
+            '<td align="right"><font size="2">-</font></td>\n<td align="right"><font size="2">-</font></td>\n'
+            f'<td align="right"><font size="2">{num(d.get("theaters"))}</font></td>\n'
+            '<td align="right"><font size="2">$1,000</font></td>\n'
+            f'<td align="right"><font size="2">{money(d.get("to_date"))}</font></td>\n'
+            f'<td align="center"><font size="2">{d.get("num", i)}</font></td>\n</tr>\n')
+    inner = ('<font face="Verdana" size="3"><b><a href="?view=calendar">CALENDAR VIEW</a> | CHART VIEW</b></font>'
+             '<table border="0" cellspacing="0" cellpadding="3">' + head + "".join(body) + "</table>")
+    return _old_daily_shell(key, title, inner)
+
+
+def old_daily_calendar_page(key: str, title: str, days: list[dict], *, links: bool = True) -> str:
+    """An old film page's Daily tab as a calendar: a month heading in <b> and a table a month, one
+    cell a day (day of month, linked to that day's chart when ``links``), a legend cell before the
+    first day, and on a Sunday the weekend's rank and gross too."""
+    from calendar import Calendar
+    by_month: dict[tuple[int, int], dict[int, dict]] = {}
+    for i, d in enumerate(days, 1):
+        by_month.setdefault((d["day"].year, d["day"].month), {})[d["day"].day] = {**d, "num": d.get("num", i)}
+    first = days[0]["day"] if days else None
+    out = ['<font face="Verdana" size="3"><b>CALENDAR VIEW | <a href="?view=chart">CHART VIEW</a></b></font>']
+    for (y, m), month_days in sorted(by_month.items()):
+        out.append(f'<center><font face="Verdana" size="5"><b>{date(y, m, 1).strftime("%B").upper()} {y}</b></font>'
+                   '<table border="1" cellspacing="0" cellpadding="3" style="border-collapse: collapse"><tr>'
+                   + "".join(f'<th bgcolor="#DCDCDC">{n}</th>' for n in ("Sunday",) + _DOW[:6]) + "</tr><tr>")
+        for week in Calendar(firstweekday=6).monthdatescalendar(y, m):
+            for d in week:
+                if d.month != m:
+                    out.append('<td valign="top">&nbsp;</td>')
+                    continue
+                num_html = (f'<a href="/daily/chart/?sortdate={d.isoformat()}&track={key}.htm"><b>{d.day}</b></a>'
+                            if links else str(d.day))
+                x = month_days.get(d.day)
+                if x is None:
+                    legend = ('<font color="#008000" size="2">Rank&nbsp;<br><center><font color="#808080">Wk/nd Rank'
+                              '</font></font><br><font color="#000080">Daily Gross</font><br><font color="#800080" '
+                              'size="2">Gross-to-date</font></center>') if first and d == first - timedelta(days=1) else ""
+                    out.append(f'<td valign="top">{num_html}&nbsp;{legend}</td>')
+                    continue
+                sunday = d.weekday() == 6
+                wk = (f'&nbsp;<font size="2" color="#808080">({x.get("wk_rank", 1)})</font><br>'
+                      f'<font color="#000080">{money(x["gross"])}</font><br>'
+                      f'<font color="#808080">{money(x.get("weekend"))}</font>') if sunday else \
+                    f'<br><font color="#000080">{money(x["gross"])}</font><br>'
+                out.append(
+                    f'<td valign="top">{num_html}&nbsp;<font color="#008000" size="2">{x.get("rank", 1)}&nbsp;</font>'
+                    f'<br><center>{wk}<br><font color="#000000" size="2">- / -</font><br><br>'
+                    f'<font size="2">{num(x.get("theaters"))} / $1,000</font><br><br>'
+                    f'<font color="#800080" size="2">{money(x.get("to_date"))} / {x["num"]}</font></center></td>')
+            out.append("</tr><tr>")
+        out.append("</tr></table></center><br>")
+    return _old_daily_shell(key, title, "".join(out))
+
+
+def old_daily_empty_page(key: str, title: str) -> str:
+    """An old film page's Daily tab for a film Box Office Mojo had no daily figures for."""
+    return _old_daily_shell(key, title, '<table><tr><td>View:</td><td>DAILY BREAKDOWN</td>'
+                                        '<td>WEEKEND BREAKDOWN</td></tr></table>')
