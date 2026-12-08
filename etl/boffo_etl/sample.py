@@ -27,6 +27,8 @@ from .sources.blank_check import SCHEMA as BLANK_CHECK_SCHEMA
 from .sources.cpi import SCHEMA as CPI_SCHEMA
 from .sources.credits import (COMPANIES_SCHEMA, CREDITS_SCHEMA, FRANCHISES_SCHEMA, PEOPLE_SCHEMA,
                               TITLE_COMPANIES_SCHEMA, TITLE_FRANCHISES_SCHEMA)
+from .sources.daily import DAILY_FROM, MIN_GROSS
+from .sources.daily import SCHEMA as DAILY_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
@@ -157,6 +159,26 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                              "parent_release_id": f"sample:{tid}" if label else None, "group_source": "auto",
                              "bom_release_id": None, "distributor_charted": studio, "match_method": SOURCE})
 
+    # Daily grosses for the runs from 2002 on of $1M or more: each weekend split Friday 38%, Saturday
+    # 36%, Sunday 26% (so its days add up to it), and the four weekdays after it 9%, 7%, 6% and 6%.
+    split = (0.38, 0.36, 0.26, 0.09, 0.07, 0.06, 0.06)
+    by_release: dict[str, list[dict]] = {}
+    for s in snapshots:
+        by_release.setdefault(s["release_id"], []).append(s)
+    days = []
+    for rid, weekends in by_release.items():
+        if weekends[0]["weekend_end"] < DAILY_FROM or weekends[-1]["total_gross"] < MIN_GROSS:
+            continue
+        to_date = 0
+        for s in weekends:
+            for k, share in enumerate(split):
+                gross = int(s["weekend_gross"] * share)
+                to_date += gross
+                days.append({"release_id": rid, "day": s["weekend_end"] + timedelta(days=k - 2),
+                             "day_num": (s["weeks"] - 1) * 7 + k + 1, "gross": gross, "theaters": s["theaters"],
+                             "to_date": to_date, "rank": None, "is_estimate": False, "label": None,
+                             "source": SOURCE, "capture_url": None})
+
     snaps = (pl.DataFrame(snapshots, schema=SNAPSHOT_SCHEMA)
              .with_columns(pl.col("weekend_gross").rank("ordinal", descending=True).over("weekend_end")
                            .cast(pl.Int32).alias("rank"),
@@ -268,6 +290,7 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "trade_lists": pl.DataFrame(trade, schema=TRADE_LISTS_SCHEMA),
         "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
+        "daily": pl.DataFrame(days, schema=DAILY_SCHEMA).sort("release_id", "day"),
         "releases": pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA),
         "titles": pl.DataFrame(titles, schema=TITLE_SCHEMA),
         "people": pl.DataFrame(people, schema=PEOPLE_SCHEMA),

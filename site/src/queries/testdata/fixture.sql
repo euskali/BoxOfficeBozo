@@ -282,3 +282,7 @@ INSERT INTO title_franchises VALUES
     ('test_echo', 'F1'), ('test_alpha', 'F1'), ('test_delta', 'F1'), ('test_alpha', 'F2'), ('test_bravo', 'F2'),
     ('test_charlie', 'F4'), ('test_foxtrot', 'F4'), ('test_golf', 'F3'), ('test_hotel', 'F3'), ('test_golf', 'F5'),
     ('test_hotel', 'F5');
+
+-- No daily grosses here (the record charts' fixture has them): the table as an empty build has it.
+CREATE TABLE daily (release_id VARCHAR, day DATE, day_num INTEGER, gross BIGINT, theaters INTEGER, to_date BIGINT,
+                    rank INTEGER, is_estimate BOOLEAN, label VARCHAR, source VARCHAR, capture_url VARCHAR);

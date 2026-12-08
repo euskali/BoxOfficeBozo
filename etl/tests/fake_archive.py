@@ -66,7 +66,8 @@ class FakeArchive:
                 self.fail_times[f] = n - 1
                 return httpx.Response(503, text="Temporarily Offline")
         parts = urlsplit(url)
-        q = {k: v[0] for k, v in parse_qs(parts.query, keep_blank_values=True).items()}
+        multi = parse_qs(parts.query, keep_blank_values=True)
+        q = {k: v[0] for k, v in multi.items()}
         host = parts.hostname
         if host == "web.archive.org" and parts.path == "/cdx/search/cdx":
             if q["url"].endswith("*"):
@@ -76,6 +77,10 @@ class FakeArchive:
                 caps = self.wayback.get(canonical(q["url"]), [])
             lo, hi = q.get("from", ""), q.get("to", "")
             caps = [(ts, o) for ts, o in caps if ts[:len(lo)] >= lo and (not hi or ts[:len(hi)] <= hi)]
+            for f in multi.get("filter", []):  # "original:<regex>" or "!original:<regex>"; the rest pass
+                neg, field, pattern = f.startswith("!"), *f.lstrip("!").split(":", 1)
+                if field == "original":
+                    caps = [(ts, o) for ts, o in caps if bool(re.fullmatch(pattern, o)) != neg]
             return httpx.Response(200, content=cdx_json(sorted(caps)), headers={"content-type": "text/plain"})
         if host == "web.archive.org" and parts.path.startswith("/web/"):
             key = url.removeprefix("https://web.archive.org")

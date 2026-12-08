@@ -42,6 +42,8 @@ def done(repo):
         {"charted": "BV", "status": "ok"}, {"charted": "Tiny", "status": "no_page"}]})
     _write(build, "theaters_report.json", {"complete": True, "stopped": None, "first_unfetched": None,
                                            "statuses": {"complete": 3, "partial": 1, "no_capture": 1}})
+    _write(build, "daily_report.json", {"complete": True, "stopped": None, "first_unfetched": None,
+                                        "statuses": {"ok": 3, "no_capture": 1, "no_data": 1}})
     return build
 
 
@@ -128,3 +130,11 @@ def test_unread_theater_charts_are_unfinished(done):
                                           "statuses": {"complete": 900, "partial": 2, "not_fetched": 920, "error": 3}})
     assert fetch_status.unfinished() == [
         "theaters: 923 weekend charts not read yet for theater counts, first 1999-05-23 (time budget)"]
+
+
+def test_unread_daily_pages_are_unfinished(done):
+    _write(done, "daily_report.json", {"complete": False, "stopped": "time budget", "first_unfetched": "legacy:big",
+                                       "statuses": {"ok": 900, "no_capture": 4, "not_fetched": 1200, "error": 2}})
+    assert fetch_status.unfinished() == [
+        "daily: 1202 releases not read yet for daily grosses {'not_fetched': 1200, 'error': 2}, first legacy:big "
+        "(time budget)"]

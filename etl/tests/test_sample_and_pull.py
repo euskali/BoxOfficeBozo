@@ -14,9 +14,10 @@ from boffo_etl.build import PUBLISHED_SNAPSHOT_SCHEMA, RELEASES_OUT_SCHEMA
 from boffo_etl.cume import CUME_SCHEMA
 from boffo_etl.match import TITLE_SCHEMA
 from boffo_etl.sources.credits import CREDITS_SCHEMA, PEOPLE_SCHEMA
+from boffo_etl.sources.daily import SCHEMA as DAILY_SCHEMA
 
 SCHEMAS = {"snapshots": PUBLISHED_SNAPSHOT_SCHEMA, "releases": RELEASES_OUT_SCHEMA, "titles": TITLE_SCHEMA,
-           "credits": CREDITS_SCHEMA, "people": PEOPLE_SCHEMA, "title_cume": CUME_SCHEMA}
+           "credits": CREDITS_SCHEMA, "people": PEOPLE_SCHEMA, "title_cume": CUME_SCHEMA, "daily": DAILY_SCHEMA}
 
 
 # --- sample-data -------------------------------------------------------------------------
@@ -55,6 +56,8 @@ def test_sample_totals_add_up_and_the_site_queries_run(repo):
     assert (old["baseline"], old["baseline_is_rental"], old["cume_nominal"]) == (True, True, 40_000_000)
     assert queries.weekend_chart(con, latest)[0]["rank"] == 1
     assert queries.person_totals(con, latest, "actor", "admissions", limit=1)[0]["rank"] == 1
+    queries.build_record_entries(con)
+    assert queries.records(con, latest, "nominal", "opening_day", limit=1)[0]["rank"] == 1
 
 
 def test_sample_data_never_replaces_real_data_unasked(repo):

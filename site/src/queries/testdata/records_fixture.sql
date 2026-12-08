@@ -16,6 +16,10 @@
 --           1985-06-02 wk 2   $10M in 900, total $35M
 --         On 1985-06-02 another stat695 row (no title) has no count and no chart that settled it,
 --         so that weekend's counts aren't all known and the theater charts leave the weekend out.
+-- Daily grosses (daily) for the two 2019 releases ($M; old opened before Box Office Mojo's dailies):
+--   big   Fri 07-05 60, Sat 50, Sun 40 (its $150M opening weekend), Mon 14, Tue 11, Wed 8, Thu 07-11 7
+--         (an opening week of $190M), Fri 07-12 20, Sat 22, Sun 07-14 18 (day 10, $250M to date; an estimate)
+--   wide  Fri 07-12 16, Sat 14, Sun 10, Mon 0.9 (under $1M), Tue 07-16 5.1 (to date $46M), then no more
 -- CPI-U: 1985-05 100 and 2019-07 250 (no 1985-06: it takes May's); tickets $4 in 1985, $10 in 2019.
 --
 -- Expected on 2019-07-21:
@@ -32,8 +36,15 @@
 --                  (its opening is a four-day chart)
 --   fastest $100M  big 1 weekend, wide 2; $150M and $200M big 1 and 2 weekends; $250M big 2; $300M big 3
 --   slowest $100M  wide 2, big 1
+--   opening_day    big $60M (CPI dollars 24M, 6M tickets), wide $16M [July: both; rated R: big]
+--   opening_week   big $190M (dated 07-11); wide has five days, so none
+--   single_day     big 60, 50, 40, 22, 20, 18, wide 16, big 14 and wide 14 (tied 8th), big 11,
+--                  wide 10, big 8, big 7, wide 5.1: 14 days (wide's 0.9 is under $1M)
+--   day_of_week    fri: big 60 (07-05), big 20 (07-12), wide 16; mon: big 14 alone
+--   fastest_days   $100M big day 2, $150M day 3, $200M day 8, $250M day 10; wide reaches none
 -- On 2019-07-10 only big's first weekend counts beside old's: its opening, widest opening and
--- widest (4,000), its averages, and $100M and $150M in 1 weekend.
+-- widest (4,000), its averages, and $100M and $150M in 1 weekend. Of the daily charts: big's opening
+-- day, its days to 07-10 and $100M and $150M in 2 and 3 days; no opening week yet.
 -- Big's places on 2019-07-21 (film_records): 1st of every chart and split it's on, except widest
 -- opening and widest (2nd of 3, 1st of 1 among R), second drops (2nd of 2) and slowest to $100M
 -- (2nd of 2).
@@ -80,3 +91,22 @@ CREATE TABLE ticket_prices (year INTEGER, avg_price DOUBLE, source VARCHAR, is_i
 INSERT INTO ticket_prices VALUES
     (1985, 4.0, 'A fictional price', false),
     (2019, 10.0, 'A fictional price', false);
+
+CREATE TABLE daily (release_id VARCHAR, day DATE, day_num INTEGER, gross BIGINT, theaters INTEGER, to_date BIGINT,
+                    rank INTEGER, is_estimate BOOLEAN, label VARCHAR, source VARCHAR, capture_url VARCHAR);
+INSERT INTO daily VALUES
+    ('rel_big', DATE '2019-07-05', 1, 60000000, 4000, 60000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-06', 2, 50000000, 4000, 110000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-07', 3, 40000000, 4000, 150000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-08', 4, 14000000, 4000, 164000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-09', 5, 11000000, 4000, 175000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-10', 6, 8000000, 4000, 183000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-11', 7, 7000000, 4000, 190000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-12', 8, 20000000, 4100, 210000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-13', 9, 22000000, 4100, 232000000, 1, false, NULL, 'release_page', NULL),
+    ('rel_big', DATE '2019-07-14', 10, 18000000, 4100, 250000000, 1, true, NULL, 'release_page', NULL),
+    ('rel_wide', DATE '2019-07-12', 1, 16000000, 4200, 16000000, 2, false, NULL, 'release_page', NULL),
+    ('rel_wide', DATE '2019-07-13', 2, 14000000, 4200, 30000000, 2, false, NULL, 'release_page', NULL),
+    ('rel_wide', DATE '2019-07-14', 3, 10000000, 4200, 40000000, 2, false, NULL, 'release_page', NULL),
+    ('rel_wide', DATE '2019-07-15', 4, 900000, 4200, 40900000, 2, false, NULL, 'release_page', NULL),
+    ('rel_wide', DATE '2019-07-16', 5, 5100000, 4200, 46000000, 2, false, NULL, 'release_page', NULL);

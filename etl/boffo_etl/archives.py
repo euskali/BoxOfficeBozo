@@ -59,13 +59,17 @@ def _int(value) -> int | None:
 
 # --- Wayback Machine ----------------------------------------------------------
 
-def wayback_cdx_url(target: str, *, start: str | None = None, to: str | None = None) -> str:
-    """Exact-URL CDX query for 200 captures, optionally between ``start`` and ``to`` (CDX timestamps)."""
-    params = {"url": target, "output": "json", "fl": ",".join(WAYBACK_FIELDS), "filter": "statuscode:200"}
+def wayback_cdx_url(target: str, *, start: str | None = None, to: str | None = None,
+                    filters: tuple[str, ...] = ()) -> str:
+    """Exact-URL CDX query for 200 captures, optionally between ``start`` and ``to`` (CDX timestamps).
+    ``filters`` are more CDX filters (``original:.*page=daily.*``, ``!original:.*sort=.*``), all of
+    which a capture must pass."""
+    params = [("url", target), ("output", "json"), ("fl", ",".join(WAYBACK_FIELDS)), ("filter", "statuscode:200")]
+    params += [("filter", f) for f in filters]
     if start:
-        params["from"] = start
+        params.append(("from", start))
     if to:
-        params["to"] = to
+        params.append(("to", to))
     return f"{WAYBACK_CDX}?{urlencode(params)}"
 
 

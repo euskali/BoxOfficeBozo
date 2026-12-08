@@ -14,7 +14,7 @@ import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordin
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { FIRST_DAY } from '../lib/dates'
 import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
-import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
+import { chartDef, chartQuery, chartTitle, figure, weekendOf, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
@@ -289,7 +289,7 @@ function RecordRanks({
             <th scope="col" className="num">
               Its figure
             </th>
-            <th scope="col">Weekend</th>
+            <th scope="col">Date</th>
           </tr>
         </thead>
         <tbody>
@@ -298,7 +298,8 @@ function RecordRanks({
             const pick = { chart, opt: str(r.opt), split: String(r.split) as Split, splitValue: str(r.split_value) }
             const rank = num(r.rank) ?? 0
             const day = str(r.weekend_end)
-            const money = chartDef(chart)?.money === true
+            const def = chartDef(chart)
+            const money = def?.money === true
             return (
               <tr key={`${chart}:${String(r.opt)}:${String(r.split)}:${String(r.split_value)}`}>
                 <th scope="row">
@@ -325,7 +326,9 @@ function RecordRanks({
                   {money && <HolidayMark holiday={r.long_weekend} />}
                   {money && <EstimateMark estimate={r.is_estimate} />}
                 </td>
-                <td className="whitespace-nowrap">{day ? <Link to={`/weekend?date=${day}`}>{shortDay(day)}</Link> : '–'}</td>
+                <td className="whitespace-nowrap">
+                  {day ? <Link to={`/weekend?date=${def?.daily ? weekendOf(day) : day}`}>{shortDay(day)}</Link> : '–'}
+                </td>
               </tr>
             )
           })}
@@ -568,8 +571,9 @@ export default function Film() {
               />
               <p className="text-small">
                 Where it stood on the <Link to={`/records${link({ hl: null })}`}>record charts</Link>, worked out from the
-                weekend charts. T means tied (the fastest and slowest charts count whole weekends, so many films
-                tie). Theater charts leave out any weekend we don't have every theater count for.
+                weekend charts and, for films from 2002 on, the daily grosses. T means tied (the fastest and slowest
+                charts count whole weekends or days, so many films tie). Theater charts leave out any weekend we
+                don't have every theater count for.
               </p>
             </>
           )}

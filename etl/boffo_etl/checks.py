@@ -1088,6 +1088,130 @@ def check_theaters_report() -> list[Issue]:
     return issues
 
 
+DAILY_REPORT = "daily_report.json"
+DAILY_COLUMNS = ("release_id", "day", "day_num", "gross", "theaters", "to_date", "rank", "is_estimate", "label",
+                 "source", "capture_url")
+DAILY_WEEKEND_TOLERANCE = 0.03  # a weekend's days and its chart may differ this much (estimates, late actuals)
+
+
+def check_daily_report() -> list[Issue]:
+    """The daily grosses step: releases of 2002 on that no archived page gave daily figures for (the
+    daily charts leave them out), runs whose page was captured before they ended, releases not read yet."""
+    r = _report(DAILY_REPORT)
+    if r is None:
+        return []
+    print(f"daily: {r['read']} of {r['releases']} releases of 2002 on read ({r['days']} days, {r['incomplete']} "
+          f"captured before their run ended) {r['statuses']}; {r['cdx_queries']} CDX queries, "
+          f"{r['requests']} requests in {r['minutes']} min")
+    issues: list[Issue] = []
+    missing = {s: n for s, n in r["statuses"].items() if s in ("no_capture", "no_page", "no_data")}
+    if missing:
+        issues.append(Issue("warning", DAILY_REPORT, 0, f"{sum(missing.values())} releases of 2002 on have no "
+                            f"archived daily figures {missing}, so the daily charts leave them out, "
+                            + _examples(r["missing_examples"], lambda m: f"{m['title'] or m['release_id']} "
+                                                                         f"({m['status']}, ${m['total_gross']:,})")))
+    if r["incomplete"]:
+        issues.append(Issue("warning", DAILY_REPORT, 0, f"{r['incomplete']} releases' daily runs stop before their "
+                            "last weekend (the newest page was captured mid-run), "
+                            + _examples(r["incomplete_examples"], lambda m: f"{m['title'] or m['release_id']} "
+                                        f"to {m['last_day']}, last weekend {m['last_weekend']}")))
+    left = {s: n for s, n in r["statuses"].items() if s in ("not_fetched", "error", "not_cached")}
+    if left:
+        issues.append(Issue("warning", DAILY_REPORT, 0, f"{sum(left.values())} releases not read yet for daily "
+                            f"grosses {left}, first {r.get('first_unfetched')} ({r.get('stopped') or 'fetch errors'}); "
+                            "the next pass reads them"))
+    return issues
+
+
+def check_daily() -> list[Issue]:
+    """The daily grosses (daily.parquet). Broken keys are errors. Flagged, not fixed: runs with days
+    missing, day numbers that skip, runs that don't start on day 1 (the opening-day charts leave
+    them out), grosses to date that go down, and weekends whose days don't add up to the weekend
+    chart's gross (Friday to the chart's last day, a holiday Monday included)."""
+    path = _site_table("daily")
+    if path is None:
+        return []
+    name = "daily.parquet"
+    con = _connect()
+    _view(con, "d", path)
+    cols = [r[0] for r in con.execute("DESCRIBE d").fetchall()]
+    missing_cols = [c for c in DAILY_COLUMNS if c not in cols]
+    if missing_cols:
+        con.close()
+        return [Issue("error", name, 0, f"missing columns {missing_cols}")]
+
+    def rows(sql: str) -> list[tuple]:
+        return con.execute(sql).fetchall()
+
+    issues: list[Issue] = []
+    n, n_rel, first, last = rows("SELECT count(*), count(DISTINCT release_id), min(day), max(day) FROM d")[0]
+    nulls = rows("SELECT count(*) FROM d WHERE release_id IS NULL OR day IS NULL OR gross IS NULL")[0][0]
+    if nulls:
+        issues.append(Issue("error", name, 0, f"{nulls} rows have no release_id, day or gross"))
+    dups = rows("SELECT release_id, day, count(*) FROM d GROUP BY ALL HAVING count(*) > 1 ORDER BY ALL")
+    if dups:
+        issues.append(Issue("error", name, 0, f"{len(dups)} (release_id, day) pairs appear more than once, "
+                            + _examples(dups, lambda r: f"{r[0]} on {r[1]} x{r[2]}")))
+
+    con.execute("""
+        CREATE TEMP TABLE t AS SELECT release_id, day, day_num, to_date,
+            lag(day) OVER w AS prev_day, lag(day_num) OVER w AS prev_num, lag(to_date) OVER w AS prev_to_date
+        FROM d WINDOW w AS (PARTITION BY release_id ORDER BY day)""")
+    gaps = rows("""SELECT release_id, prev_day, day, date_diff('day', prev_day, day) - 1 FROM t
+                   WHERE date_diff('day', prev_day, day) > 1 ORDER BY release_id, day""")
+    if gaps:
+        issues.append(Issue("warning", name, 0, f"{len({g[0] for g in gaps})} releases have days missing from their "
+                            f"daily run ({sum(g[3] for g in gaps)} days in {len(gaps)} gaps), "
+                            + _examples(gaps, lambda r: f"{r[0]} between {r[1]} and {r[2]} ({r[3]} days)")))
+    skips = rows("""SELECT release_id, day, prev_num, day_num FROM t
+                    WHERE date_diff('day', prev_day, day) = 1 AND day_num <> prev_num + 1 ORDER BY release_id, day""")
+    if skips:
+        issues.append(Issue("warning", name, 0, f"day numbers skip {len(skips)} times in "
+                            f"{len({s[0] for s in skips})} releases, "
+                            + _examples(skips, lambda r: f"{r[0]} {r[1]}: day {r[2]} then {r[3]}")))
+    late_start = rows("""SELECT release_id, min(day), arg_min(day_num, day) FROM d GROUP BY release_id
+                         HAVING arg_min(day_num, day) IS DISTINCT FROM 1 ORDER BY release_id""")
+    if late_start:
+        issues.append(Issue("warning", name, 0, f"{len(late_start)} releases' daily runs don't start on day 1, so "
+                            "the opening-day and opening-week charts leave them out, "
+                            + _examples(late_start, lambda r: f"{r[0]} starts {r[1]} (day {r[2]})")))
+    down = rows("""SELECT release_id, day, prev_to_date, to_date FROM t WHERE to_date < prev_to_date
+                   ORDER BY release_id, day""")
+    if down:
+        issues.append(Issue("warning", name, 0, f"gross to date goes down {len(down)} times in "
+                            f"{len({x[0] for x in down})} releases (flagged, not fixed), "
+                            + _examples(down, lambda r: f"{r[0]} {r[1]}: {r[2]:,} -> {r[3]:,}")))
+
+    checked = differ = 0
+    snaps = _site_table("snapshots")
+    if snaps is not None:
+        _view(con, "s", snaps)
+        # A weekend runs from its Friday to the chart's last day: Sunday, or a holiday Monday.
+        sums = rows(f"""
+            WITH w AS (
+                SELECT release_id, weekend_end, weekend_gross,
+                       weekend_end - CAST((dayofweek(weekend_end) + 2) % 7 AS INTEGER) AS fri
+                FROM s WHERE weekend_gross IS NOT NULL AND release_id IN (SELECT DISTINCT release_id FROM d))
+            , sums AS (
+                SELECT w.release_id, w.weekend_end, w.weekend_gross, sum(d.gross) AS days
+                FROM w JOIN d ON d.release_id = w.release_id AND d.day BETWEEN w.fri AND w.weekend_end
+                GROUP BY w.release_id, w.weekend_end, w.weekend_gross, w.fri
+                HAVING count(*) = date_diff('day', w.fri, w.weekend_end) + 1)
+            SELECT release_id, weekend_end, weekend_gross, days FROM sums
+            ORDER BY abs(days - weekend_gross) / greatest(weekend_gross, 1) DESC, release_id, weekend_end""")
+        checked = len(sums)
+        off = [x for x in sums if abs(x[3] - x[2]) > DAILY_WEEKEND_TOLERANCE * max(x[2], 1)]
+        differ = len(off)
+        if off:
+            issues.append(Issue("warning", name, 0, f"{differ} of {checked} weekends' days don't add up to the "
+                                f"weekend chart's gross (within {DAILY_WEEKEND_TOLERANCE:.0%}), "
+                                + _examples(off, lambda r: f"{r[0]} {r[1]}: days {r[3]:,}, chart {r[2]:,}")))
+    print(f"daily: {n} days of {n_rel} releases from {first} to {last}; {checked} weekends with every day checked "
+          f"against the weekend charts, {differ} differ by {DAILY_WEEKEND_TOLERANCE:.0%} or more")
+    con.close()
+    return issues
+
+
 STUDIOS_REPORT = "studios_report.json"
 GENRES_REPORT = "genres_report.json"
 
@@ -1152,6 +1276,8 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_tmdb_report,
     check_distributors_report,
     check_theaters_report,
+    check_daily_report,
+    check_daily,
     check_studios_report,
 ]
 
