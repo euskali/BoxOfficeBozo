@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { NOTES_WIDTH } from './pages/About'
 import { SOURCES } from './sources'
@@ -101,6 +101,7 @@ describe('Home', () => {
       'Old leaderboards',
       'Old all-time lists',
       'The Box Office Game',
+      'The all-time quiz',
       'About the data',
     ])
     for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
@@ -462,6 +463,83 @@ describe('Box Office Game', () => {
     expect(within(first).getByRole('row', { name: /^Weekend/ })).toHaveTextContent('$250 (+400.0%) at 25 theaters, week 2, $300 so far')
     expect(within(first).getByRole('row', { name: /^Last week/ })).toHaveTextContent('#2 with $50')
     expect(screen.getByRole('img', { name: 'TMDB' })).toBeInTheDocument()
+  })
+})
+
+describe('All-time quiz', () => {
+  beforeEach(() => sessionStorage.clear())
+  afterEach(() => vi.restoreAllMocks())
+
+  it("fills in the leaderboard's top 5 as films are named, says where a wrong guess stood, and shows the rest at the end", async () => {
+    const user = userEvent.setup()
+    renderAt('/quiz?date=1995-06-04')
+    expect(screen.getByRole('heading', { level: 1, name: 'Name the all-time top 5' })).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: /all-time top 5 as of Sun Jun 4 1995/ }, TIMEOUT)
+    const unknown = '?not named yet'
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', unknown, '1995', unknown],
+      ['2', unknown, '1991', unknown],
+      ['3', unknown, '1990', unknown],
+      ['3', unknown, '1991', unknown],
+      ['5', unknown, '1975', unknown],
+    ])
+    expect(screen.getByText('Found 0 of 5. 5 wrong guesses left.')).toBeInTheDocument()
+
+    // each guess is pasted in one go, so the box searches for it alone (typed letter by letter, a
+    // slow run could search for part of it first, and Enter waits for the search of the whole)
+    const box = screen.getByRole('combobox', { name: 'Your guess' })
+    await user.click(box)
+    await user.paste('bravo')
+    await screen.findByRole('option', { name: /Test Film Bravo/ }, TIMEOUT)
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('Test Film Bravo was 2nd.', {}, TIMEOUT)).toBeInTheDocument()
+    expect(cells(bodyRows(table)[1]!)).toEqual(['2', 'Test Film Bravo', '1991', '$400'])
+
+    await user.click(box)
+    await user.paste('foxtrot')
+    await screen.findByRole('option', { name: /Test Film Foxtrot/ }, TIMEOUT)
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText("Test Film Foxtrot isn't in the top 5.", {}, TIMEOUT)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Test Film Foxtrot' }).closest('li')).toHaveTextContent('Test Film Foxtrot (1993) was 6th on that date'), TIMEOUT)
+    expect(screen.getByText('Found 1 of 5. 4 wrong guesses left.')).toBeInTheDocument()
+
+    // with several matches and none of them the whole title typed, Enter shows the first before guessing it
+    await user.click(box)
+    await user.paste('test film')
+    await screen.findByRole('option', { name: /Test Film Delta/ }, TIMEOUT)
+    await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(1), TIMEOUT)
+    await user.keyboard('{Enter}')
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Found 1 of 5. 4 wrong guesses left.')).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('Test Film Delta was 1st.', {}, TIMEOUT)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide the years' }))
+    expect(cells(bodyRows(table)[2]!)).toEqual(['3', unknown, unknown, unknown])
+    await user.click(screen.getByRole('button', { name: 'Give up and show the answers' }))
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'Test Film Delta', '1995', '$1,000', 'Got it'],
+      ['2', 'Test Film Bravo', '1991', '$400', 'Got it'],
+      ['3', 'Test Film Alpha', '1990', '$300', 'Missed'],
+      ['3', 'Test Film Charlie', '1991', '$300', 'Missed'],
+      ['5', 'Test Film Echo‡ (includes pre-1982 film rentals, not gross)', '1975', '$250', 'Missed'],
+    ])
+    // the score is announced, as each guess was
+    expect(screen.getByText('You named 2 of 5 and gave up.').closest('[role=status]')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'The whole leaderboard for Sun Jun 4 1995 »' })).toHaveAttribute('href', '/leaderboard?date=1995-06-04')
+    expect(screen.getByText(/Includes a pre-1982 total of film rentals/)).toBeInTheDocument()
+  })
+
+  it('picks a date at random when the link has none, and takes the measure and size from the link', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    renderWithAddress('/quiz?m=admissions&n=10')
+    expect(screen.getByRole('heading', { level: 1, name: 'Name the all-time top 10' })).toBeInTheDocument()
+    // the first Sunday of the charts: only Echo's pre-1982 total counts then
+    expect(await screen.findByRole('heading', { level: 2, name: 'Top 10 films by tickets sold as of Sun Jan 3 1982' }, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByText('Only one film has a total on this date.')).toBeInTheDocument()
+    expect(screen.getByTestId('address')).toHaveTextContent('/quiz?date=1982-01-03&m=admissions&n=10')
+    expect(screen.getByRole('link', { name: 'Top 5' })).toHaveAttribute('href', '/quiz?date=1982-01-03&m=admissions')
+    expect(screen.getByRole('link', { name: 'Nominal $' })).toHaveAttribute('href', '/quiz?date=1982-01-03&n=10')
   })
 })
 
