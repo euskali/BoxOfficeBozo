@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { num, str } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
@@ -67,24 +68,29 @@ function Company({ code }: { code: string | null }) {
   return name ? <abbr title={name}>{code}</abbr> : <>{code}</>
 }
 
-/** "Ranks 1 to 60" for a run of ranks. */
-function ranks(from: number, to: number): string {
-  return from === to ? `Rank ${from}` : `Ranks ${from} to ${to}`
+/** "Ranks 1 to 60" for a run of ranks; "Further down" for the films below the top (no rank). */
+function ranks(from: number | null, to: number | null): string {
+  if (from === null) return 'Further down'
+  return from === to || to === null ? `Rank ${from}` : `Ranks ${from} to ${to}`
 }
 
-/** The list's sources in rank order: one line per page it's printed on. */
-function sources(rows: Row[]): { from: number; to: number; source: string; url: string | null }[] {
-  const out: { from: number; to: number; source: string; url: string | null }[] = []
+/** The list's sources in order: one line per page it's printed on. */
+function sources(rows: Row[]): { from: number | null; to: number | null; source: string; url: string | null }[] {
+  const out: { from: number | null; to: number | null; source: string; url: string | null }[] = []
   for (const r of rows) {
-    const rank = num(r.rank) ?? 0
+    const rank = num(r.rank)
     const source = str(r.source) ?? ''
     const url = str(r.source_url)
     const last = out[out.length - 1]
-    if (last && last.source === source && last.url === url) last.to = rank
+    // the films below the top get their own lines, even on a page the top ends on
+    if (last && last.source === source && last.url === url && (last.from === null) === (rank === null)) last.to = rank
     else out.push({ from: rank, to: rank, source, url })
   }
   return out
 }
+
+/** A row's key: its rank, or for a film below the top (no rank), its title. */
+const rowKey = (r: Row) => (num(r.rank) === null ? `t:${String(r.title)}` : String(r.rank))
 
 function ListTable({ rows, rentals }: { rows: Row[]; rentals: boolean }) {
   const noted = rows.filter((r) => str(r.notes))
@@ -109,13 +115,26 @@ function ListTable({ rows, rentals }: { rows: Row[]; rentals: boolean }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {rows.map((r, i) => {
               const id = str(r.title_id)
               const note = str(r.notes) ? noted.indexOf(r) + 1 : null
+              const gap = num(r.rank) === null && (i === 0 || num(rows[i - 1]!.rank) !== null)
               return (
-                <tr key={String(r.rank)}>
+                <Fragment key={rowKey(r)}>
+                {gap && (
+                  <tr>
+                    <td className="num" aria-hidden="true">
+                      …
+                    </td>
+                    <td colSpan={4}>
+                      <i>Further down the list:</i> the Disney classics, typed in for their re-release history.
+                      The films between are left out.
+                    </td>
+                  </tr>
+                )}
+                <tr>
                   <th scope="row" className="num">
-                    {num(r.rank)}
+                    {num(r.rank) ?? <span className="sr-only">further down</span>}
                   </th>
                   <td>
                     {id ? <Link to={`/film/${encodeURIComponent(id)}`}>{String(r.title)}</Link> : String(r.title)}
@@ -136,6 +155,7 @@ function ListTable({ rows, rentals }: { rows: Row[]; rentals: boolean }) {
                     {!rentals && r.is_rental === true && ' r'}
                   </td>
                 </tr>
+                </Fragment>
               )
             })}
           </tbody>
@@ -149,8 +169,9 @@ function ListTable({ rows, rentals }: { rows: Row[]; rentals: boolean }) {
           <h3 className="mt-3 mb-1 text-small font-bold">Notes</h3>
           <ol className="mt-0 list-decimal pl-6 text-small">
             {noted.map((r, i) => (
-              <li key={String(r.rank)} id={`note-${i + 1}`}>
-                #{num(r.rank)} {String(r.title)}: {str(r.notes)}
+              <li key={rowKey(r)} id={`note-${i + 1}`}>
+                {num(r.rank) === null ? '' : `#${num(r.rank)} `}
+                {String(r.title)}: {str(r.notes)}
               </li>
             ))}
           </ol>
@@ -258,7 +279,13 @@ export default function Lists() {
                 {rentals ? ' in rentals' : ''}.
               </>
             ) : (
-              <>Only the top of this list is typed in here: {num(shown.films)} films.</>
+              <>
+                Only the top of this list is typed in here: {num(shown.films)} films
+                {(num(shown.further_down) ?? 0) > 0
+                  ? `, and ${num(shown.further_down)} from further down, for the Disney classics’ re-release history`
+                  : ''}
+                .
+              </>
             )}{' '}
             {num(shown.on_site) === 0 ? 'None' : num(shown.on_site)} of them{' '}
             {num(shown.on_site) === 1 ? 'has' : 'have'} a page here; their titles are links. Our charts start in 1982,
@@ -269,8 +296,9 @@ export default function Lists() {
               <p className="m-0">
                 <b>Rentals, not grosses.</b> These figures are what the theaters paid the distributors, in the U.S. and
                 Canada: their share of the ticket sales, not the ticket sales. A film&rsquo;s gross was always more. So
-                these can&rsquo;t be ranked with the grosses on the rest of the site, and they&rsquo;re never on our
-                leaderboards.
+                these can&rsquo;t be ranked with the grosses on the rest of the site. Before 1982 the{' '}
+                <Link to={`/leaderboard?date=${String(shown.list_date)}`}>leaderboard</Link> ranks these rentals on
+                their own, until the weekend charts start.
               </p>
             </div>
           )}
@@ -281,8 +309,8 @@ export default function Lists() {
               <ListTable rows={rows} rentals={rentals} />
               <h3 className="mt-3 mb-1 text-small font-bold">Source</h3>
               <ul className="mt-0 list-disc pl-6 text-small">
-                {sources(rows).map((s) => (
-                  <li key={`${s.from}`}>
+                {sources(rows).map((s, i) => (
+                  <li key={i}>
                     {ranks(s.from, s.to)}: {s.source}
                     {s.url && (
                       <>

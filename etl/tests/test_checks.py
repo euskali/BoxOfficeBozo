@@ -716,3 +716,32 @@ def test_daily_anomalies_are_flagged(repo, capsys):
     write_daily(repo, DAILY + [day_row("a", 0, 1, 10, 10)])
     code, out = run(capsys)
     assert code == 1 and "1 (release_id, day) pairs appear more than once, e.g. legacy:a on 2002-05-03 x2" in out
+
+
+def test_trade_lists_flags(repo, capsys):
+    from boffo_etl.trade_lists import SCHEMA
+
+    def row(day, rank, title, amount, title_id=None, key=None):
+        return {"publication": "Variety", "list_date": date.fromisoformat(day), "list_title": "Champs",
+                "rank": rank, "title": title, "company": "M-G", "year": 1939, "amount_usd": amount,
+                "is_rental": True, "whole_list": False, "source": "Cite", "source_url": None, "notes": None,
+                "title_id": title_id, "wikidata_qid": None, "match_method": "title_year" if title_id else "unmatched",
+                "film_key": key or title_id or title.lower()}
+    big = "tt0000001"
+    rows = [row("1960-01-06", 1, "Big Film", 50_000_000, big), row("1961-01-04", 1, "Big Film", 45_000_000, big),
+            row("1961-01-04", 2, "Old Picture", 9_000_000), row("1962-01-10", 1, "Big Film", 45_000_000, big),
+            row("1962-01-10", None, "Big Film Again", 45_000_000, big)]
+    (repo / "site" / "public" / "data").mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(rows, schema=SCHEMA).write_parquet(repo / "site" / "public" / "data" / "trade_lists.parquet")
+    write_titles(repo, [{"title_id": big, "wikidata_qid": "Q1", "title": "Big Film",
+                         "pre1982_baseline_gross": 40_000_000.0, "baseline_is_rental": False}])
+    code, out = run(capsys)
+    assert code == 0, out
+    for message in ("trade_lists: 5 rows on 3 lists (1 from below the typed-in top), 2 films; 1 films' rentals "
+                    "change from list to list",
+                    "1 printed titles match no film", "Old Picture (1939, 1 lists)",
+                    "1 films are on one list twice (a match to check), e.g. Variety 1962-01-10: Big Film",
+                    "1 figures are lower than the film's on the list before",
+                    "1 films' rentals on a list are bigger than their pre-1982 baseline gross",
+                    "Big Film: $50,000,000 rentals, $40,000,000 gross"):
+        assert message in out, message

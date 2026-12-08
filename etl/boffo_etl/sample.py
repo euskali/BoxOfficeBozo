@@ -283,6 +283,8 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
               "match_method": "unmatched"} for k in range(10)]
     for row, t in zip(trade[3:5], sample_ids):
         row.update(title=t["title"], year=t["year"], title_id=t["title_id"], match_method="sample")
+    for row in trade:
+        row["film_key"] = row["title_id"] or row["title"].lower()
 
     return {
         "blank_check": pl.DataFrame(covered, schema=BLANK_CHECK_SCHEMA),

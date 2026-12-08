@@ -151,7 +151,14 @@ def _alltime_row(row: Row) -> str | None:
         listed = date.fromisoformat(raw)
     except ValueError:
         return f"list_date must be an ISO date (YYYY-MM-DD), got {raw!r}"
-    err = _int_in(row, "rank", 1, None)
+    if row["rank"].strip():
+        err = _int_in(row, "rank", 1, None)
+    elif row["whole_list"].strip() != "false" or not row["amount_usd"].strip():
+        # A film typed in from further down a list whose top only is typed in (whole_list false)
+        # has no rank here: the rows above it aren't all typed in. It needs its figure.
+        err = "rank is blank: only a row from below the typed-in top of a list (whole_list false) with a figure"
+    else:
+        err = None
     if not err and row["amount_usd"].strip():
         err = _int_in(row, "amount_usd", 1, None)
     elif not err and not row["notes"].strip():
@@ -170,20 +177,28 @@ def _alltime_row(row: Row) -> str | None:
 
 
 def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
-    """Each list is ranked from 1 with no gaps, biggest figure first (blank figures aside), and says the same
-    thing all the way down about being typed in whole (whole_list) or only its top.
+    """Each list's typed-in top is ranked from 1 with no gaps, biggest figure first (blank figures
+    aside), and every row of a list says the same thing about being typed in whole (whole_list) or
+    only its top. Rows from further down (no rank) can't have a bigger figure than the top's last.
 
     A rank out of place or a figure bigger than the one above it is almost always a
     transcription slip, so it is an error: check the scan and fix the row.
     """
     lists: dict[tuple[str, str, str], list[tuple[int, int | None, int]]] = {}
+    below: dict[tuple[str, str, str], list[tuple[int, int, str]]] = {}
     whole: dict[tuple[str, str, str], set[str]] = {}
     for line, row in rows:
         key = (row["publication"].strip(), row["list_date"].strip(), row["list_title"].strip())
         amount = int(row["amount_usd"]) if row["amount_usd"].strip() else None
-        lists.setdefault(key, []).append((int(row["rank"]), amount, line))
+        if row["rank"].strip():
+            lists.setdefault(key, []).append((int(row["rank"]), amount, line))
+        elif amount is not None:
+            below.setdefault(key, []).append((amount, line, row["title"].strip()))
         whole.setdefault(key, set()).add(row["whole_list"].strip())
     out: list[tuple[int, str]] = []
+    for key in below.keys() - lists.keys():
+        out.append((below[key][0][1], f"{key[0]} {key[1]} {key[2]!r}: rows from below the top of a list "
+                                      "with no ranked rows"))
     for (pub, listed, title), entries in lists.items():
         entries.sort()
         if len(whole[(pub, listed, title)]) > 1:
@@ -198,6 +213,12 @@ def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
             if amount > above:
                 out.append((line, f"{pub} {listed} {title!r}: rank {rank}'s amount_usd {amount} "
                                   f"is bigger than the figure above it ({above})"))
+        if figures:
+            last_rank, last, _ = figures[-1]
+            for amount, line, film in below.get((pub, listed, title), []):
+                if amount > last:
+                    out.append((line, f"{pub} {listed} {title!r}: {film!r}, from below the top, has "
+                                      f"amount_usd {amount}, bigger than rank {last_rank}'s ({last})"))
     return out
 
 
@@ -290,20 +311,21 @@ SCHEMAS: dict[str, Schema] = {
             # like), one row per film per list, as printed: title, company and year as the
             # list gives them, and its figure (rentals when is_rental, which period lists
             # almost always are). whole_list is false when only the top of a list is typed in
-            # (its first ten, and any tied with the tenth). Phase 3: boffo_etl/trade_lists.py
-            # publishes them for the site.
+            # (its first ten, and any tied with the tenth); such a list can also have films typed
+            # in from further down, with no rank (the Disney classics, for their re-release
+            # history). Phase 3: boffo_etl/trade_lists.py publishes them for the site.
             "trade_alltime_lists.csv",
             ("publication", "list_date", "list_title", "rank", "title", "company", "year",
              "amount_usd", "is_rental", "whole_list", "source", "source_url", "notes"),
-            ("publication", "list_date", "list_title", "rank", "title", "is_rental",
+            ("publication", "list_date", "list_title", "title", "is_rental",
              "whole_list", "source", "source_url"),
             {"publication": "str", "list_date": "date", "list_title": "str", "rank": "int",
              "title": "str", "company": "str", "year": "int", "amount_usd": "int",
              "is_rental": "bool", "whole_list": "bool", "source": "str", "source_url": "str",
              "notes": "str"},
-            lambda r: (r["publication"].strip(), r["list_date"].strip(),
-                       r["list_title"].strip(), r["rank"].strip()),
-            "(publication, list_date, list_title, rank)",
+            lambda r: (r["publication"].strip(), r["list_date"].strip(), r["list_title"].strip(),
+                       r["rank"].strip() or r["title"].strip().lower()),
+            "(publication, list_date, list_title, rank), or the title for a row with no rank",
             (_alltime_row, _check_source, _check_source_url),
             (_alltime_lists,),
         ),

@@ -336,3 +336,18 @@ def film_trade_lists(con, title_id: str) -> list[dict]:
 
 def list_champions(con) -> list[dict]:
     return run(con, "list_champions", [])
+
+
+def rentals_leaderboard(con, as_of: date | str, limit: int = 100, offset: int = 0,
+                        from_year: int | None = None, to_year: int | None = None,
+                        title_id: str | None = None, compare_to: date | str | None = None) -> list[dict]:
+    return run(con, "rentals_leaderboard", [_day(as_of), limit, offset, from_year, to_year, title_id,
+                                            _maybe_day(compare_to)])
+
+
+def film_rental_timeline(con, title_id: str) -> list[dict]:
+    return run(con, "film_rental_timeline", [title_id])
+
+
+def film_rental_steps(con, title_id: str) -> list[dict]:
+    return run(con, "film_rental_steps", [title_id])

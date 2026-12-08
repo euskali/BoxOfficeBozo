@@ -73,14 +73,15 @@ export function useLatestDate(): { latest: Day | undefined; error: Error | undef
 }
 
 /**
- * The date a page ranks on: the URL's (kept within the data's range) or the latest weekend.
- * Undefined until the latest date is known. Once it is, the date is written into the URL
+ * The date a page ranks on: the URL's (kept within the data's range, from `min`) or the latest
+ * weekend. Undefined until the latest date is known. Once it is, the date is written into the URL
  * (usePinned), so a page opened with no date keeps showing this one when the link is shared.
+ * Pages that rank film rentals before 1982 pass FIRST_LIST_DAY as `min`.
  */
-export function useAsOf(): { asOf: Day | undefined; latest: Day | undefined; error: Error | undefined } {
+export function useAsOf(min: Day = FIRST_DAY): { asOf: Day | undefined; latest: Day | undefined; error: Error | undefined } {
   const { date } = useView()
   const { latest, error } = useLatestDate()
-  const asOf = latest ? (date ? clampDay(date, FIRST_DAY, latest) : latest) : undefined
+  const asOf = latest ? (date ? clampDay(date, min, latest) : latest) : undefined
   usePinned(asOf && asOf !== date ? { date: asOf } : null)
   return { asOf, latest, error }
 }

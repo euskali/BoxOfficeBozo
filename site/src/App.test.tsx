@@ -131,6 +131,30 @@ describe('Leaderboard', () => {
     expect(within(table).getByRole('link', { name: 'Est. tickets' })).toHaveAttribute('href', '/leaderboard?date=1991-01-13&m=admissions')
     expect(screen.getByText(/Includes a pre-1982 total of film rentals/)).toBeInTheDocument()
   })
+
+  it('ranks film rentals from the old lists before 1982', async () => {
+    renderAt('/leaderboard?date=1970-06-01')
+    const table = await screen.findByRole('table', { name: /All-time list by film rentals as of Mon Jun 1 1970/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'NEW on the list', 'Test Film Echo‡ (film rentals, not gross)', '1975', '$120', 'Test Weekly, Jan 7 1970'],
+      ['2', '▼1 places down', 'The Old Test Picture‡ (film rentals, not gross)', '1950', '$110', 'Test Weekly, Jan 6 1965'],
+      ['3', '▼1 places down', 'Test Film Kilo‡ (film rentals, not gross)', '1960', '$45', 'Test Weekly, Jan 7 1970'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Test Film Echo' })).toHaveAttribute('href', '/film/test_echo')
+    expect(within(table).getByRole('link', { name: 'Test Weekly, Jan 6 1965' })).toHaveAttribute(
+      'href',
+      '/lists?paper=Test%20Weekly&date=1965-01-06',
+    )
+    expect(screen.getByText(/before 1982 we only have rentals/)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Measure' })).toBeNull()
+    expect(screen.getByText(/as printed in Variety’s all-time lists, not box office gross/)).toBeInTheDocument()
+  })
+
+  it('goes back no further than the first list', async () => {
+    renderAt('/leaderboard?date=1930-01-01')
+    expect(await screen.findByRole('heading', { name: /Top films by film rentals, as of Wed Jan 5 1949/ }, TIMEOUT)).toBeInTheDocument()
+    expect(await screen.findByText(/Variety’s first all-time list we have is from Wed Jan 5 1949/, {}, TIMEOUT)).toBeInTheDocument()
+  })
 })
 
 describe('Every #1', () => {
@@ -204,6 +228,35 @@ describe('Film page', () => {
     ])
     expect(screen.getByTestId('rank-chart')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Test Director One' })).toHaveAttribute('href', '/person/P1')
+  })
+
+  it('ranks it by rentals before 1982 and shows how its total grew', async () => {
+    renderAt('/film/test_echo?date=1975-01-01')
+    expect(await screen.findByText(/by film rentals/, { selector: 'p' }, TIMEOUT)).toHaveTextContent(
+      'On Wed Jan 1 1975, Test Film Echo ranked 1st of all time by film rentals, with $120‡ (film rentals, not gross), ' +
+        'as printed in Test Weekly’s list of Jan 7 1970. Rentals are the studio’s share of the box office, not gross.',
+    )
+    const slice = await screen.findByRole('table', { name: /The all-time list around this film, by film rentals/ }, TIMEOUT)
+    expect(bodyRows(slice).map((r) => cells(r)[1])).toEqual([
+      'Test Film Echo‡ (film rentals, not gross)',
+      'The Old Test Picture‡ (film rentals, not gross)',
+      'Test Film Kilo‡ (film rentals, not gross)',
+    ])
+    expect(bodyRows(slice)[0]).toHaveAttribute('aria-current', 'true')
+    const steps = await screen.findByRole('table', { name: /each all-time list that printed a new one/ }, TIMEOUT)
+    expect(bodyRows(steps).map((r) => cells(r))).toEqual([
+      ['Test Weekly, Jan 7 1970', '1', '$120‡ (film rentals, not gross)', 'first list we have'],
+      ['Test Weekly, Jan 2 1980', '1', '$200‡ (film rentals, not gross)', '+$80'],
+    ])
+    expect(screen.getByRole('link', { name: 'First on Variety’s list' })).toHaveAttribute('href', '/film/test_echo?date=1970-01-07')
+    expect(screen.queryByRole('table', { name: /each record chart/ })).toBeNull()
+  })
+
+  it('says when a film was not on the lists yet', async () => {
+    renderAt('/film/test_echo?date=1965-06-01')
+    expect(await screen.findByText(/wasn’t on Variety’s all-time list yet/, { selector: 'p' }, TIMEOUT)).toHaveTextContent(
+      'On Tue Jun 1 1965, Test Film Echo wasn’t on Variety’s all-time list yet (the first list we have it on is Jan 7 1970).',
+    )
   })
 
   it('stars the actors in its Wikipedia Starring list', async () => {
@@ -610,6 +663,20 @@ describe('Old all-time lists', () => {
     expect(within(picker).getByLabelText('Test Weekly, Jan 7 1970')).toHaveAttribute('aria-current', 'true')
     // the newest list's link names it too, so it still points there once a newer list is added
     expect(within(picker).getByRole('link', { name: 'Test Weekly, Jan 2 1980' })).toHaveAttribute('href', '/lists?paper=Test%20Weekly&date=1980-01-02')
+  })
+
+  it('puts the films typed in from further down after a gap', async () => {
+    renderAt('/lists?paper=Test%20Weekly&date=1970-01-07')
+    const table = await screen.findByRole('table', { name: 'The list as printed, by rank' }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'Test Film Echo', 'Fict', '1975', '$120'],
+      ['…', 'Further down the list: the Disney classics, typed in for their re-release history. The films between are left out.'],
+      ['further down', 'Test Film Kilo1', 'Fict', '1960', '$45'],
+    ])
+    expect(screen.getByText(/1 films, and 1 from further down/)).toBeInTheDocument()
+    expect(screen.getByText('Test Film Kilo: From below the top.')).toBeInTheDocument()
+    expect(screen.getByText(/Further down: A fictional citation, p. 90/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'leaderboard' })).toHaveAttribute('href', '/leaderboard?date=1970-01-07')
   })
 
   it('says when there is no list from a date', async () => {

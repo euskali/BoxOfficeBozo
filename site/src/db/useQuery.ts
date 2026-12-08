@@ -73,6 +73,8 @@ export function useQuery(q: Query | null): QueryState {
   const cached = results.get(key)
   if (cached) return { rows: cached, loading: false, stale: false, error: undefined }
   if (state.key === key && state.error) return { rows: undefined, loading: false, stale: false, error: state.error }
+  // this query's own rows, once the cache has let them go (it keeps the latest MAX_CACHED)
+  if (state.key === key && state.rows) return { rows: state.rows, loading: false, stale: false, error: undefined }
   const previous = state.key !== null && state.key !== key ? (results.get(state.key) ?? state.rows) : undefined
   return { rows: previous, loading: true, stale: previous !== undefined, error: undefined }
 }

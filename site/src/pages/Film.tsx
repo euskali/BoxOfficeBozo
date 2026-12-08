@@ -2,7 +2,8 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
-import { BaselineMark, EstimateMark, FlagLegend, HolidayMark } from '../components/Flags'
+import { BaselineMark, EstimateMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
+import RentalsTable, { ListLink } from '../components/RentalsTable'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
 import SectionBar from '../components/SectionBar'
@@ -12,8 +13,8 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { FIRST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
 import { chartDef, chartQuery, chartTitle, figure, weekendOf, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
@@ -152,8 +153,8 @@ function Facts({
               <Link to={listHref(String(l.publication), String(l.list_date))}>
                 {String(l.publication)}, {shortDay(String(l.list_date))}
               </Link>
-              : #{num(l.rank)}
-              {l.whole_list === false ? '' : ` of ${num(l.films)}`}
+              {num(l.rank) === null ? ': further down than the top we typed in' : `: #${num(l.rank)}`}
+              {l.whole_list === false || num(l.rank) === null ? '' : ` of ${num(l.films)}`}
               {num(l.amount_usd) !== null && (
                 <>
                   , {money(num(l.amount_usd)!)}
@@ -435,12 +436,73 @@ function Releases({ rows }: { rows: Row[] }) {
   )
 }
 
+/** "1978": a list's year. */
+const yearOf = (day: unknown) => String(day).slice(0, 4)
+
+/** What a list's figure did: "+$7,700,000", "−$7,721,000 (lower, as printed)", and how long it held. */
+function stepChange(r: Row): string {
+  const change = num(r.change)
+  const repeats = num(r.repeats) ?? 0
+  const text =
+    change === null
+      ? 'first list we have'
+      : change < 0
+        ? `−${money(-change)} (lower, as printed)`
+        : `+${money(change)}`
+  if (repeats === 0) return text
+  const until = yearOf(r.same_until)
+  return repeats === 1 ? `${text} (the same on the ${until} list)` : `${text} (the same on the next ${repeats} lists, to ${until})`
+}
+
+/** How a film's total grew before 1982 (film_rental_steps.sql): one row per list with a new figure. */
+function RentalSteps({ rows }: { rows: Row[] }) {
+  return (
+    <TableBox label="Before 1982: Variety's January lists">
+      <table className="grid-table w-full">
+        <caption className="sr-only">The film&rsquo;s figure on each all-time list that printed a new one</caption>
+        <thead>
+          <tr>
+            <th scope="col">List</th>
+            <th scope="col" className="num">
+              Rank
+            </th>
+            <th scope="col" className="num">
+              Rentals
+            </th>
+            <th scope="col">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={String(r.list_date)}>
+              <th scope="row" className="whitespace-nowrap">
+                <ListLink publication={r.publication} listDate={r.list_date} />
+              </th>
+              <td className="num">{num(r.list_rank) ?? <span className="text-muted">further down</span>}</td>
+              <td className="num">
+                {money(num(r.amount_usd) ?? 0)}
+                <RentalMark />
+              </td>
+              <td>{stepChange(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableBox>
+  )
+}
+
 export default function Film() {
   const { titleId = '' } = useParams()
   const navigate = useNavigate()
   const { measure, cpiBasis, link } = useView()
-  const { asOf, latest, error: latestError } = useAsOf()
   const filmQ = useQuery(film({ titleId }))
+  const rentSteps = useQuery(filmQ.rows?.[0] ? filmRentalSteps(titleId) : null)
+  // A film on Variety's all-time lists goes back to the first list (1949), ranked by film rentals
+  // before 1982 and apart from gross; any other film starts with the weekend charts.
+  const min = rentSteps.rows?.length === 0 ? FIRST_DAY : FIRST_LIST_DAY
+  const { asOf, latest, error: latestError } = useAsOf(min)
+  const early = asOf !== undefined && asOf < FIRST_DAY
   const creditsQ = useQuery(filmCredits({ titleId }))
   const companiesQ = useQuery(filmCompanies({ titleId }))
   const genresQ = useQuery(filmGenres({ titleId }))
@@ -448,22 +510,36 @@ export default function Film() {
   const f = filmQ.rows?.[0]
   const cpiToday = useCpiDollars('today', asOf)
   const cpi = useCpiDollars(cpiBasis, asOf)
-  const mine = useQuery(asOf && f ? leaderboard({ asOf, measure, titleId }) : null)
+  const mine = useQuery(asOf && f && !early ? leaderboard({ asOf, measure, titleId }) : null)
   const me = mine.rows?.[0]
   const rank = num(me?.all_time_rank)
-  const slice = useQuery(asOf && rank ? leaderboard({ asOf, measure, limit: 21, offset: Math.max(0, rank - 11) }) : null)
+  const slice = useQuery(asOf && rank && !early ? leaderboard({ asOf, measure, limit: 21, offset: Math.max(0, rank - 11) }) : null)
+  const rentMine = useQuery(asOf && f && early ? rentalsLeaderboard({ asOf, titleId, limit: 1 }) : null)
+  const rentMe = rentMine.rows?.[0]
+  const rentRank = num(rentMe?.all_time_rank)
+  const rentSlice = useQuery(
+    asOf && rentRank && early ? rentalsLeaderboard({ asOf, limit: 21, offset: Math.max(0, rentRank - 11) }) : null,
+  )
+  const rentTimeline = useQuery(f ? filmRentalTimeline(titleId) : null)
+  const firstList = str(rentSteps.rows?.[0]?.list_date)
   const timeline = useQuery(f ? filmRankTimeline({ titleId, measure }) : null)
   const weekends = useQuery(f ? filmWeekends({ titleId }) : null)
   const releases = useQuery(f ? filmReleases({ titleId }) : null)
   const lists = useQuery(f ? filmTradeLists(titleId) : null)
-  const recordsQ = useQuery(asOf && f ? filmRecords({ titleId, asOf, measure }) : null)
-  const error = filmQ.error ?? latestError ?? mine.error ?? slice.error ?? timeline.error ?? weekends.error ?? releases.error
+  const recordsQ = useQuery(asOf && f && !early ? filmRecords({ titleId, asOf, measure }) : null)
+  const error =
+    filmQ.error ?? latestError ?? mine.error ?? slice.error ?? rentMine.error ?? rentSlice.error ?? rentSteps.error ??
+    rentTimeline.error ?? timeline.error ?? weekends.error ?? releases.error
 
   // boffo_etl/route_pages.py writes the same title into each film's page file.
   const title = f ? (f.year == null ? String(f.title) : `${String(f.title)} (${String(f.year)})`) : null
   const points = useMemo(
     () => (timeline.rows ?? []).map((r) => ({ day: String(r.as_of), rank: num(r.rank) })),
     [timeline.rows],
+  )
+  const earlyPoints = useMemo(
+    () => (rentTimeline.rows ?? []).map((r) => ({ day: String(r.as_of), rank: num(r.rank) })),
+    [rentTimeline.rows],
   )
   const highlightWeekend = useMemo(() => {
     if (!asOf || !weekends.rows) return null
@@ -481,10 +557,12 @@ export default function Film() {
   const runEnd = str(f?.first_run_end)
   const jumps: Jump[] = [
     ...(released ? [{ label: 'Release date', day: released }] : []),
+    ...(firstList ? [{ label: 'First on Variety’s list', day: firstList }] : []),
     ...(runEnd ? [{ label: 'End of first run', day: runEnd }] : []),
-  ]
+  ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
   // The controls' "Jump to" line, when there is one, makes their box a line taller.
-  const jumpLine = jumps.some((j) => j.day >= FIRST_DAY)
+  const jumpLine = jumps.some((j) => j.day >= min)
+  const summaryReady = asOf !== undefined && (early ? rentMine.rows : mine.rows) !== undefined
 
   return (
     <>
@@ -518,15 +596,57 @@ export default function Film() {
           <Facts f={f} credits={creditsQ.rows} companies={companiesQ.rows} franchises={franchisesQ.rows} genres={genresQ.rows} lists={lists.rows} cpiToday={cpiToday} />
 
           <SectionBar>Time machine</SectionBar>
-          {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} jumps={jumps} /> : <ControlsSlot height={jumpLine ? 127 : undefined} />}
-          {!(asOf && mine.rows) && (
+          {asOf && latest ? (
+            <ViewControls asOf={asOf} latest={latest} min={min} cpi={cpi} jumps={jumps} />
+          ) : (
+            <ControlsSlot height={jumpLine ? 127 : undefined} />
+          )}
+          {!summaryReady && (
             <p className="summary" aria-hidden="true">
               &nbsp;
               <br />
               &nbsp;
             </p>
           )}
-          {asOf && mine.rows && (
+          {asOf && early && rentMine.rows && (
+            <p className="summary">
+              {rentMe && rentRank ? (
+                <>
+                  On <b>{longDay(asOf)}</b>, <b>{String(f.title)}</b> ranked <b>{ordinal(rentRank)}</b> of all time by
+                  film rentals, with <b>{money(num(rentMe.amount_usd) ?? 0)}</b>
+                  <RentalMark />, as printed in {String(rentMe.publication)}&rsquo;s list of{' '}
+                  <Link to={listHref(String(rentMe.publication), String(rentMe.list_date))}>
+                    {shortDay(String(rentMe.list_date))}
+                  </Link>
+                  . Rentals are the studio&rsquo;s share of the box office, not gross.
+                </>
+              ) : firstList && asOf < firstList ? (
+                <>
+                  On {longDay(asOf)}, {String(f.title)} wasn&rsquo;t on Variety&rsquo;s all-time list yet (the first
+                  list we have it on is <Link to={link({ date: firstList })}>{shortDay(firstList)}</Link>).
+                </>
+              ) : (
+                <>
+                  Before 1982 we rank films by the film rentals on Variety&rsquo;s all-time lists, and{' '}
+                  {String(f.title)} isn&rsquo;t on any we have. Our weekend charts start on {longDay(FIRST_DAY)}.
+                </>
+              )}
+            </p>
+          )}
+          {early && rentSlice.rows && rentSlice.rows.length > 0 && (
+            <>
+              <h2 className="sub-bar">The all-time list around it</h2>
+              <RentalsTable rows={rentSlice.rows} caption="The all-time list around this film, by film rentals" me={titleId} />
+              <FlagLegend listed />
+              <p className="text-small">
+                <Link to={`/leaderboard${link({ hl: titleId, page: rentRank ? Math.ceil(rentRank / 100) : null })}`}>
+                  See it on the full leaderboard »
+                </Link>
+              </p>
+            </>
+          )}
+          {early && rentMine.loading && !rentSlice.rows && <LoadingBox what="the rankings" minHeight={620} />}
+          {asOf && !early && mine.rows && (
             <p className="summary">
               {me && rank ? (
                 <>
@@ -546,7 +666,7 @@ export default function Film() {
               )}
             </p>
           )}
-          {slice.rows && slice.rows.length > 0 && (
+          {!early && slice.rows && slice.rows.length > 0 && (
             <>
               <h2 className="sub-bar">The all-time list around it</h2>
               <Slice rows={slice.rows} titleId={titleId} measure={measure} factor={cpi.factor} />
@@ -557,8 +677,8 @@ export default function Film() {
               </p>
             </>
           )}
-          {(mine.loading || slice.loading || !asOf) && !slice.rows && <LoadingBox what="the rankings" minHeight={620} />}
-          {recordsQ.rows && recordsQ.rows.length > 0 && asOf && (
+          {!early && (mine.loading || slice.loading || !asOf) && !slice.rows && <LoadingBox what="the rankings" minHeight={620} />}
+          {!early && recordsQ.rows && recordsQ.rows.length > 0 && asOf && (
             <>
               <h2 className="sub-bar">
                 Other charts on this date
@@ -579,25 +699,43 @@ export default function Film() {
           )}
           {recordsQ.error && <ErrorBox error={recordsQ.error} />}
 
+          {rentSteps.rows && rentSteps.rows.length > 0 && (
+            <>
+              <SectionBar>Re-releases: how its total grew</SectionBar>
+              <p>
+                How the film&rsquo;s all-time total grew, from the sources we have. Before 1982 that&rsquo;s
+                Variety&rsquo;s all-time list each January: film rentals, the studio&rsquo;s share of the box office. A
+                re-issue&rsquo;s money shows up on the next January&rsquo;s list, so the step lands on that list&rsquo;s
+                date. From 1982 it&rsquo;s box office gross from the weekend charts
+                {releases.rows && releases.rows.length > 0 ? ' (see Releases below)' : ''}.
+              </p>
+              <h2 className="sub-bar">Before 1982: Variety&rsquo;s January lists (rentals)</h2>
+              <RentalSteps rows={rentSteps.rows} />
+              <FlagLegend listed />
+            </>
+          )}
+
           <SectionBar>Rank over time</SectionBar>
-          {timeline.rows ? (
-            points.length ? (
+          {timeline.rows && rentTimeline.rows ? (
+            points.length || earlyPoints.length ? (
               <figure className="m-0 mb-3">
                 <Suspense fallback={<div className="chart-box" style={{ height: 262 }} />}>
                   <RankChart
                     points={points}
-                    end={latest ?? points[points.length - 1]!.day}
-                    selected={asOf ?? points[0]!.day}
+                    early={earlyPoints}
+                    end={latest ?? (points[points.length - 1] ?? earlyPoints[earlyPoints.length - 1])!.day}
+                    selected={asOf ?? (earlyPoints[0] ?? points[0])!.day}
                     onPick={(day) => navigate(link({ date: day }))}
                   />
                 </Suspense>
                 <figcaption className="text-small">
-                  All-time rank by {MEASURE_LONG[measure]}, from its first chart to{' '}
-                  {latest ? shortDay(latest) : 'now'} (rank 1 at the top; the dashed line marks the date
-                  shown). Click the chart to jump to a date.
+                  All-time rank by {MEASURE_LONG[measure]}
+                  {earlyPoints.length > 0 ? ', and before 1982 by film rentals on Variety’s lists (the dashed stretch)' : ''},
+                  to {latest ? shortDay(latest) : 'now'} (rank 1 at the top; the red line marks the date shown). Click
+                  the chart to jump to a date.
                 </figcaption>
                 <details className="mt-1">
-                  <summary>Rank history as a table ({points.length} changes)</summary>
+                  <summary>Rank history as a table ({earlyPoints.length + points.length} changes)</summary>
                   <TableBox label="Rank history" maxHeight={320}>
                     <table className="grid-table">
                       <caption className="sr-only">Each date the film&rsquo;s all-time rank changed</caption>
@@ -608,11 +746,23 @@ export default function Film() {
                             Rank
                           </th>
                           <th scope="col" className="num">
-                            {MEASURE_NAMES[measure]}
+                            {earlyPoints.length ? 'Figure' : MEASURE_NAMES[measure]}
                           </th>
                         </tr>
                       </thead>
                       <tbody>
+                        {rentTimeline.rows.map((r) => (
+                          <tr key={`r${String(r.as_of)}`}>
+                            <th scope="row">
+                              <Link to={link({ date: String(r.as_of) })}>{shortDay(String(r.as_of))}</Link>
+                            </th>
+                            <td className="num">{num(r.rank) ?? '–'}</td>
+                            <td className="num">
+                              {money(num(r.value) ?? 0)}
+                              <RentalMark />
+                            </td>
+                          </tr>
+                        ))}
                         {timeline.rows.map((r) => (
                           <tr key={String(r.as_of)}>
                             <th scope="row">

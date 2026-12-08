@@ -1236,6 +1236,70 @@ def check_studios_report() -> list[Issue]:
     return issues
 
 
+# --- Phase 3: the trade papers' all-time lists (re-release history before 1982) -------------
+
+def check_trade_lists() -> list[Issue]:
+    """The all-time lists' rentals, which rank the films before 1982 (rentals_leaderboard.sql):
+    rows matched to no film (keyed by their printed title, so the same film printed two ways
+    counts twice), a film on one list twice, a figure lower than the film's on an earlier list
+    (kept as printed, so its total steps down), and a film whose rentals beat its pre-1982
+    baseline gross (rentals are a share of the gross, so one of the two is off)."""
+    path = _site_table("trade_lists")
+    if path is None:
+        return []
+    name = "trade_lists.parquet"
+    issues: list[Issue] = []
+    con = _connect()
+    _view(con, "l", path)
+
+    def rows(sql: str) -> list[tuple]:
+        return con.execute(sql).fetchall()
+
+    [(lists, total, below, films, stepped)] = rows("""
+        SELECT count(DISTINCT (publication, list_date, list_title)), count(*), count(*) - count(rank),
+               count(DISTINCT film_key),
+               (SELECT count(*) FROM (SELECT film_key FROM l WHERE is_rental AND amount_usd IS NOT NULL
+                                      GROUP BY film_key HAVING count(DISTINCT amount_usd) > 1))
+        FROM l""")
+    print(f"trade_lists: {total} rows on {lists} lists ({below} from below the typed-in top), {films} films; "
+          f"{stepped} films' rentals change from list to list (re-issues and corrections)")
+    unmatched = rows("""SELECT title, min(year), count(*), min(list_date) FROM l WHERE title_id IS NULL
+                        GROUP BY film_key, title ORDER BY 3 DESC, 1""")
+    if unmatched:
+        issues.append(Issue("warning", name, 0, f"{len(unmatched)} printed titles match no film, so they're "
+                            "ranked by the printed title (a film printed two ways counts twice before 1982), "
+                            "most lists first, " + _examples(unmatched, lambda x: f"{x[0]} ({x[1]}, {x[2]} lists)",
+                                                              limit=20)))
+    twice = rows("""SELECT publication, list_date, film_key, string_agg(title, ' / ') FROM l
+                    GROUP BY publication, list_date, list_title, film_key HAVING count(*) > 1 ORDER BY 2""")
+    if twice:
+        issues.append(Issue("warning", name, 0, f"{len(twice)} films are on one list twice (a match to check), "
+                            + _examples(twice, lambda x: f"{x[0]} {x[1]}: {x[3]}")))
+    lower = rows("""SELECT title, list_date, before, amount_usd FROM (
+                        SELECT title, list_date, amount_usd,
+                               lag(amount_usd) OVER (PARTITION BY film_key ORDER BY list_date) AS before
+                        FROM l WHERE is_rental AND amount_usd IS NOT NULL)
+                    WHERE amount_usd < before ORDER BY list_date, title""")
+    if lower:
+        issues.append(Issue("warning", name, 0, f"{len(lower)} figures are lower than the film's on the list "
+                            "before (kept as printed, so the film's total steps down on that list's date), "
+                            + _examples(lower, lambda x: f"{x[0]} {x[1]}: ${x[2]:,} to ${x[3]:,}", limit=20)))
+    titles = _site_table("titles")
+    if titles is not None:
+        _view(con, "t", titles)
+        over = rows("""SELECT t.title, max(l.amount_usd), CAST(t.pre1982_baseline_gross AS BIGINT) FROM l
+                       JOIN t USING (title_id)
+                       WHERE l.is_rental AND t.pre1982_baseline_gross IS NOT NULL AND NOT t.baseline_is_rental
+                       GROUP BY t.title, t.pre1982_baseline_gross
+                       HAVING max(l.amount_usd) > t.pre1982_baseline_gross ORDER BY 1""")
+        if over:
+            issues.append(Issue("warning", name, 0, f"{len(over)} films' rentals on a list are bigger than their "
+                                "pre-1982 baseline gross (rentals are a share of the gross: check both sources), "
+                                + _examples(over, lambda x: f"{x[0]}: ${x[1]:,} rentals, ${x[2]:,} gross")))
+    con.close()
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Each check is a zero-argument callable returning a list of Issue. Checks must
 # flag anomalies, never silently fix them.
@@ -1279,6 +1343,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_daily_report,
     check_daily,
     check_studios_report,
+    check_trade_lists,
 ]
 
 

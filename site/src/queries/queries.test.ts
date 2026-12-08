@@ -33,6 +33,8 @@ import {
   filmography,
   filmRankTimeline,
   filmReleases,
+  filmRentalSteps,
+  filmRentalTimeline,
   filmTradeLists,
   filmWeekends,
   franchise,
@@ -53,6 +55,7 @@ import {
   QUIZ_TIE_ROOM,
   quizAnswers,
   quizGuessRank,
+  rentalsLeaderboard,
   search,
   listChampions,
   studio,
@@ -529,12 +532,22 @@ describe('worldwide grosses', () => {
 describe('trade papers’ all-time lists', () => {
   it('lists them newest first, with how many films have a page here', () => {
     expect(
-      pick(run(tradeLists()), 'list_date', 'list_title', 'films', 'on_site', 'smallest', 'all_rentals', 'whole_list'),
+      pick(
+        run(tradeLists()),
+        'list_date',
+        'list_title',
+        'films',
+        'further_down',
+        'on_site',
+        'smallest',
+        'all_rentals',
+        'whole_list',
+      ),
     ).toEqual([
-      ['1980-01-02', 'All-Time Test Grossers', 3, 1, 100, true, true],
-      ['1970-01-07', 'All-Time Test Champs', 1, 1, 120, true, false],
-      ['1965-01-06', 'All-Time Test Champs', 1, 0, 110, true, false],
-      ['1960-01-06', 'All-Time Test Champs', 1, 0, 90, true, false],
+      ['1980-01-02', 'All-Time Test Grossers', 3, 0, 1, 100, true, true],
+      ['1970-01-07', 'All-Time Test Champs', 1, 1, 1, 120, true, false],
+      ['1965-01-06', 'All-Time Test Champs', 1, 1, 0, 110, true, false],
+      ['1960-01-06', 'All-Time Test Champs', 1, 1, 0, 90, true, false],
     ])
   })
 
@@ -546,6 +559,10 @@ describe('trade papers’ all-time lists', () => {
       [3, 'Test Film Kilo', 100, null, null, 'Year as printed.'],
     ])
     expect(run(tradeList({ publication: 'Test Weekly', listDate: '1980-01-03' }))).toEqual([])
+    expect(pick(run(tradeList({ publication: 'Test Weekly', listDate: '1970-01-07' })), 'rank', 'title')).toEqual([
+      [1, 'Test Film Echo'],
+      [null, 'Test Film Kilo'],
+    ])
   })
 
   it('numbers the lists’ #1s into runs, with the film each new #1 passed', () => {
@@ -563,6 +580,57 @@ describe('trade papers’ all-time lists', () => {
       ['1980-01-02', 1, 200, 3, true],
     ])
     expect(run(filmTradeLists('test_alpha'))).toEqual([])
+    expect(pick(run(filmTradeLists('tt0000099')), 'rank', 'amount_usd', 'films')).toEqual([
+      [null, 50, 1],
+      [null, 50, 1],
+      [null, 45, 1],
+      [3, 100, 3],
+    ])
+  })
+})
+
+describe('re-release history before 1982 (film rentals)', () => {
+  it('ranks each film by its figure on the latest list on or before the date', () => {
+    const board = (asOf: string) =>
+      pick(run(rentalsLeaderboard({ asOf })), 'rank', 'film_key', 'title_id', 'title', 'amount_usd', 'list_rank')
+    expect(board('1960-01-05')).toEqual([])
+    expect(board('1970-06-01')).toEqual([
+      [1, 'test_echo', 'test_echo', 'Test Film Echo', 120, 1],
+      [2, 'oldtestpicture', null, 'The Old Test Picture', 110, 1],
+      [3, 'Q99', null, 'Test Film Kilo', 45, null],
+    ])
+  })
+
+  it('compares with an earlier date, filters by year and film, and pages', () => {
+    const rows = run(rentalsLeaderboard({ asOf: '1970-06-01', compareTo: '1966-01-01', fromYear: 1955 }))
+    expect(pick(rows, 'rank', 'all_time_rank', 'film_key', 'prev_rank', 'matching')).toEqual([
+      [1, 1, 'test_echo', null, 2],
+      [2, 3, 'Q99', 1, 2],
+    ])
+    expect(pick(run(rentalsLeaderboard({ asOf: '1970-06-01', titleId: 'tt0000099' })), 'all_time_rank')).toEqual([
+      [3],
+    ])
+    expect(pick(run(rentalsLeaderboard({ asOf: '1970-06-01', limit: 1, offset: 1 })), 'film_key')).toEqual([
+      ['oldtestpicture'],
+    ])
+  })
+
+  it('gives a film’s rank and figure on each list date where either changes', () => {
+    expect(pick(run(filmRentalTimeline('tt0000099')), 'as_of', 'rank', 'value')).toEqual([
+      ['1960-01-06', 2, 50],
+      ['1970-01-07', 3, 45],
+      ['1980-01-02', 3, 100],
+    ])
+  })
+
+  it('gives one row for each list that prints a new figure', () => {
+    expect(
+      pick(run(filmRentalSteps('tt0000099')), 'list_date', 'list_rank', 'amount_usd', 'change', 'repeats', 'same_until'),
+    ).toEqual([
+      ['1960-01-06', null, 50, null, 1, '1965-01-06'],
+      ['1970-01-07', null, 45, -5, 0, null],
+      ['1980-01-02', 3, 100, 55, 0, null],
+    ])
   })
 })
 

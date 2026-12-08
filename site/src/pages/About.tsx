@@ -134,9 +134,11 @@ A: Each January, Variety printed a list of the top
    scans in the Media History Digital Library and
    World Radio History, as printed, and link the
    films we have pages for. Their figures are
-   rentals, not grosses, so they're never ranked
-   with ours. Each list's #1 is on the Every #1
-   page, drawn dashed.
+   rentals, not grosses, so they're ranked apart
+   from ours: before 1982 the leaderboard and the
+   film pages rank by them, marked with a double
+   dagger, and from 1982 by gross. Each list's #1
+   is on the Every #1 page, drawn dashed.
 
 Q: What about re-releases?
 A: Re-issues, anniversary runs and special editions
@@ -147,6 +149,9 @@ A: Re-issues, anniversary runs and special editions
    Mojo's own re-release label, and group the rest by
    hand, each with a citation. Each film page lists
    its releases and every weekend it charted.
+   Before 1982 we only have Variety's January lists:
+   a re-issue's money shows up as a step on the
+   first list that has it.
 
 Q: How are career totals worked out?
 A: A director's total adds up every film they

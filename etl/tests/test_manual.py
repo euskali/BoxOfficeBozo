@@ -204,6 +204,38 @@ def test_alltime_list_runs_from_rank_1_biggest_first(repo):
     assert len(es) == 1 and "whole_list must be the same" in es[0].message
 
 
+
+def further_down(amount: int | str, title: str, whole: str = "false") -> str:
+    return f"{LIST},,{title},Disney,1937,{amount},true,{whole},Cite,https://example.org,"
+
+
+def test_alltime_list_rows_from_below_the_top(repo):
+    """Films typed in from below the typed-in top of a list (the Disney classics' re-releases)
+    have no rank, a figure no bigger than the top's last, and come only with a top."""
+    path = repo / "data" / "manual"
+    top = [alltime(1, 9000000, whole="false"), alltime(2, 8000000, whole="false")]
+    write(repo, "trade_alltime_lists.csv", *top, further_down(7000000, "Snow White"),
+          further_down(8000000, "Bambi"))
+    assert validate_manual_dir(path) == []
+    rows = load_manual("trade_alltime_lists.csv", path)
+    assert [(r["rank"], r["title"], r["amount_usd"]) for r in rows][2:] == [
+        (None, "Snow White", 7000000), (None, "Bambi", 8000000)]
+    write(repo, "trade_alltime_lists.csv", *top, further_down(8500000, "Snow White"))
+    es = errors(validate_manual_dir(path))
+    assert len(es) == 1 and es[0].line == 4 and "bigger than rank 2's (8000000)" in es[0].message
+    for bad in [
+        further_down("", "Snow White") + "No figure.",  # a row from further down needs a figure
+        further_down(7000000, "Snow White", whole="true"),  # and can't be on a list typed in whole
+    ]:
+        write(repo, "trade_alltime_lists.csv", *top, bad)
+        assert errors(validate_manual_dir(path)), bad
+    write(repo, "trade_alltime_lists.csv", further_down(7000000, "Snow White"))
+    assert any("no ranked rows" in e.message for e in errors(validate_manual_dir(path)))
+    # the same title twice from further down on one list is a duplicate
+    write(repo, "trade_alltime_lists.csv", *top, further_down(7000000, "Snow White"),
+          further_down(6000000, "SNOW WHITE"))
+    assert any("duplicate" in e.message for e in errors(validate_manual_dir(path)))
+
 def test_committed_alltime_lists_are_complete():
     """The pilot's list: Variety, 5 Jan 1955, All-Time Top Grossers, pp. 59 and 63.
 

@@ -23,6 +23,17 @@ and runs them before every deploy. Each expected fact cites where it comes from 
   Wayback capture of 22 Dec 2018, ranks it first with 202,044,600, ahead of Star Wars' 178,119,600
   (https://web.archive.org/web/20181222025445/https://www.boxofficemojo.com/alltime/adjusted.htm?adjust_yr=1&p=.htm;
   data/manual/admissions_estimates.csv). Its lead is the baseline's, so it holds from 1982 on.
+
+Before 1982 the all-time list is film rentals, from Variety's January all-time lists
+(data/manual/trade_alltime_lists.csv, each row linked to its scan; read Dec 2026):
+
+- Gone with the Wind: $22,000,000 on 5 Jan 1949 (p. 47), $26,000,000 on 18 Jan 1950 (p. 18) and
+  $33,500,000 on 5 Jan 1955 (p. 59). On 4 Jan 1961 (p. 49) it is 2nd, behind The Ten Commandments'
+  $34,200,000; after its 1961 re-issue it is 1st again on 10 Jan 1962 (p. 13), with $41,200,000.
+  9 Jan 1974 (p. 23) prints $77,900,000 and 8 Jan 1975 (p. 26) a lower $70,179,000.
+- Snow White and the Seven Dwarfs: $7,650,000 on 10 Jan 1962 (p. 13), $10,300,000 on 9 Jan 1963
+  (p. 13), $26,500,000 on 5 Jan 1977 (p. 16).
+- Bambi: $8,800,000 on 8 Jan 1975 (p. 28), $16,800,000 on 7 Jan 1976 (p. 20).
 """
 
 from __future__ import annotations
@@ -36,6 +47,7 @@ from boffo_etl import paths, queries
 from test_data_m3 import _require
 
 STAR_WARS, ET, GWTW = "tt0076759", "tt0083866", "tt0031381"
+SNOW_WHITE, BAMBI = "tt0029583", "tt0034492"
 TITANIC, AVATAR, TFA = "tt0120338", "tt0499549", "tt2488496"
 ESTIMATES = {GWTW: 202_044_600, STAR_WARS: 178_119_600}  # Box Office Mojo, 22 Dec 2018
 ESTIMATED_ON = date(2018, 12, 22)
@@ -105,3 +117,42 @@ def test_the_timeline_agrees_with_the_leaderboard(con, title_id, measure):
     for step in steps[:: max(1, len(steps) // 12)]:
         [row] = queries.leaderboard(con, step["as_of"], measure, title_id=title_id)
         assert (row["all_time_rank"], row["value"]) == (step["rank"], step["value"]), step["as_of"]
+
+
+# --- before 1982: film rentals on Variety's all-time lists ------------------------------------
+
+def rentals_on(con, day: date, title_id: str) -> tuple[int, int]:
+    [row] = queries.rentals_leaderboard(con, day, title_id=title_id)
+    return row["all_time_rank"], row["amount_usd"]
+
+
+def test_gone_with_the_winds_rentals_step_up_on_the_lists_dates(con):
+    steps = [(r["list_date"], r["amount_usd"]) for r in queries.film_rental_steps(con, GWTW)]
+    assert steps[:3] == [(date(1949, 1, 5), 22_000_000), (date(1950, 1, 18), 26_000_000),
+                         (date(1955, 1, 5), 33_500_000)]
+    assert (date(1962, 1, 10), 41_200_000) in steps
+    assert queries.rentals_leaderboard(con, date(1948, 12, 31), title_id=GWTW) == []
+    assert rentals_on(con, date(1955, 1, 4), GWTW) == (1, 26_000_000)
+    assert rentals_on(con, date(1955, 6, 1), GWTW) == (1, 33_500_000)
+    assert rentals_on(con, date(1961, 6, 1), GWTW) == (2, 33_500_000)
+    assert rentals_on(con, date(1962, 6, 1), GWTW) == (1, 41_200_000)
+    # a lower figure counts from its list's date, as printed
+    lower = next(r for r in queries.film_rental_steps(con, GWTW) if r["list_date"] == date(1975, 1, 8))
+    assert (lower["amount_usd"], lower["change"]) == (70_179_000, 70_179_000 - 77_900_000)
+
+
+def test_the_disney_classics_step_up_from_below_the_top(con):
+    snow = {r["list_date"]: r for r in queries.film_rental_steps(con, SNOW_WHITE)}
+    assert snow[date(1963, 1, 9)]["amount_usd"] == 10_300_000
+    assert snow[date(1963, 1, 9)]["list_rank"] is None and snow[date(1963, 1, 9)]["change"] == 10_300_000 - 7_650_000
+    assert snow[date(1977, 1, 5)]["amount_usd"] == 26_500_000
+    assert rentals_on(con, date(1976, 12, 31), BAMBI)[1] == 16_800_000
+    assert rentals_on(con, date(1975, 12, 31), BAMBI)[1] == 8_800_000
+    timeline = queries.film_rental_timeline(con, BAMBI)
+    assert timeline[0]["as_of"] == date(1963, 1, 9)
+
+
+@pytest.mark.parametrize("title_id", [GWTW, SNOW_WHITE])
+def test_the_rentals_timeline_agrees_with_the_rentals_leaderboard(con, title_id):
+    for step in queries.film_rental_timeline(con, title_id):
+        assert rentals_on(con, step["as_of"], title_id) == (step["rank"], step["value"]), step["as_of"]

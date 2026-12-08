@@ -23,7 +23,8 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
          "company_films", "film_companies", "genre_totals", "genre", "genre_films", "film_genres",
          "franchise_totals", "franchise", "franchise_films", "film_franchises",
-         "record_entries", "records", "film_records", "theater_gaps")
+         "record_entries", "records", "film_records", "theater_gaps",
+         "rentals_leaderboard", "film_rental_timeline", "film_rental_steps")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -582,12 +583,13 @@ def test_worldwide_alltime_lifetime_else_the_yearly_sum(con):
 
 def test_trade_lists_newest_first(con):
     rows = queries.trade_lists(con)
-    assert [(str(r["list_date"]), r["list_title"], r["films"], r["on_site"], r["smallest"], r["all_rentals"],
-             r["whole_list"]) for r in rows] == [
-        ("1980-01-02", "All-Time Test Grossers", 3, 1, 100, True, True),
-        ("1970-01-07", "All-Time Test Champs", 1, 1, 120, True, False),  # only its top typed in
-        ("1965-01-06", "All-Time Test Champs", 1, 0, 110, True, False),
-        ("1960-01-06", "All-Time Test Champs", 1, 0, 90, True, False),
+    assert [(str(r["list_date"]), r["list_title"], r["films"], r["further_down"], r["on_site"], r["smallest"],
+             r["all_rentals"], r["whole_list"]) for r in rows] == [
+        ("1980-01-02", "All-Time Test Grossers", 3, 0, 1, 100, True, True),
+        # only its top typed in, and one film from further down (no rank, not counted in smallest)
+        ("1970-01-07", "All-Time Test Champs", 1, 1, 1, 120, True, False),
+        ("1965-01-06", "All-Time Test Champs", 1, 1, 0, 110, True, False),
+        ("1960-01-06", "All-Time Test Champs", 1, 1, 0, 90, True, False),
     ]
 
 
@@ -600,6 +602,9 @@ def test_trade_list_links_only_films_with_a_page(con):
     ]
     assert queries.trade_list(con, "Test Weekly", "1980-01-03") == []
     assert queries.trade_list(con, "Other Weekly", "1980-01-02") == []
+    # a film typed in from below the top comes after the ranked rows, with no rank
+    assert [(r["rank"], r["title"], r["amount_usd"]) for r in queries.trade_list(con, "Test Weekly", "1970-01-07")] == [
+        (1, "Test Film Echo", 120), (None, "Test Film Kilo", 45)]
 
 
 def test_list_champions_runs_and_passes(con):
@@ -622,10 +627,11 @@ def test_list_champions_names_a_passed_film_by_its_page():
     c.execute("INSERT INTO titles VALUES ('test_a', 'The Test Film', 1950), ('test_b', 'Test Film Two', 1960)")
     c.execute("CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, "
               "title VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, title_id VARCHAR, "
-              "wikidata_qid VARCHAR)")
+              "wikidata_qid VARCHAR, film_key VARCHAR)")
     c.execute("INSERT INTO trade_lists VALUES "
-              "('Test Weekly', DATE '1960-01-06', 'Champs', 1, 'TEST FILM', 1950, 90, true, 'test_a', NULL), "
-              "('Test Weekly', DATE '1965-01-06', 'Champs', 1, 'Test Film Two', 1960, 110, true, 'test_b', NULL)")
+              "('Test Weekly', DATE '1960-01-06', 'Champs', 1, 'TEST FILM', 1950, 90, true, 'test_a', NULL, 'test_a'), "
+              "('Test Weekly', DATE '1965-01-06', 'Champs', 1, 'Test Film Two', 1960, 110, true, 'test_b', NULL, "
+              "'test_b')")
     rows = queries.list_champions(c)
     assert [(r["passed"], r["passed_id"]) for r in rows] == [(None, None), ("The Test Film", "test_a")]
 
@@ -635,6 +641,65 @@ def test_film_trade_lists_oldest_first(con):
     assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"], r["is_rental"], r["whole_list"])
             for r in rows] == [("1970-01-07", 1, 120, 1, True, False), ("1980-01-02", 1, 200, 3, True, True)]
     assert queries.film_trade_lists(con, "test_alpha") == []
+    # films counts the ranked rows: a film from further down has no rank there
+    assert [(str(r["list_date"]), r["rank"], r["amount_usd"], r["films"])
+            for r in queries.film_trade_lists(con, "tt0000099")] == [
+        ("1960-01-06", None, 50, 1), ("1965-01-06", None, 50, 1), ("1970-01-07", None, 45, 1),
+        ("1980-01-02", 3, 100, 3)]
+
+
+# --- Phase 3: re-release history before 1982 (film rentals) -----------------------------------
+
+def test_rentals_leaderboard_carries_each_films_latest_figure(con):
+    def board(day, **kw):
+        return [(r["rank"], r["film_key"], r["title_id"], r["title"], r["amount_usd"], str(r["list_date"]),
+                 r["list_rank"]) for r in queries.rentals_leaderboard(con, day, **kw)]
+    assert board("1960-01-05") == []
+    assert board("1960-01-06") == [
+        (1, "oldtestpicture", None, "Old Test Picture", 90, "1960-01-06", 1),
+        (2, "Q99", None, "Kilo", 50, "1960-01-06", None)]  # no page here: as printed
+    # Kilo keeps 1965's figure; Echo comes in on 1970's list; Kilo's lower 1970 figure counts as printed
+    assert board("1970-06-01") == [
+        (1, "test_echo", "test_echo", "Test Film Echo", 120, "1970-01-07", 1),
+        (2, "oldtestpicture", None, "The Old Test Picture", 110, "1965-01-06", 1),
+        (3, "Q99", None, "Test Film Kilo", 45, "1970-01-07", None)]
+    assert [r["amount_usd"] for r in queries.rentals_leaderboard(con, "1990-01-01")] == [200, 150, 100]
+
+
+def test_rentals_leaderboard_compares_filters_and_pages(con):
+    rows = queries.rentals_leaderboard(con, "1970-06-01", compare_to="1966-01-01")
+    assert [(r["film_key"], r["prev_rank"]) for r in rows] == [("test_echo", None), ("oldtestpicture", 1), ("Q99", 2)]
+    assert {r["matching"] for r in rows} == {3}
+    # the year filter uses the page's year when there is one, else the printed year
+    rows = queries.rentals_leaderboard(con, "1970-06-01", from_year=1955, compare_to="1966-01-01")
+    assert [(r["rank"], r["all_time_rank"], r["film_key"], r["prev_rank"]) for r in rows] == [
+        (1, 1, "test_echo", None), (2, 3, "Q99", 1)]
+    assert [r["film_key"] for r in queries.rentals_leaderboard(con, "1970-06-01", to_year=1955)] == ["oldtestpicture"]
+    one = queries.rentals_leaderboard(con, "1970-06-01", title_id="tt0000099")
+    assert [(r["rank"], r["all_time_rank"], r["matching"]) for r in one] == [(1, 3, 1)]
+    assert [r["film_key"] for r in queries.rentals_leaderboard(con, "1970-06-01", limit=1, offset=1)] == [
+        "oldtestpicture"]
+
+
+def test_film_rental_timeline_steps_on_list_dates(con):
+    rows = queries.film_rental_timeline(con, "tt0000099")
+    # 1965's list changes neither its rank nor its figure, so it has no row
+    assert [(str(r["as_of"]), r["rank"], r["value"]) for r in rows] == [
+        ("1960-01-06", 2, 50), ("1970-01-07", 3, 45), ("1980-01-02", 3, 100)]
+    assert [(str(r["as_of"]), r["rank"]) for r in queries.film_rental_timeline(con, "test_echo")] == [
+        ("1970-01-07", 1), ("1980-01-02", 1)]
+    assert queries.film_rental_timeline(con, "test_alpha") == []
+
+
+def test_film_rental_steps_one_row_per_new_figure(con):
+    rows = queries.film_rental_steps(con, "tt0000099")
+    assert [(str(r["list_date"]), r["list_rank"], r["amount_usd"], r["change"], r["repeats"],
+             r["same_until"] and str(r["same_until"])) for r in rows] == [
+        ("1960-01-06", None, 50, None, 1, "1965-01-06"),
+        ("1970-01-07", None, 45, -5, 0, None),  # lower, as printed
+        ("1980-01-02", 3, 100, 55, 0, None)]
+    assert rows[0]["publication"] == "Test Weekly" and rows[2]["list_title"] == "All-Time Test Grossers"
+    assert queries.film_rental_steps(con, "test_alpha") == []
 
 
 # --- studios -----------------------------------------------------------------------------------
