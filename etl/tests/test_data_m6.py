@@ -23,6 +23,13 @@ and runs them before every deploy. Each expected fact cites where it comes from 
   Wayback capture of 22 Dec 2018, ranks it first with 202,044,600, ahead of Star Wars' 178,119,600
   (https://web.archive.org/web/20181222025445/https://www.boxofficemojo.com/alltime/adjusted.htm?adjust_yr=1&p=.htm;
   data/manual/admissions_estimates.csv). Its lead is the baseline's, so it holds from 1982 on.
+- E.T.'s runs before its 2002 re-release add up to $399,804,539, and every run through 2002 to
+  $435,110,554: Box Office Mojo's release summary, Wayback capture of 13 Aug 2018, lists the
+  06/11/1982 release at $359,197,037, the 07/19/1985 re-issue at $40,607,502 and the 03/22/2002
+  20th Anniversary release at $35,306,015, with a lifetime gross of $435,110,554
+  (https://web.archive.org/web/20180813005344/https://www.boxofficemojo.com/movies/?page=releases&id=et.htm;
+  data/manual/release_final_totals.csv). The weekend charts stop short of each run's end, so the
+  rest counts on the weekend after each run's last chart (12 Jun 1983, 25 Aug 1985, 19 May 2002).
 
 Before 1982 the all-time list is film rentals, from Variety's January all-time lists
 (data/manual/trade_alltime_lists.csv, each row linked to its scan; read Dec 2026):
@@ -117,6 +124,20 @@ def test_the_timeline_agrees_with_the_leaderboard(con, title_id, measure):
     for step in steps[:: max(1, len(steps) // 12)]:
         [row] = queries.leaderboard(con, step["as_of"], measure, title_id=title_id)
         assert (row["all_time_rank"], row["value"]) == (step["rank"], step["value"]), step["as_of"]
+
+
+def total_on(con, day: date, title_id: str) -> int:
+    [row] = queries.leaderboard(con, day, "nominal", title_id=title_id)
+    return row["value"]
+
+
+def test_e_t_s_total_before_its_2002_re_release_is_box_office_mojos(con):
+    assert total_on(con, date(2002, 3, 21), ET) == 359_197_037 + 40_607_502 == 399_804_539
+    assert total_on(con, date(1983, 6, 12), ET) == 359_197_037  # the weekend after its first run's last chart
+    assert total_on(con, date(1985, 8, 25), ET) == 399_804_539
+    assert total_on(con, date(2022, 8, 11), ET) == 435_110_554  # every run through 2002
+    finals = {r["release_date"]: r["final_gross"] for r in queries.film_releases(con, ET)}
+    assert finals[date(1982, 6, 11)] == 359_197_037 and finals[date(1985, 7, 19)] == 40_607_502
 
 
 # --- before 1982: film rentals on Variety's all-time lists ------------------------------------

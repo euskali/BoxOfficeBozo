@@ -580,6 +580,41 @@ def _apply_label_overrides(releases: pl.DataFrame, overrides: dict[str, dict]) -
     return pl.DataFrame(rows, schema=releases.schema)
 
 
+FINAL_SCHEMA = {"final_gross": pl.Int64, "final_source": pl.String}
+
+
+def apply_final_totals(releases: pl.DataFrame, finals: list[dict]) -> tuple[pl.DataFrame, list[dict]]:
+    """Put each cited final total (``data/manual/release_final_totals.csv``) on its release, found by
+    source_key, as ``final_gross`` and ``final_source``. A row whose key names no release, or
+    more than one, or a release matched to another title, is left out and returned as a problem."""
+    by_key: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for rid, key, tid in releases.select("release_id", "source_key", "title_id").iter_rows():
+        by_key[key].append((rid, tid))
+    gross: dict[str, int] = {}
+    source: dict[str, str] = {}
+    problems = []
+    for f in finals:
+        key, want = f["source_key"], f["title_id"]
+        found = by_key.get(key, [])
+        problem = None
+        if not found:
+            problem = "no release has this source_key"
+        elif len(found) > 1:
+            problem = f"{len(found)} releases have this source_key ({', '.join(r for r, _ in found)})"
+        elif found[0][1] != want:
+            problem = f"release {found[0][0]} is matched to {found[0][1]}, not {want}"
+        if problem:
+            problems.append({"source_key": key, "title_id": want, "title": f.get("title"), "problem": problem})
+            continue
+        rid = found[0][0]
+        gross[rid] = int(f["final_gross_usd"])
+        source[rid] = f["source"] + (f" ({f['source_url']})" if f.get("source_url") else "")
+    out = releases.with_columns(
+        pl.col("release_id").replace_strict(gross, default=None, return_dtype=pl.Int64).alias("final_gross"),
+        pl.col("release_id").replace_strict(source, default=None, return_dtype=pl.String).alias("final_source"))
+    return out, problems
+
+
 def build_titles(rels: list[dict], assign: dict[str, Assign], films: FilmIndex,
                  baseline: list[dict]) -> pl.DataFrame:
     """One row per title_id: the original release's facts, or Wikidata's for re-release-only titles
@@ -708,6 +743,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     wd_report = json.loads(wd_report_path.read_text(encoding="utf-8")) if wd_report_path.is_file() else None
     overrides = {o["source_key"]: o for o in load_manual("id_overrides.csv", manual_dir)}
     baseline = load_manual("pre1982_baseline.csv", manual_dir)
+    finals = load_manual("release_final_totals.csv", manual_dir)
     releases = _apply_label_overrides(releases, overrides)
 
     gross = snapshots.group_by("release_id").agg(pl.col("total_gross").max().alias("gross"))
@@ -724,6 +760,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
         pl.col("release_id").replace_strict({k: v.method for k, v in a.items()}, return_dtype=pl.String)
         .alias("match_method"),
     )
+    out_releases, unapplied = apply_final_totals(out_releases, finals)
     out_snapshots = snapshots.with_columns(
         pl.col("release_id").replace_strict({k: v.title_id for k, v in a.items()}, default=None,
                                             return_dtype=pl.String).alias("title_id"))
@@ -733,6 +770,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     titles = build_titles(final, a, films, baseline)
 
     report = _report(rels, result, len(films), wd_report)
+    report["final_totals"] = {"applied": len(finals) - len(unapplied), "unapplied": unapplied}
     build_dir.mkdir(parents=True, exist_ok=True)
     pl.DataFrame([{"release_id": k, "title_id": v.title_id, "wikidata_qid": v.qid, "match_method": v.method,
                    "score": v.score, "detail": v.detail} for k, v in sorted(a.items())],

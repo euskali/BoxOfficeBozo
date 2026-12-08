@@ -442,6 +442,9 @@ def check_match_report() -> list[Issue]:
         if note and note["count"]:
             issues.append(Issue("warning", name, 0, f"{note['count']} {why}, "
                                 + _examples([(e,) for e in note["examples"]], lambda x: x[0])))
+    for f in r.get("final_totals", {}).get("unapplied", []):
+        issues.append(Issue("error", name, 0, f"the final total for {f['source_key']} {f['title']!r} "
+                            f"(release_final_totals.csv) isn't applied: {f['problem']}"))
     return issues
 
 
@@ -921,6 +924,16 @@ def check_cume_report() -> list[Issue]:
         if r[key]:
             issues.append(Issue("warning", name, 0, f"{r[key]} titles have no {what}, "
                                 + _examples([(t,) for t in r[key + "_examples"]], lambda x: x[0])))
+    after = r.get("after_chart", [])
+    added = [a for a in after if "added" in a]
+    if added:
+        print(f"  final totals past the last chart (release_final_totals.csv): ${r['after_chart_total']:,} over "
+              f"{len(added)} releases, " + _examples(added, lambda a: f"{a['release_id']} {a['title']!r} "
+                                                     f"${a['added']:,} on {a['added_on']}", limit=GAPS_LISTED))
+    for a in after:
+        if a.get("problem"):
+            issues.append(Issue("warning", name, 0, f"the final total for {a['release_id']} {a['title']!r} "
+                                f"(release_final_totals.csv, ${a['final']:,}) adds nothing: {a['problem']}"))
     estimates = r.get("admissions_estimates", [])
     for e in estimates:
         if e.get("problem"):
@@ -970,10 +983,10 @@ def check_title_cume() -> list[Issue]:
                                   FROM s WHERE total_gross IS NOT NULL GROUP BY release_id)""")[0][0]
             final = rows("""SELECT coalesce(sum(n), 0) FROM (SELECT arg_max(cume_nominal, as_of) AS n
                             FROM c GROUP BY title_id)""")[0][0]
-            expected = last_totals + r["baseline_total"] - r["covered"]
+            expected = last_totals + r["baseline_total"] - r["covered"] + r.get("after_chart_total", 0)
             if final != expected:
                 issues.append(Issue("error", name, 0, f"final totals add up to ${final:,}, not the releases' latest "
-                                    f"totals plus baselines less what late runs repeat (${expected:,})"))
+                                    f"(or cited final) totals plus baselines less what late runs repeat (${expected:,})"))
     neg = rows("SELECT title_id, as_of, cume_nominal FROM c WHERE cume_nominal < 0 ORDER BY 1, 2")
     if neg:
         issues.append(Issue("error", name, 0, f"{len(neg)} rows have a negative total, "

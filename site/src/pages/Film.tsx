@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
-import { BaselineMark, EstimateMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
+import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
 import RentalsTable, { ListLink } from '../components/RentalsTable'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
@@ -397,42 +397,73 @@ function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
   )
 }
 
+/** What a release's cited final total adds after its last chart (null when it has none). */
+const afterChart = (r: Row) => {
+  const final = num(r.final_gross)
+  const charted = num(r.total_gross)
+  return final !== null && charted !== null && final > charted ? final - charted : null
+}
+
 function Releases({ rows }: { rows: Row[] }) {
+  const finals = rows.filter((r) => afterChart(r) !== null)
   return (
-    <TableBox label="Releases">
-      <table className="grid-table w-full">
-        <caption className="sr-only">The film&rsquo;s releases</caption>
-        <thead>
-          <tr>
-            <th scope="col">Release</th>
-            <th scope="col">Opened</th>
-            <th scope="col">Distributor</th>
-            <th scope="col" className="num">
-              Weekends
-            </th>
-            <th scope="col" className="num">
-              Last charted total
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={String(r.release_id)}>
-              <th scope="row">
-                {str(r.label) ?? 'Original release'}
-                {str(r.title) && <span className="text-muted"> ({str(r.title)})</span>}
+    <>
+      <TableBox label="Releases">
+        <table className="grid-table w-full">
+          <caption className="sr-only">The film&rsquo;s releases</caption>
+          <thead>
+            <tr>
+              <th scope="col">Release</th>
+              <th scope="col">Opened</th>
+              <th scope="col">Distributor</th>
+              <th scope="col" className="num">
+                Weekends
               </th>
-              <td>{str(r.release_date) ? shortDay(str(r.release_date)!) : str(r.first_weekend) ? shortDay(str(r.first_weekend)!) : '–'}</td>
-              <td>
-                <StudioLink id={r.studio_id} name={r.distributor} />
-              </td>
-              <td className="num">{num(r.weekends) ?? '–'}</td>
-              <td className="num">{num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}</td>
+              <th scope="col" className="num">
+                Last charted total
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableBox>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={String(r.release_id)}>
+                <th scope="row">
+                  {str(r.label) ?? 'Original release'}
+                  {str(r.title) && <span className="text-muted"> ({str(r.title)})</span>}
+                </th>
+                <td>{str(r.release_date) ? shortDay(str(r.release_date)!) : str(r.first_weekend) ? shortDay(str(r.first_weekend)!) : '–'}</td>
+                <td>
+                  <StudioLink id={r.studio_id} name={r.distributor} />
+                </td>
+                <td className="num">{num(r.weekends) ?? '–'}</td>
+                <td className="num">
+                  {num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}
+                  <FinalMark short={afterChart(r) !== null} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableBox>
+      {finals.length > 0 && (
+        <ul className="legend">
+          <li>
+            <span aria-hidden="true">f</span>{' '}
+            {finals.length > 1
+              ? 'These runs went on after their last charts here. Final totals: '
+              : 'This run went on after its last chart here. Final total: '}
+            {finals.map((r, i) => (
+              <span key={String(r.release_id)}>
+                {i > 0 && ', '}
+                {str(r.label) ?? 'Original release'} <b>{money(num(r.final_gross)!)}</b> ({money(afterChart(r)!)} more)
+              </span>
+            ))}
+            . No source says when the rest came in, so the film&rsquo;s totals count it from the weekend after the
+            last chart. Source: {[...new Set(finals.map((r) => str(r.final_source)))].join('; ')}.
+          </li>
+        </ul>
+      )}
+    </>
   )
 }
 

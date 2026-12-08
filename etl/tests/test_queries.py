@@ -354,8 +354,8 @@ def test_film_credits_list_directors_then_cast_in_billing_order(con):
 
 
 def test_film_releases_and_weekends(con):
-    assert [(r["release_id"], r["label"], r["weekends"], r["is_rerelease"], r["total_gross"])
-            for r in queries.film_releases(con, "test_delta")] == [("rel_delta", "Special Edition", 1, True, 1000)]
+    assert [(r["release_id"], r["label"], r["weekends"], r["is_rerelease"], r["total_gross"], r["final_gross"])
+            for r in queries.film_releases(con, "test_delta")] == [("rel_delta", "Special Edition", 1, True, 1000, 1200)]
     assert [(r["weekend_end"], r["rank"], r["weekend_gross"], r["last_weekend_gross"], r["total_gross"])
             for r in queries.film_weekends(con, "test_bravo")] == [
         (date(1991, 1, 6), 1, 200, None, 200), (date(1991, 1, 13), 2, 200, 200, 400)]
