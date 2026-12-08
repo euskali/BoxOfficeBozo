@@ -27,7 +27,7 @@ describe('packageSite', () => {
     const wasm = Buffer.alloc(100_000, 7)
     const { src, dest } = site({
       'index.html': '<html>',
-      'favicon.svg': '<svg/>',
+      'favicon.ico': 'ICO',
       'assets/index-abc.js': 'js',
       'assets/duckdb-eh-abc.wasm': wasm,
       'duckdb-extensions/v1/wasm_eh/parquet.duckdb_extension.wasm': wasm,
@@ -35,7 +35,7 @@ describe('packageSite', () => {
       'img/clown.gif': '<svg/>',
     })
     const r = packageSite(src, dest)
-    for (const kept of ['index.html', 'favicon.svg', 'assets/index-abc.js', 'data/titles.parquet', 'img/clown.gif']) {
+    for (const kept of ['index.html', 'favicon.ico', 'assets/index-abc.js', 'data/titles.parquet', 'img/clown.gif']) {
       expect(existsSync(join(dest, kept)), kept).toBe(true)
     }
     expect(existsSync(join(dest, 'assets/duckdb-eh-abc.wasm'))).toBe(false)

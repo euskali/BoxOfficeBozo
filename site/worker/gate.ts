@@ -46,7 +46,7 @@ export const memberUrl = (guild: string) => `${DISCORD}/api/v10/users/@me/guilds
 const SCOPE = 'guilds.members.read'
 
 /** Paths anyone may load: the login page shows the favicon and the clown. Everything else needs a session. */
-const PUBLIC_ASSETS = new Set(['/favicon.svg', '/img/clown.gif'])
+const PUBLIC_ASSETS = new Set(['/favicon.ico', '/img/clown.gif'])
 /** Files whose names change when their content does, so browsers may keep them for good. */
 const HASHED = /^\/(assets|duckdb-extensions)\//
 /** Where a missing file must be a 404, not the app's page (single-page-application mode). */
@@ -545,7 +545,7 @@ function page(status: number, title: string, body: string): Response {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${title} - BoxOfficeBozo</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <style>
 :root { --ink: #000000; --muted: #555555; --link: #0000cc; --visited: #551a8b; --red: #dd0000; --yellow: #ffdd00; --blue: #0033cc; --green: #008833; }
 html { background: #ffffff; color: var(--ink); color-scheme: light; }
