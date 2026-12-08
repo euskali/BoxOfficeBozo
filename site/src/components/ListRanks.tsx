@@ -22,7 +22,7 @@ export default function ListRanks({ lists }: { lists: Row[] }) {
               <Fragment key={`${String(l.list_date)}|${String(l.list_title)}`}>
                 {i > 0 && ', '}
                 <span className="whitespace-nowrap">
-                  <Link to={listHref(paper, String(l.list_date), false)} aria-label={`${paper}, ${shortDay(String(l.list_date))}`}>
+                  <Link to={listHref(paper, String(l.list_date))} aria-label={`${paper}, ${shortDay(String(l.list_date))}`}>
                     {String(l.list_date).slice(0, 4)}
                   </Link>{' '}
                   #{num(l.rank)}

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { NOTES_WIDTH } from './pages/About'
@@ -34,6 +34,34 @@ function renderAt(url: string) {
       <App />
     </MemoryRouter>,
   )
+}
+
+/** The address the app ends up at, written out where a test can read it. */
+function Address() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="address">{pathname + search}</output>
+}
+
+function renderWithAddress(url: string) {
+  return render(
+    <MemoryRouter initialEntries={[url]}>
+      <App />
+      <Address />
+    </MemoryRouter>,
+  )
+}
+
+/** The address's path and its parameters, once `ready` holds for them. */
+async function addressWhen(ready: (path: string, params: URLSearchParams) => boolean) {
+  let path = ''
+  let params = new URLSearchParams()
+  await waitFor(() => {
+    const [p, q = ''] = screen.getByTestId('address').textContent!.split('?')
+    path = p!
+    params = new URLSearchParams(q)
+    expect(ready(path, params)).toBe(true)
+  }, TIMEOUT)
+  return { path, params }
 }
 
 const bodyRows = (table: HTMLElement) => within(table.querySelector('tbody')!).getAllByRole('row')
@@ -221,6 +249,39 @@ describe('Showdown', () => {
     await screen.findByRole('option', { name: /Test Film Delta/ }, TIMEOUT)
     await user.keyboard('{Enter}')
     await waitFor(() => expect(cells(screen.getByRole('table', { name: /running total by week/ }).querySelector('thead tr')!)).toEqual(['Week', 'Test Film Bravo', 'Test Film Alpha', 'Test Film Delta']), TIMEOUT)
+  })
+
+  it('lines films up by calendar date, each total as of every date one of them charted', async () => {
+    renderAt('/showdown?f=test_alpha,test_charlie&by=date')
+    const table = await screen.findByRole('table', { name: /running total on each date/ }, TIMEOUT)
+    expect(cells(table.querySelector('thead tr')!)).toEqual(['Weekend', 'Test Film Alpha', 'Test Film Charlie'])
+    // a dash before a film's first chart; after its last, it keeps its total
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['Jan 7 1990', '$100', '–'],
+      ['Jan 14 1990', '$300', '–'],
+      ['Jan 6 1991', '$300', '$50'],
+      ['Jan 13 1991', '$300', '$300'],
+      ['Total, every run', '$300', '$300'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Jan 6 1991' })).toHaveAttribute('href', '/weekend?date=1991-01-06')
+    expect(screen.getByRole('heading', { level: 2, name: 'Nominal $, the first 52 weeks, by date' })).toBeInTheDocument()
+    expect(await screen.findByTestId('showdown-chart', {}, TIMEOUT)).toBeInTheDocument()
+    // the switch keeps the films, the measure and the weeks
+    const lineUp = screen.getByRole('navigation', { name: 'Line up by' })
+    expect(within(lineUp).getByText('Date')).toHaveAttribute('aria-current', 'true')
+    expect(within(lineUp).getByRole('link', { name: 'Week' })).toHaveAttribute('href', '/showdown?f=test_alpha%2Ctest_charlie')
+    expect(screen.getByRole('navigation', { name: 'Measure' })).toContainElement(
+      screen.getByRole('link', { name: 'Est. tickets' }),
+    )
+    expect(screen.getByRole('link', { name: 'Est. tickets' })).toHaveAttribute('href', '/showdown?f=test_alpha%2Ctest_charlie&by=date&m=admissions')
+  })
+
+  it('links the date switch from the week view', async () => {
+    renderAt('/showdown?f=test_alpha&m=admissions')
+    await screen.findByRole('table', { name: /running total by week/ }, TIMEOUT)
+    const lineUp = screen.getByRole('navigation', { name: 'Line up by' })
+    expect(within(lineUp).getByText('Week')).toHaveAttribute('aria-current', 'true')
+    expect(within(lineUp).getByRole('link', { name: 'Date' })).toHaveAttribute('href', '/showdown?f=test_alpha&m=admissions&by=date')
   })
 })
 
@@ -435,7 +496,8 @@ describe('Old all-time lists', () => {
     const picker = screen.getByRole('navigation', { name: 'Lists' })
     expect(picker).toHaveTextContent('Test Weekly: 1960 | 1965 | 1970 | 1980')
     expect(within(picker).getByLabelText('Test Weekly, Jan 7 1970')).toHaveAttribute('aria-current', 'true')
-    expect(within(picker).getByRole('link', { name: 'Test Weekly, Jan 2 1980' })).toHaveAttribute('href', '/lists')
+    // the newest list's link names it too, so it still points there once a newer list is added
+    expect(within(picker).getByRole('link', { name: 'Test Weekly, Jan 2 1980' })).toHaveAttribute('href', '/lists?paper=Test%20Weekly&date=1980-01-02')
   })
 
   it('says when there is no list from a date', async () => {
@@ -507,6 +569,58 @@ describe('Data checks', () => {
     const unmatched = screen.getByRole('table', { name: 'Releases not matched to a film' })
     expect(bodyRows(unmatched).map(cells)).toEqual([['1', 'Unmatched India Picture', 'Nowhere Films', 'Jan 7 1990', '2', '$55']])
     expect(within(unmatched).getByRole('link', { name: 'Unmatched India Picture' })).toHaveAttribute('href', '/film/bb_india')
+  })
+})
+
+describe('Permalinks', () => {
+  it('writes the latest weekend into the address of a page opened without a date', async () => {
+    renderWithAddress('/leaderboard?m=admissions&page=1')
+    const { path, params } = await addressWhen((_p, q) => q.has('date'))
+    expect(path).toBe('/leaderboard')
+    expect(Object.fromEntries(params)).toEqual({ m: 'admissions', page: '1', date: '1995-06-04' })
+    await screen.findByRole('table', { name: /All-time leaderboard as of Sun Jun 4 1995/ }, TIMEOUT)
+  })
+
+  it('brings a date outside the charts into them, in the address too', async () => {
+    const later = renderWithAddress('/people?date=2031-01-05&role=actor')
+    expect(Object.fromEntries((await addressWhen((_p, q) => q.get('date') === '1995-06-04')).params)).toEqual({
+      date: '1995-06-04',
+      role: 'actor',
+    })
+    later.unmount()
+    renderWithAddress('/film/test_alpha?date=1970-01-01')
+    expect((await addressWhen((_p, q) => q.get('date') === '1982-01-01')).path).toBe('/film/test_alpha')
+  })
+
+  it('names the date in every time-machine link, the latest too', async () => {
+    renderAt('/leaderboard?date=1991-01-13&m=cpi')
+    await screen.findByRole('table', { name: /All-time leaderboard as of Sun Jan 13 1991/ }, TIMEOUT)
+    expect(screen.getByRole('link', { name: /^Latest ?weekend$/ })).toHaveAttribute('href', '/leaderboard?date=1995-06-04&m=cpi')
+    expect(screen.getByRole('link', { name: /^1 yr » ?later$/ })).toHaveAttribute('href', '/leaderboard?date=1992-01-13&m=cpi')
+  })
+
+  it('writes the weekend shown into the weekend chart’s and the game’s address', async () => {
+    const latest = renderWithAddress('/weekend')
+    expect((await addressWhen((_p, q) => q.has('date'))).params.get('date')).toBe('1995-06-04')
+    latest.unmount()
+    // any day of the week becomes the weekend it falls in
+    const midweek = renderWithAddress('/weekend?date=1991-01-16')
+    expect((await addressWhen((_p, q) => q.get('date') !== '1991-01-16')).params.get('date')).toBe('1991-01-13')
+    midweek.unmount()
+    const game = renderWithAddress('/game')
+    expect((await addressWhen((_p, q) => q.has('date'))).params.get('date')).toBe('1995-06-04')
+    game.unmount()
+    // a film's game is its opening weekend for good, so its address stays as it is
+    renderWithAddress('/game/test_bravo')
+    await screen.findByRole('heading', { level: 1, name: /Box Office Game: Test Film Bravo/ }, TIMEOUT)
+    await screen.findByRole('region', { name: 'Number 1' }, TIMEOUT)
+    expect(screen.getByTestId('address')).toHaveTextContent(/^\/game\/test_bravo$/)
+  })
+
+  it('names the newest of the old lists in the address', async () => {
+    renderWithAddress('/lists')
+    const { params } = await addressWhen((_p, q) => q.has('date'))
+    expect(Object.fromEntries(params)).toEqual({ paper: 'Test Weekly', date: '1980-01-02' })
   })
 })
 

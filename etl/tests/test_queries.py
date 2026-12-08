@@ -220,6 +220,16 @@ def test_showdown_counts_weeks_from_each_films_first_chart(con):
     assert queries.showdown(con, ["nope"], "nominal") == []
 
 
+def test_showdown_dates_each_total_for_the_calendar_view(con):
+    # By date, the page lines films up on as_of, the date of the chart each total is from; a
+    # pre-1982 total is dated 1982-01-01.
+    rows = queries.showdown(con, ["test_alpha", "test_charlie", "test_echo"], "nominal")
+    assert [(r["title_id"], r["as_of"], r["value"]) for r in rows] == [
+        ("test_alpha", date(1990, 1, 7), 100), ("test_alpha", date(1990, 1, 14), 300),
+        ("test_charlie", date(1991, 1, 6), 50), ("test_charlie", date(1991, 1, 13), 300),
+        ("test_echo", date(1982, 1, 1), 250)]
+
+
 # --- person_totals / person_rank ---------------------------------------------------------
 
 def test_director_totals_count_every_credited_director(con):

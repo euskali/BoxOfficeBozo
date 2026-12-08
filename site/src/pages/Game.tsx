@@ -13,6 +13,7 @@ import { FEED_NAMES, type Episode, type Feed } from '../lib/blankCheck'
 import { FIRST_DAY, parseDay, today } from '../lib/dates'
 import { count, longDay, money, pctChange, shortDay } from '../lib/format'
 import { afterFirstSentence, firstSentence } from '../lib/sentence'
+import { usePinned } from '../lib/view'
 import { blankCheckMarks, film, game, GAME_TOP } from '../queries'
 
 /** The hints, in the order the game gives them: the vaguest first. */
@@ -216,6 +217,9 @@ export default function Game() {
   const lastWeek = weekend !== null && prev !== null && dayNumber(weekend) - dayNumber(prev) <= 10
   const ready = rows !== undefined && (titleId === null || f !== undefined)
   const base = titleId ? `/game/${encodeURIComponent(titleId)}` : '/game'
+  // A film's game is its opening weekend for good; any other weekend (the latest, when no date was
+  // given) goes into the address, so it can be shared.
+  usePinned(weekend && !gameQ.stale && (titleId === null || asked !== null) && weekend !== asked ? { date: weekend } : null)
 
   function at(date: string | null): string {
     const p = new URLSearchParams()

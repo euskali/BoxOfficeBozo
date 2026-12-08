@@ -64,7 +64,7 @@ function ListRuns({ runs }: { runs: ListRun[] }) {
             {runs.map((r, i) => (
               <tr key={`${r.publication}|${r.first}`}>
                 <td className="whitespace-nowrap">
-                  <Link to={listHref(r.publication, r.first, false)}>
+                  <Link to={listHref(r.publication, r.first)}>
                     {r.publication}, {shortDay(r.first)}
                   </Link>
                 </td>

@@ -138,7 +138,7 @@ function Facts({
         <>
           {lists.map((l) => (
             <span key={`${String(l.publication)}|${String(l.list_date)}|${String(l.list_title)}`} className="block">
-              <Link to={listHref(String(l.publication), String(l.list_date), false)}>
+              <Link to={listHref(String(l.publication), String(l.list_date))}>
                 {String(l.publication)}, {shortDay(String(l.list_date))}
               </Link>
               : #{num(l.rank)}

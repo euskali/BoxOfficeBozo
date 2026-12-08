@@ -8,6 +8,7 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { parseDay } from '../lib/dates'
 import { money, shortDay } from '../lib/format'
+import { usePinned } from '../lib/view'
 import { tradeList, tradeLists } from '../queries'
 
 /** The distributors as Variety abbreviated them in its lists. */
@@ -55,9 +56,8 @@ function hostOf(url: string | null): string | null {
   }
 }
 
-/** The link to one list: the newest needs no parameters. */
-export function listHref(publication: string, listDate: string, newest: boolean): string {
-  if (newest) return '/lists'
+/** The link to one list (always named, so the link keeps pointing at it when a newer one is added). */
+export function listHref(publication: string, listDate: string): string {
   return `/lists?paper=${encodeURIComponent(publication)}&date=${listDate}`
 }
 
@@ -171,6 +171,8 @@ export default function Lists() {
     null
   const missing = lists.rows !== undefined && all.length > 0 && chosen === null
   const shown = chosen ?? (missing ? null : all[0] ?? null)
+  // the address names the list shown (the newest, when none was asked for), so it can be shared
+  usePinned(shown && !missing ? { paper: String(shown.publication), date: String(shown.list_date) } : null)
   const list = useQuery(
     shown ? tradeList({ publication: String(shown.publication), listDate: String(shown.list_date) }) : null,
   )
@@ -231,7 +233,7 @@ export default function Lists() {
                           {label}
                         </b>
                       ) : (
-                        <Link to={listHref(paper, day, l === all[0])} aria-label={full}>
+                        <Link to={listHref(paper, day)} aria-label={full}>
                           {label}
                         </Link>
                       )}
