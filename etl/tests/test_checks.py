@@ -312,6 +312,9 @@ def test_match_report_meeting_the_targets_passes(repo, capsys):
     ({"top_unmatched": [{"release_id": "legacy:x", "title": "X", "gross": 5, "method": "unmatched"}]},
      "1 of the top 1000 releases by gross have no IMDb id"),
     ({"films_loaded": 0}, "no Wikidata snapshot was loaded"),
+    ({"final_totals": {"applied": 0, "unapplied": [{"source_key": "et", "title_id": "tt0083866", "title": "E.T.",
+                                                    "problem": "no release has this source_key"}]}},
+     "the final total for et 'E.T.' (release_final_totals.csv) isn't applied: no release has this source_key"),
 ])
 def test_match_report_errors(repo, capsys, kw, message):
     write_build_json(repo, "match_report.json", match_report(**kw))
@@ -611,8 +614,8 @@ def test_m5_table_errors(repo, capsys):
                     "1 years' is_interpolated doesn't match their source",
                     "1 (title_id, as_of) pairs appear more than once, e.g. bb_a 1990-01-07",
                     "1 title_ids are not in titles, e.g. bb_x", "1 charted titles have no rows, e.g. bb_b",
-                    "final totals add up to $95, not the releases' latest totals plus baselines less what late "
-                    "runs repeat ($280)", "1 rows have a negative total, e.g. bb_x 1990-01-07 -5"):
+                    "final totals add up to $95, not the releases' latest (or cited final) totals plus baselines "
+                    "less what late runs repeat ($280)", "1 rows have a negative total, e.g. bb_x 1990-01-07 -5"):
         assert message in out, message
 
 
@@ -656,6 +659,24 @@ def test_m5_report_warnings(repo, capsys):
                     "1 titles have no admissions (a year with no ticket price), e.g. tt0031381",
                     "1 releases charted without a total gross on any weekend, so they add nothing to their "
                     "titles' totals, e.g. legacy:venom 'Venom'"):
+        assert message in out, message
+
+
+def test_cited_final_totals_are_listed_and_one_the_charts_reach_warns(repo, capsys):
+    """The report claims after-chart money the title_cume table doesn't hold, so the totals don't add up."""
+    write_m5(repo, report={"after_chart_total": 6_291_117, "after_chart": [
+        {"release_id": "legacy:et", "title_id": "tt0083866", "title": "E.T.", "final": 359_197_037,
+         "last_weekend": "1983-06-05", "last_total": 352_905_920, "added": 6_291_117, "added_on": "1983-06-12"},
+        {"release_id": "legacy:x", "title_id": "tt1", "title": "X", "final": 50, "last_weekend": "1990-01-07",
+         "last_total": 50, "problem": "its last charted total is the same"}]})
+    code, out = run(capsys)
+    assert code == 1, out
+    for message in ("final totals past the last chart (release_final_totals.csv): $6,291,117 over 1 releases, "
+                    "e.g. legacy:et 'E.T.' $6,291,117 on 1983-06-12",
+                    "the final total for legacy:x 'X' (release_final_totals.csv, $50) adds nothing: its last "
+                    "charted total is the same",
+                    "final totals add up to $280, not the releases' latest (or cited final) totals plus baselines "
+                    "less what late runs repeat ($6,291,397)"):
         assert message in out, message
 
 

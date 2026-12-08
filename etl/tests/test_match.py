@@ -385,3 +385,34 @@ def test_titles_an_original_that_charted_after_a_rerelease_is_wikidatas_film(fil
     # the same original with no earlier re-release keeps its own title and date
     t = match.build_titles(rels[1:], assign, films, []).to_dicts()
     assert (t[0]["title"], t[0]["year"], t[0]["release_date"]) == ("Gone with the Wind Redux", 2001, date(2001, 8, 3))
+
+
+def test_a_final_total_goes_on_its_release_by_source_key():
+    rels = pl.DataFrame({"release_id": ["legacy:et", "legacy:et85", "bom:rl1", "legacy:dup", "bom:dup"],
+                         "source_key": ["et", "et85", "rl1", "dup", "dup"],
+                         "title_id": ["tt0083866", "tt0083866", "tt1", "tt2", "tt2"]})
+    cite = {"source": "Box Office Mojo", "source_url": "https://example.org/et"}
+    finals = [{"source_key": "et", "title_id": "tt0083866", "title": "E.T.", "final_gross_usd": 359_197_037, **cite},
+              {"source_key": "rl1", "title_id": "tt9", "title": "Other", "final_gross_usd": 5, **cite},
+              {"source_key": "nope", "title_id": "tt1", "title": "Missing", "final_gross_usd": 5, **cite},
+              {"source_key": "dup", "title_id": "tt2", "title": "Twice", "final_gross_usd": 5, **cite}]
+    out, problems = match.apply_final_totals(rels, finals)
+    assert out.select("release_id", "final_gross", "final_source").rows() == [
+        ("legacy:et", 359_197_037, "Box Office Mojo (https://example.org/et)"), ("legacy:et85", None, None),
+        ("bom:rl1", None, None), ("legacy:dup", None, None), ("bom:dup", None, None)]
+    assert [(p["source_key"], p["problem"]) for p in problems] == [
+        ("rl1", "release bom:rl1 is matched to tt1, not tt9"), ("nope", "no release has this source_key"),
+        ("dup", "2 releases have this source_key (legacy:dup, bom:dup)")]
+    assert out.schema["final_gross"] == pl.Int64
+
+
+def test_the_committed_final_totals_are_e_t_s_three_runs_before_2022():
+    """Box Office Mojo's release summary for E.T. (Wayback capture of 13 Aug 2018) lists the three runs
+    with a lifetime gross of $435,110,554."""
+    from boffo_etl.manual import load_manual
+    from conftest import REAL_REPO_ROOT
+
+    rows = load_manual("release_final_totals.csv", REAL_REPO_ROOT / "data" / "manual")
+    et = {r["source_key"]: r["final_gross_usd"] for r in rows if r["title_id"] == "tt0083866"}
+    assert et == {"et": 359_197_037, "et85": 40_607_502, "et20th": 35_306_015}
+    assert sum(et.values()) == 435_110_554

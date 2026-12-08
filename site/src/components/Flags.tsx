@@ -50,6 +50,17 @@ export function HolidayMark({ holiday }: { holiday: unknown }) {
   )
 }
 
+/** f: a release's last charted total, short of the cited final total the run went on to. */
+export function FinalMark({ short }: { short: boolean }) {
+  if (!short) return null
+  return (
+    <sup className="flag">
+      <span aria-hidden="true">f</span>
+      <span className="sr-only"> (the run went on after its last chart; see its final total below)</span>
+    </sup>
+  )
+}
+
 export function FlagLegend({
   baseline,
   rental,

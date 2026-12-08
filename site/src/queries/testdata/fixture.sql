@@ -123,18 +123,20 @@ INSERT INTO credits VALUES
 
 CREATE TABLE releases (release_id VARCHAR, title_id VARCHAR, label VARCHAR, release_date DATE,
                        title VARCHAR, distributor VARCHAR, first_weekend DATE, last_weekend DATE,
-                       weekends INTEGER, is_rerelease BOOLEAN, source VARCHAR, match_method VARCHAR);
+                       weekends INTEGER, is_rerelease BOOLEAN, source VARCHAR, match_method VARCHAR,
+                       final_gross BIGINT, final_source VARCHAR);
 INSERT INTO releases VALUES
     ('rel_alpha', 'test_alpha', NULL, DATE '1990-01-05', 'Test Film Alpha', 'Fictional Pictures',
-     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'p1237'),
+     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'p1237', NULL, NULL),
     ('rel_bravo', 'test_bravo', NULL, DATE '1991-01-04', 'Test Film Bravo', 'Imaginary Films',
-     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'p1237'),
+     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'p1237', NULL, NULL),
     ('rel_charlie', 'test_charlie', NULL, DATE '1991-01-04', 'Test Film Charlie', 'Fictional Pictures',
-     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'title_year'),
+     DATE '1991-01-06', DATE '1991-01-13', 2, false, 'stat695', 'title_year', NULL, NULL),
     ('rel_delta', 'test_delta', 'Special Edition', DATE '1995-06-02', 'Test Film Delta (Special Edition)',
-     'Imaginary Films', DATE '1995-06-04', DATE '1995-06-04', 1, true, 'bom_weekend', 'release_page'),
+     'Imaginary Films', DATE '1995-06-04', DATE '1995-06-04', 1, true, 'bom_weekend', 'release_page', 1200,
+     'Test release summary'),
     ('rel_india', 'bb_india', NULL, DATE '1990-01-05', 'Unmatched India Picture', 'Nowhere Films',
-     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'unmatched');
+     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'unmatched', NULL, NULL);
 
 CREATE TABLE snapshots (weekend_end DATE, release_id VARCHAR, title_id VARCHAR, rank INTEGER,
                         weekend_gross BIGINT, theaters INTEGER, total_gross BIGINT, weeks INTEGER,

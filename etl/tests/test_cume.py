@@ -183,6 +183,56 @@ def test_a_release_date_within_a_year_of_the_first_chart_changes_nothing():
     assert b.report["overlaps"] == []
 
 
+def finals(s: pl.DataFrame, final_gross: dict[str, int]) -> pl.DataFrame:
+    return releases(s).with_columns(
+        pl.col("release_id").replace_strict(final_gross, default=None, return_dtype=pl.Int64).alias("final_gross"))
+
+
+def test_a_cited_final_total_counts_on_the_weekend_after_the_last_chart():
+    """E.T.'s 1982 run charts to June 1983; Box Office Mojo's final total for it is higher."""
+    s = snaps([("et", "tt1", D(1983, 5, 29), 900, 100, 51), ("et", "tt1", D(1983, 6, 5), 1_000, 100, 52),
+               ("et85", "tt1", D(1985, 7, 21), 300, 300, 1)])
+    c = {**flat_cpi(D(1982, 1, 1), D(1986, 12, 1)), D(1983, 6, 1): 50.0}
+    b = cume.build(s, finals(s, {"et": 1_060, "et85": 400}), titles(), cpi(c),
+                   tickets({1983: 10.0, 1984: 10.0, 1985: 20.0}))
+    # 60 more for the first run on 12 Jun 1983, priced at June 1983 (CPI 50, $10 tickets); the
+    # re-issue's 100 more on 28 Jul 1985.
+    assert rows(b, "tt1") == [(D(1983, 5, 29), 900, 900.0, 90.0), (D(1983, 6, 5), 1_000, 1_100.0, 100.0),
+                              (D(1983, 6, 12), 1_060, 1_220.0, 106.0), (D(1985, 7, 21), 1_360, 1_520.0, 121.0),
+                              (D(1985, 7, 28), 1_460, 1_620.0, 126.0)]
+    assert [r[:2] for r in release_rows(b, "et")] == [(D(1983, 5, 29), 900), (D(1983, 6, 5), 1_000),
+                                                      (D(1983, 6, 12), 1_060)]
+    r = b.report
+    assert [(a["release_id"], a["added"], a["added_on"]) for a in r["after_chart"]] == \
+        [("et", 60, "1983-06-12"), ("et85", 100, "1985-07-28")]
+    assert r["after_chart_total"] == 160
+    assert r["final_nominal"] == r["release_last_totals"] + r["baseline_total"] - r["covered"] + 160 == 1_460
+    assert r["release_final_nominal"] == 1_460
+
+
+def test_a_final_total_the_charts_already_reach_adds_nothing_and_is_reported():
+    s = snaps([("r", "tt1", D(1990, 6, 3), 500, 500, 1), ("q", "tt2", D(1990, 6, 3), 700, 700, 1)])
+    b = cume.build(s, finals(s, {"r": 500, "q": 650}), titles(), cpi(flat_cpi(D(1913, 1, 1), D(2026, 10, 1))),
+                   tickets({1990: 4.0}))
+    assert [r[:2] for r in rows(b, "tt1")] == [(D(1990, 6, 3), 500)]
+    assert [r[:2] for r in rows(b, "tt2")] == [(D(1990, 6, 3), 700)]
+    assert [(a["release_id"], a["problem"]) for a in b.report["after_chart"]] == \
+        [("q", "its last charted total is $50 more"), ("r", "its last charted total is the same")]
+    assert b.report["after_chart_total"] == 0
+
+
+def test_a_late_run_after_a_topped_up_release_doesnt_count_that_money_twice():
+    """A later release that starts at the lifetime total repeats the first run's final total."""
+    s = snaps([("first", "tt1", D(1985, 7, 14), 200, 50, 2),
+               ("late", "tt1", D(2024, 12, 29), 260, 5, 2061)])  # opened 1985-07-07: 255 before it
+    b = cume.build(s, finals(s, {"first": 240}), titles(), cpi(flat_cpi(D(1913, 1, 1), D(2026, 10, 1))),
+                   tickets({y: 10.0 for y in range(1948, 2027)}))
+    o = b.report["overlaps"][0]
+    assert (o["release_id"], o["covered"], o["excess"]) == ("late", 240, 15)
+    assert [r[:2] for r in rows(b, "tt1")] == [(D(1985, 7, 7), 15), (D(1985, 7, 14), 215), (D(1985, 7, 21), 255),
+                                               (D(2024, 12, 29), 260)]
+
+
 def test_a_baseline_is_priced_at_its_release_year():
     t = titles([("tt0076759", 1977, 1_000_000.0, False)])
     c = {**flat_cpi(D(1982, 1, 1), D(2026, 10, 1)), **{D(1977, m, 1): 60.0 + m for m in range(1, 13)}}  # 1977 avg 66.5

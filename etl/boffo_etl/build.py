@@ -46,8 +46,9 @@ PUBLISHED_RELEASE_SCHEMA = {**stat695.RELEASE_SCHEMA, "bom_release_id": pl.Strin
 # snapshots.parquet as shipped: the per-source columns plus, for stat695data's rows, the archived
 # chart their theater count was read from (the theaters step).
 PUBLISHED_SNAPSHOT_SCHEMA = {**stat695.SNAPSHOT_SCHEMA, "theaters_capture_url": pl.String}
-# ...plus how M3 matched each release to its title (match.METHODS).
-RELEASES_OUT_SCHEMA = {**PUBLISHED_RELEASE_SCHEMA, "match_method": pl.String}
+# ...plus how M3 matched each release to its title (match.METHODS), and a cited final total where
+# the weekend charts stop short of it (data/manual/release_final_totals.csv; null elsewhere).
+RELEASES_OUT_SCHEMA = {**PUBLISHED_RELEASE_SCHEMA, "match_method": pl.String, **match.FINAL_SCHEMA}
 
 
 def _table_entry(path: Path) -> dict:

@@ -12,8 +12,9 @@ One row per title per weekend where its total changed, with three cumulative mea
 
 Deltas: for each release, ``delta = total_gross - previous total_gross`` week by week; the first
 delta is the first charted total. A total that goes down gives a negative delta, so
-``cume_nominal`` is always the baseline plus each release's latest total, as charted
-(``checks.py`` flags the drops; they aren't fixed here).
+``cume_nominal`` is always the baseline plus each release's latest total, as charted, or its
+cited final total where the charts stop short of it (see below; ``checks.py`` flags the drops;
+they aren't fixed here).
 
 Late runs (M3): Box Office Mojo lists some films' later runs under the original release, with
 the lifetime total (Shrek 2's run on the 2024-12-29 chart starts at $441.6M, its 2004 run
@@ -47,10 +48,17 @@ Months after the latest published CPI use the latest index, and years after the 
 ticket price use that price; ``cume_report.json`` counts both, and the ticket price table flags
 every year that isn't a sourced figure (``is_interpolated``).
 
-``release_cume`` cumulates each release's weekend deltas alone: what it earned on the charts
-here. A late run or carry-in's earlier money and a baseline belong to no release (that money was
-earned before the chart, maybe by another distributor), so a studio's total, which adds up its
-releases, leaves them out.
+Final totals (``data/manual/release_final_totals.csv``, on the release as ``final_gross``): where
+the weekend charts stop before a run's end, Box Office Mojo's release summary still counts what it
+earned after its last chart (E.T.'s 1982 run charts to $352,905,920 in June 1983; its final total is
+$359,197,037). No source says when that money came in, so the difference counts on the weekend after
+the release's last chart and is priced at that month (``after_chart`` deltas). A final total at or
+below the last charted total adds nothing and is reported.
+
+``release_cume`` cumulates each release's weekend deltas, and its money after its last chart: what
+it earned here. A late run or carry-in's earlier money and a baseline belong to no release (that
+money was earned before the chart, maybe by another distributor), so a studio's total, which adds
+up its releases, leaves them out.
 """
 
 from __future__ import annotations
@@ -82,8 +90,9 @@ REPORT = "cume_report.json"
 LISTED = 50
 
 # Delta kinds: a weekend's change, a late run's (or carry-in's) earlier money no other release
-# holds, and a pre-1982 baseline.
-WEEKEND, BEFORE_CHART, BASELINE = "weekend", "before_chart", "baseline"
+# holds, a pre-1982 baseline, and what a release earned after its last chart (a cited final total).
+WEEKEND, BEFORE_CHART, BASELINE, AFTER_CHART = "weekend", "before_chart", "baseline", "after_chart"
+AFTER = timedelta(weeks=1)  # after-chart money counts on the weekend after the last chart
 
 
 # --- ticket prices -----------------------------------------------------------------
@@ -122,6 +131,7 @@ class Deltas:
     releases_without_totals: list[str]  # charted, but never with a total: no rows for them
     last_totals: int  # every release's latest total, summed
     baseline_total: int
+    after_chart: list[dict] = None  # each cited final total: what it added, or why nothing
 
 
 def _baselines(titles: pl.DataFrame) -> dict[str, tuple[int, bool, int | None]]:
@@ -129,6 +139,14 @@ def _baselines(titles: pl.DataFrame) -> dict[str, tuple[int, bool, int | None]]:
     b = titles.filter(pl.col("pre1982_baseline_gross").is_not_null())
     return {t: (round(g), bool(r), y) for t, g, r, y in
             zip(b["title_id"], b["pre1982_baseline_gross"], b["baseline_is_rental"], b["year"])}
+
+
+def final_totals(releases: pl.DataFrame | None) -> dict[str, int]:
+    """release_id -> its cited final total (``final_gross``, from release_final_totals.csv)."""
+    if releases is None or "final_gross" not in releases.columns:
+        return {}
+    f = releases.filter(pl.col("final_gross").is_not_null())
+    return dict(zip(f["release_id"].to_list(), f["final_gross"].to_list()))
 
 
 def late_runs(snapshots: pl.DataFrame, releases: pl.DataFrame | None = None) -> dict[str, date]:
@@ -147,7 +165,8 @@ def late_runs(snapshots: pl.DataFrame, releases: pl.DataFrame | None = None) -> 
     return late
 
 
-def deltas(snapshots: pl.DataFrame, titles: pl.DataFrame, late: dict[str, date] | None = None) -> Deltas:
+def deltas(snapshots: pl.DataFrame, titles: pl.DataFrame, late: dict[str, date] | None = None,
+           finals: dict[str, int] | None = None) -> Deltas:
     """Every period delta of every title (see the module docstring)."""
     late = match.late_runs(snapshots) if late is None else late
     base = _baselines(titles)
@@ -163,8 +182,26 @@ def deltas(snapshots: pl.DataFrame, titles: pl.DataFrame, late: dict[str, date] 
     for rid, tid in title_of.items():
         by_title[tid].append(rid)
     weekends = {rid: [r[0] for r in rows] for rid, rows in runs.items()}
+    after: dict[str, tuple[date, int]] = {}  # release -> (the weekend after its last chart, final total)
+    topped: list[dict] = []
+    for rid, final in sorted((finals or {}).items()):
+        entry = {"release_id": rid, "title_id": title_of.get(rid), "final": final}
+        topped.append(entry)
+        if rid not in runs:
+            entry["problem"] = "the release has no charted total"
+            continue
+        last_w, last_t = runs[rid][-1][0], runs[rid][-1][1]
+        entry |= {"last_weekend": last_w.isoformat(), "last_total": last_t}
+        if final <= last_t:
+            entry["problem"] = ("its last charted total is the same" if final == last_t
+                                else f"its last charted total is ${last_t - final:,} more")
+            continue
+        after[rid] = (last_w + AFTER, final)
+        entry |= {"added": final - last_t, "added_on": (last_w + AFTER).isoformat()}
 
     def total_before(rid: str, day: date) -> int:
+        if rid in after and after[rid][0] < day:
+            return after[rid][1]
         i = bisect.bisect_left(weekends[rid], day)
         return runs[rid][i - 1][1] if i else 0
 
@@ -195,13 +232,16 @@ def deltas(snapshots: pl.DataFrame, titles: pl.DataFrame, late: dict[str, date] 
                 if t < prev:
                     negative += 1
                 out.append((tid, rid, w, t - prev, w, WEEKEND))
+            if rid in after:
+                on, final = after[rid]
+                out.append((tid, rid, on, final - rows[-1][1], on, AFTER_CHART))
         if b is not None:
             year = b[2] or BASELINE_DATE.year - 1
             out.append((tid, None, BASELINE_DATE, b[0], date(year, 1, 1), BASELINE))
     without = sorted(s.group_by("release_id").agg(pl.col("total_gross").is_not_null().any().alias("any"))
                      .filter(~pl.col("any"))["release_id"].to_list())
     return Deltas(pl.DataFrame(out, schema=DELTA_SCHEMA, orient="row"), overlaps, negative, without,
-                  sum(rows[-1][1] for rows in runs.values()), sum(b[0] for b in base.values()))
+                  sum(rows[-1][1] for rows in runs.values()), sum(b[0] for b in base.values()), topped)
 
 
 # --- pricing -----------------------------------------------------------------------
@@ -337,8 +377,9 @@ def title_cume(priced: pl.DataFrame) -> pl.DataFrame:
 
 
 def release_cume(priced: pl.DataFrame) -> pl.DataFrame:
-    """Each release's running totals from its weekend deltas alone (see the module docstring)."""
-    weekend = priced.filter((pl.col("kind") == WEEKEND) & pl.col("release_id").is_not_null())
+    """Each release's running totals from its weekend deltas and its money after its last chart
+    (see the module docstring)."""
+    weekend = priced.filter(pl.col("kind").is_in([WEEKEND, AFTER_CHART]) & pl.col("release_id").is_not_null())
     if weekend.height == 0:
         return pl.DataFrame(schema=RELEASE_CUME_SCHEMA)
     return _cumulate(weekend, "release_id").select(list(RELEASE_CUME_SCHEMA)).cast(RELEASE_CUME_SCHEMA)
@@ -357,7 +398,7 @@ class Built:
 
 def build(snapshots: pl.DataFrame, releases: pl.DataFrame, titles: pl.DataFrame, cpi: pl.DataFrame,
           ticket_rows: list[dict], estimates: list[dict] | None = None) -> Built:
-    d = deltas(snapshots, titles, late_runs(snapshots, releases))
+    d = deltas(snapshots, titles, late_runs(snapshots, releases), final_totals(releases))
     through = max([y.year for y in d.table["priced_on"].to_list()] + [cpi["month"].max().year if cpi.height else 0])
     tickets = ticket_prices(ticket_rows, through)
     p = price(d.table, cpi, tickets)
@@ -384,6 +425,7 @@ def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, rel
     overlaps = sorted(d.overlaps, key=lambda o: (-o["excess"], o["release_id"]))
     for o in overlaps:
         o["title"] = names.get(o["release_id"])
+    after = [a | {"title": names.get(a["release_id"])} for a in d.after_chart or []]
     final = cume.group_by("title_id").agg(pl.col("cume_nominal").sort_by("as_of").last())
     no_adm = cume.filter(pl.col("cume_admissions").is_null())["title_id"].unique().sort().to_list()
     no_cpi = cume.filter(pl.col("cume_cpi").is_null())["title_id"].unique().sort().to_list()
@@ -424,6 +466,8 @@ def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, rel
         "final_nominal": int(final["cume_nominal"].sum() or 0),
         "release_last_totals": d.last_totals,
         "baseline_total": d.baseline_total,
+        "after_chart": after,
+        "after_chart_total": sum(a.get("added", 0) for a in after),
     }
 
 
@@ -454,5 +498,7 @@ def run(today: date | None = None) -> list[Path]:
     print(f"  cume: {r['titles']} titles, {r['rows']} rows in {r['cpi_base']} dollars; CPI through "
           f"{r['latest_cpi_month']}; ticket prices {r['ticket_years']} ({r['ticket_years_reported']} sourced); "
           f"{r['late_runs']} late runs and {r['carry_ins']} carry-ins (${r['covered']:,} already counted, "
-          f"${r['excess']:,} added); {r['titles_without_admissions']} titles without admissions")
+          f"${r['excess']:,} added); ${r['after_chart_total']:,} after the last charts of "
+          f"{sum('added' in a for a in r['after_chart'])} releases with a cited final total; "
+          f"{r['titles_without_admissions']} titles without admissions")
     return out

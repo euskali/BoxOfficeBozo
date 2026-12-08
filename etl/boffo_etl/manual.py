@@ -358,6 +358,26 @@ SCHEMAS: dict[str, Schema] = {
             (_pattern("franchise_id", QID_RE, optional=False), _check_source, _check_source_url),
         ),
         Schema(
+            # A release's final domestic gross where the weekend charts stop short of it (Box
+            # Office Mojo's release summary counts what a run earned after its last chart). One
+            # row per release, by its source_key (legacy id or rl id); title_id must be the title
+            # the release is matched to. match.py puts it on the release (final_gross); cume.py
+            # adds what the charts don't hold on the weekend after the release's last chart.
+            "release_final_totals.csv",
+            ("source_key", "title_id", "title", "final_gross_usd", "source", "source_url", "notes"),
+            ("source_key", "title_id", "title", "final_gross_usd", "source", "source_url"),
+            {"source_key": "str", "title_id": "str", "title": "str", "final_gross_usd": "int",
+             "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["source_key"].strip(),),
+            "source_key",
+            (
+                lambda r: _int_in(r, "final_gross_usd", 1, None),
+                _pattern("title_id", TITLE_ID_RE, optional=False),
+                _check_source,
+                _check_source_url,
+            ),
+        ),
+        Schema(
             "title_groups.csv",
             ("source_key", "title_id", "release_label", "source", "source_url", "notes"),
             ("source_key", "title_id", "source"),

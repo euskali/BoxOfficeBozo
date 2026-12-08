@@ -153,6 +153,15 @@ A: Re-issues, anniversary runs and special editions
    a re-issue's money shows up as a step on the
    first list that has it.
 
+Q: Why is a film's total more than its last chart?
+A: Some runs kept playing after they left the
+   weekend chart. Where Box Office Mojo's release
+   summary gives a run's final total, we add the
+   rest on the weekend after its last chart, since
+   no source says when it came in. E.T.'s 1982 and
+   1985 runs are two. The film page says so under
+   its releases.
+
 Q: How are career totals worked out?
 A: A director's total adds up every film they
    directed. An actor's adds up the films they
@@ -164,6 +173,8 @@ A: A director's total adds up every film they
 Q: What's still missing or rough?
 A: * Films released before 1982 without a baseline
      count only their later runs.
+   * Most runs that left the chart before they ended
+     count only what they had made by then.
    * A few re-issues of pre-1982 films aren't joined
      to their film yet, so they show as films of their
      own.

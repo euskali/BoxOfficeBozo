@@ -258,3 +258,20 @@ def test_unknown_csv_is_warning(repo):
     (repo / "data" / "manual" / "extra.csv").write_text("a,b\n", encoding="utf-8")
     issues = validate_manual_dir(repo / "data" / "manual")
     assert [i.severity for i in issues] == ["warning"]
+
+
+def test_release_final_totals_rows(repo):
+    path = repo / "data" / "manual"
+    good = "et,tt0083866,E.T.,359197037,Box Office Mojo release summary,https://example.org/et,"
+    write(repo, "release_final_totals.csv", good)
+    assert validate_manual_dir(path) == []
+    assert load_manual("release_final_totals.csv", path)[0]["final_gross_usd"] == 359197037
+    for bad in ("et,tt0083866,E.T.,359197037.5,Cite,https://example.org/et,",  # a whole number of dollars
+                "et,tt0083866,E.T.,0,Cite,https://example.org/et,",
+                "et,Q11621,E.T.,359197037,Cite,https://example.org/et,",  # a title_id, not a QID
+                "et,tt0083866,E.T.,359197037,Cite,,",  # needs a link to the page
+                "et,tt0083866,E.T.,359197037,TODO,https://example.org/et,"):
+        write(repo, "release_final_totals.csv", bad)
+        assert errors(validate_manual_dir(path)), bad
+    write(repo, "release_final_totals.csv", good, good)
+    assert any("duplicate" in e.message for e in errors(validate_manual_dir(path)))

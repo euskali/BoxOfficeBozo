@@ -342,9 +342,10 @@ describe('film pages', () => {
       ['actor', 3, 'P12'],
       ['actor', null, 'P13'],
     ])
-    expect(pick(run(filmReleases({ titleId: 'test_delta' })), 'release_id', 'label', 'weekends', 'is_rerelease', 'total_gross')).toEqual([
-      ['rel_delta', 'Special Edition', 1, true, 1000],
+    expect(pick(run(filmReleases({ titleId: 'test_delta' })), 'release_id', 'label', 'weekends', 'is_rerelease', 'total_gross', 'final_gross', 'final_source')).toEqual([
+      ['rel_delta', 'Special Edition', 1, true, 1000, 1200, 'Test release summary'],
     ])
+    expect(pick(run(filmReleases({ titleId: 'test_bravo' })), 'release_id', 'final_gross')).toEqual([['rel_bravo', null]])
     expect(pick(run(filmWeekends({ titleId: 'test_bravo' })), 'weekend_end', 'rank', 'weekend_gross', 'last_weekend_gross', 'total_gross')).toEqual([
       ['1991-01-06', 1, 200, null, 200],
       ['1991-01-13', 2, 200, 200, 400],
