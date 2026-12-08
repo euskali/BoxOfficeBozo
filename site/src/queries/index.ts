@@ -130,6 +130,23 @@ export function leaderboard(o: {
   }
 }
 
+/**
+ * The all-time quiz's answers: the leaderboard's top `size` on a date (leaderboard.sql), and a few
+ * rows past it, so films tied for the last place come too (lib/quiz.ts answersOf keeps the ranks
+ * within `size`).
+ */
+export function quizAnswers(o: { asOf: Day; measure: Measure; size: number }): Query {
+  return leaderboard({ asOf: o.asOf, measure: o.measure, limit: o.size + QUIZ_TIE_ROOM })
+}
+
+/** How many rows past the quiz's last place quizAnswers reads, for ties. */
+export const QUIZ_TIE_ROOM = 10
+
+/** A film's all-time rank on a date (leaderboard.sql, one title), for a quiz guess that missed. */
+export function quizGuessRank(o: { asOf: Day; measure: Measure; titleId: string }): Query {
+  return leaderboard({ asOf: o.asOf, measure: o.measure, titleId: o.titleId, limit: 1 })
+}
+
 /** Every film that was #1 all time by a measure, and when it took over (champions.sql). */
 export function champions(o: { measure: Measure; fromYear?: number | null; toYear?: number | null }): Query {
   return {

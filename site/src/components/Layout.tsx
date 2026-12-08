@@ -30,6 +30,7 @@ const BROWSE = [
   { to: '/studios?show=production', label: 'Top production companies' },
   { to: '/weekend', label: 'Latest weekend chart' },
   { to: '/showdown', label: 'Showdown: films side by side' },
+  { to: '/quiz', label: 'Quiz: name the all-time top 5' },
   { to: '/films', label: 'Films A to Z' },
   { to: '/lists', label: "Variety's all-time lists, 1949–80" },
 ]

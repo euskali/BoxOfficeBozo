@@ -113,6 +113,23 @@ def test_leaderboard_pages(con):
     assert page[0]["matching"] == 6
 
 
+def test_leaderboard_gives_the_all_time_quizs_answers(con):
+    """The quiz (/quiz) reads the leaderboard 10 rows past its last place (QUIZ_TIE_ROOM in
+    site/src/queries/index.ts) and keeps the rows ranked within it (answersOf in
+    site/src/lib/quiz.ts), so films tied for the last place are all answers."""
+    def answers(day: str, size: int) -> list[tuple]:
+        return [r for r in ranks(queries.leaderboard(con, day, "nominal", limit=size + 10)) if r[1] <= size]
+
+    assert answers("1995-06-04", 5) == [("test_delta", 1), ("test_bravo", 2), ("test_alpha", 3),
+                                        ("test_charlie", 3), ("test_echo", 5)]
+    assert answers("1991-01-13", 2) == [("test_bravo", 1), ("test_alpha", 2), ("test_charlie", 2)]
+    assert answers("1990-01-07", 5) == [("test_echo", 1), ("test_alpha", 2)]
+    # a wrong guess: its all-time rank on the date, or no row before its first total
+    rank = queries.leaderboard(con, "1995-06-04", "nominal", limit=1, title_id="test_foxtrot")
+    assert [r["all_time_rank"] for r in rank] == [6]
+    assert queries.leaderboard(con, "1991-01-13", "nominal", limit=1, title_id="test_delta") == []
+
+
 # --- champions ---------------------------------------------------------------------------
 
 def reigns(rows: list[dict]) -> list[tuple]:

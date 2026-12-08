@@ -19,6 +19,8 @@ export function personDetail(hit: Row): string {
   return parts.join(' · ')
 }
 
+const PICK_WORDS = { button: '[ Add ]', help: 'Arrow keys pick a match and Enter adds it.' }
+
 function hitLabel(hit: Row): string {
   return hit.kind === 'film' ? `${String(hit.name)}${hit.year ? ` (${String(hit.year)})` : ''}` : String(hit.name)
 }
@@ -32,11 +34,21 @@ export default function SearchBox({
   size = 'small',
   label = 'Search films and people',
   onPick,
+  pickWords = PICK_WORDS,
+  carefulPick = false,
 }: {
   size?: 'small' | 'big'
   label?: string
   /** Pick a film instead of opening it (and leave "/" to the site's own search box). */
   onPick?: (hit: Row) => void
+  /** The button and help line while picking. */
+  pickWords?: { button: string; help: string }
+  /**
+   * When a wrong pick costs something (the quiz): Enter picks the top match straight away only
+   * when it's the one film whose whole title was typed. Otherwise it first highlights the top
+   * match, so a second Enter picks it, and it waits for the matches to what's typed.
+   */
+  carefulPick?: boolean
 }) {
   const [text, setText] = useState('')
   const [typed, setTyped] = useState('')
@@ -67,6 +79,19 @@ export default function SearchBox({
 
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (onPick && carefulPick && active < 0) {
+      // only matches for what's typed now, and straight away only a film whose whole title it is
+      if (typed !== text.trim() || q.loading || q.stale) {
+        setOpen(true)
+        return
+      }
+      const whole = hits.filter((h) => h.match === 0)
+      if (hits.length > 1 && !(whole.length === 1 && whole[0] === hits[0])) {
+        setOpen(true)
+        setActive(0)
+        return
+      }
+    }
     const hit = active >= 0 ? hits[active] : onPick ? hits[0] : undefined
     if (hit) pick(hit)
     else if (text.trim() && !onPick) {
@@ -130,7 +155,7 @@ export default function SearchBox({
           className="w-full min-w-0 flex-1"
         />
         <button type="submit" className="btn-bevel">
-          {onPick ? '[ Add ]' : '[ Go ]'}
+          {onPick ? pickWords.button : '[ Go ]'}
         </button>
         <ul id={listId} role="listbox" aria-label="Matches" className="search-list" hidden={!showList}>
           {showList && hits.length === 0 && (
@@ -159,9 +184,7 @@ export default function SearchBox({
         </ul>
       </div>
       <p id={helpId} className="mb-0 mt-1 text-small text-muted">
-        {onPick
-          ? 'Arrow keys pick a match and Enter adds it.'
-          : 'Arrow keys pick a match and Enter opens it. Press / to search from anywhere.'}
+        {onPick ? pickWords.help : 'Arrow keys pick a match and Enter opens it. Press / to search from anywhere.'}
       </p>
       <p className="sr-only" role="status">
         {showList && q.rows ? (onPick ? `${films} films found` : `${films} films and ${people} people found`) : ''}

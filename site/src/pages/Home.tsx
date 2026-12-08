@@ -21,6 +21,7 @@ import clockPic from '../assets/clipart/clock.gif'
 import directorPic from '../assets/clipart/director.gif'
 import globePic from '../assets/clipart/globe.gif'
 import infoPic from '../assets/clipart/info.gif'
+import micPic from '../assets/clipart/mic.gif'
 import projectorPic from '../assets/clipart/projector.gif'
 import questionPic from '../assets/clipart/question.gif'
 import ribbonPic from '../assets/clipart/ribbon.gif'
@@ -210,6 +211,7 @@ const PICS = {
   globe: { src: globePic, width: 42, height: 52 },
   camera: { src: cameraPic, width: 80, height: 52 },
   question: { src: questionPic, width: 53, height: 52 },
+  mic: { src: micPic, width: 25, height: 52 },
 } satisfies Record<string, DirPic>
 
 /**
@@ -300,6 +302,15 @@ function Directory() {
         { to: '/game', label: 'Latest weekend' },
         { to: `/game?date=${ago(10)}`, label: '10 years ago' },
         { to: `/game?date=${ago(30)}`, label: '30 years ago' },
+      ],
+    },
+    {
+      pic: PICS.mic,
+      main: { to: '/quiz', label: 'The all-time quiz' },
+      sub: [
+        { to: '/quiz', label: 'Top 5' },
+        { to: '/quiz?n=10', label: 'Top 10' },
+        { to: '/quiz?m=admissions', label: 'Est. tickets' },
       ],
     },
     {

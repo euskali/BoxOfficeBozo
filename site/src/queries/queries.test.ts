@@ -40,6 +40,9 @@ import {
   person,
   personRank,
   personTotals,
+  QUIZ_TIE_ROOM,
+  quizAnswers,
+  quizGuessRank,
   search,
   listChampions,
   studio,
@@ -53,8 +56,10 @@ import {
   worldwideFilm,
   worldwideYear,
   worldwideYears,
+  type Measure,
   type Query,
 } from './index'
+import { answersOf } from '../lib/quiz'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -148,6 +153,43 @@ describe('leaderboard', () => {
     const echo = run(leaderboard({ asOf: '1995-06-04', measure: 'admissions' }))[1]
     expect([echo?.title_id, echo?.value, echo?.baseline, echo?.baseline_is_rental]).toEqual(['test_echo', 200, true, true])
     expect(() => run(leaderboard({ asOf: '1995-06-04', measure: 'gross' as never }))).toThrow(/unknown measure/)
+  })
+})
+
+describe('the all-time quiz', () => {
+  const answers = (asOf: string, size: number, measure: Measure = 'nominal') =>
+    answersOf(run(quizAnswers({ asOf, measure, size })), size).map((r) => [r.title_id, r.rank])
+
+  it("asks for the leaderboard's top places on the date, every film tied for the last one included", () => {
+    expect(quizAnswers({ asOf: '1995-06-04', measure: 'cpi', size: 5 })).toEqual(
+      leaderboard({ asOf: '1995-06-04', measure: 'cpi', limit: 5 + QUIZ_TIE_ROOM }),
+    )
+    expect(answers('1995-06-04', 5)).toEqual([
+      ['test_delta', 1],
+      ['test_bravo', 2],
+      ['test_alpha', 3],
+      ['test_charlie', 3],
+      ['test_echo', 5],
+    ])
+    // alpha and charlie tie for 2nd, so a top 2 has three films; an early date has fewer
+    expect(answers('1991-01-13', 2)).toEqual([
+      ['test_bravo', 1],
+      ['test_alpha', 2],
+      ['test_charlie', 2],
+    ])
+    expect(answers('1990-01-07', 5)).toEqual([
+      ['test_echo', 1],
+      ['test_alpha', 2],
+    ])
+    expect(answers('1995-06-04', 2, 'admissions')).toEqual([
+      ['test_delta', 1],
+      ['test_echo', 2],
+    ])
+  })
+
+  it("gives a wrong guess's all-time rank on the date, or nothing before its first total", () => {
+    expect(pick(run(quizGuessRank({ asOf: '1995-06-04', measure: 'nominal', titleId: 'test_foxtrot' })), 'all_time_rank')).toEqual([[6]])
+    expect(run(quizGuessRank({ asOf: '1991-01-13', measure: 'nominal', titleId: 'test_delta' }))).toEqual([])
   })
 })
 

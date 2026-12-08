@@ -15,6 +15,7 @@ import NotFound from './pages/NotFound'
 import People from './pages/People'
 import Records from './pages/Records'
 import Person from './pages/Person'
+import Quiz from './pages/Quiz'
 import Search from './pages/Search'
 import Showdown from './pages/Showdown'
 import Studio from './pages/Studio'
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="blankcheck" element={<BlankCheck />} />
         <Route path="game" element={<Game />} />
         <Route path="game/:titleId" element={<Game />} />
+        <Route path="quiz" element={<Quiz />} />
         <Route path="about" element={<About />} />
         <Route path="about/checks" element={<Checks />} />
         <Route path="*" element={<NotFound />} />
