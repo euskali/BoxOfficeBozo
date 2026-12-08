@@ -239,7 +239,7 @@ describe('Genres', () => {
     renderAt('/genre/G2?date=1995-06-04')
     expect(await screen.findByRole('heading', { level: 1, name: 'Test Drama' }, TIMEOUT)).toBeInTheDocument()
     const total = await screen.findByRole('table', { name: /The genre’s total/ }, TIMEOUT)
-    await waitFor(() => expect(cells(bodyRows(total)[0])).toEqual(['3', '$1,650', '1st of 3 genres on Sun Jun 4 1995 (list)']), TIMEOUT)
+    await waitFor(() => expect(cells(bodyRows(total)[0]!)).toEqual(['3', '$1,650', '1st of 3 genres on Sun Jun 4 1995 (list)']), TIMEOUT)
     const films = await screen.findByRole('table', { name: /The genre’s films/ }, TIMEOUT)
     expect(bodyRows(films).map((r) => cells(r)[1])).toEqual(['Test Film Delta', 'Test Film Bravo', 'Test Film Echo‡ (includes pre-1982 film rentals, not gross)'])
   })

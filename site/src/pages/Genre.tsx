@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { FilmLink, num } from '../components/Cells'
+import { companyYears, FilmLink, num } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, FlagLegend } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -10,6 +10,7 @@ import TableBox from '../components/TableBox'
 import ViewControls, { ControlsSlot } from '../components/ViewControls'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, ordinal } from '../lib/format'
+import { GENRE_NOTES } from '../lib/genres'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { genre, genreFilms, genreRank } from '../queries'
 
@@ -29,6 +30,7 @@ export default function Genre() {
   )
   const error = genreQ.error ?? latestError ?? rankQ.error ?? films.error
   const name = g ? String(g.name ?? genreId) : null
+  const years = g ? companyYears(g) : null
   const notFound = genreQ.rows !== undefined && !g
   const r = rankQ.rows?.[0]
   const matching = num(films.rows?.[0]?.matching) ?? 0
@@ -45,7 +47,7 @@ export default function Genre() {
       >
         <p>
           This genre&rsquo;s total as of the date you pick, where it ranked among all genres that day, and its
-          films, biggest first. A film counts in full for each of its genres.
+          films, biggest first. Genres are Box Office Mojo&rsquo;s, and a film counts in full for each of its genres.
         </p>
       </PageHead>
 
@@ -59,6 +61,13 @@ export default function Genre() {
 
       {g && (
         <>
+          <p className="text-small">
+            {count(num(g.films) ?? 0)} film{num(g.films) === 1 ? '' : 's'} here
+            {years && (years.includes('–') ? `, from ${years.replace('–', ' to ')}` : `, in ${years}`)}
+            {' · '}
+            <Link to={listLink}>all genres</Link>
+          </p>
+
           {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} /> : <ControlsSlot />}
 
           <h2 className="sub-bar">Total{asOf ? ` on ${longDay(asOf)}` : ''}</h2>
@@ -144,6 +153,7 @@ export default function Genre() {
                   baseline={films.rows.some((f) => f.baseline === true && f.baseline_is_rental !== true)}
                   rental={films.rows.some((f) => f.baseline === true && f.baseline_is_rental === true)}
                 />
+                <pre className="notes">{GENRE_NOTES}</pre>
               </>
             )
           ) : (

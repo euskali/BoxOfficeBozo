@@ -5,8 +5,8 @@
     "predates them), it's created empty with these columns, so the pages that read it still work.",
     "etl/tests/test_queries.py checks them against the build's schemas (boffo_etl.sources.blank_check.SCHEMA,",
     "boffo_etl.sources.tmdb.SCHEMA, boffo_etl.sources.worldwide.SCHEMA, boffo_etl.trade_lists.SCHEMA,",
-    "boffo_etl.cume.RELEASE_CUME_SCHEMA, boffo_etl.studios.SCHEMA and boffo_etl.sources.credits'",
-    "COMPANIES_SCHEMA and TITLE_COMPANIES_SCHEMA)."
+    "boffo_etl.cume.RELEASE_CUME_SCHEMA, boffo_etl.studios.SCHEMA, boffo_etl.sources.credits'",
+    "COMPANIES_SCHEMA and TITLE_COMPANIES_SCHEMA, and boffo_etl.genres' SCHEMA and TITLE_GENRES_SCHEMA)."
   ],
   "tables": {
     "blank_check": "CREATE TABLE blank_check (title_id VARCHAR, wiki_title VARCHAR, note VARCHAR, year INTEGER, episode VARCHAR, episode_no INTEGER, feed VARCHAR, series VARCHAR, page VARCHAR, rating VARCHAR, runtime_minutes INTEGER, match_method VARCHAR)",

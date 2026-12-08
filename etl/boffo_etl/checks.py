@@ -667,6 +667,58 @@ def check_companies() -> list[Issue]:
     return issues
 
 
+def check_genres() -> list[Issue]:
+    """Genres (title_genres.parquet) point at films and genres that exist, once each, and every
+    genre is one Box Office Mojo uses (genres.KNOWN)."""
+    issues: list[Issue] = []
+    r = _report(GENRES_REPORT)
+    if r is not None:
+        print(f"genres: {r['genres']} genres, {r['links']} for {r['films_with_genre']} of {r['films']} films "
+              f"({r['films_with_genre_text']} have Box Office Mojo genre text); not genres: "
+              + (", ".join(f"{w} {n}" for w, n in r["words_not_genres"].items()) or "none"))
+        if r["unknown_genres"]:
+            issues.append(Issue("warning", "title_genres.parquet", 0, f"{len(r['unknown_genres'])} genres aren't "
+                                "ones Box Office Mojo uses (add them to genres.KNOWN, or to NOT_GENRES if they "
+                                "aren't genres), " + _examples(list(r["unknown_genres"].items()),
+                                                               lambda x: f"{x[0]!r} ({x[1]} films)")))
+    links, genres = _site_table("title_genres"), _site_table("genres")
+    if links is None:
+        return issues
+    name = "title_genres.parquet"
+    con = _connect()
+    _view(con, "tg", links)
+
+    def rows(sql: str) -> list[tuple]:
+        return con.execute(sql).fetchall()
+
+    dup = rows("SELECT title_id, genre_id FROM tg GROUP BY ALL HAVING count(*) > 1 ORDER BY 1, 2")
+    if dup:
+        issues.append(Issue("error", name, 0, f"{len(dup)} genres appear more than once on a film, "
+                            + _examples(dup, lambda x: f"{x[0]} {x[1]}")))
+    titles = _site_table("titles")
+    if titles is not None:
+        _view(con, "t", titles)
+        orphan = rows("SELECT DISTINCT title_id FROM tg ANTI JOIN t USING (title_id) ORDER BY 1")
+        if orphan:
+            issues.append(Issue("error", name, 0, f"{len(orphan)} title_ids are not in titles, "
+                                + _examples(orphan, lambda x: x[0])))
+    if genres is None:
+        issues.append(Issue("error", name, 0, "genres.parquet is missing"))
+    else:
+        _view(con, "g", genres)
+        missing = rows("SELECT DISTINCT genre_id FROM tg ANTI JOIN g USING (genre_id) ORDER BY 1")
+        if missing:
+            issues.append(Issue("error", "genres.parquet", 0, f"{len(missing)} genres are missing, "
+                                + _examples(missing, lambda x: x[0])))
+        bad = rows("""SELECT genre_id FROM g WHERE genre_id IS NULL OR name IS NULL
+                      UNION ALL SELECT genre_id FROM g GROUP BY 1 HAVING count(*) > 1 ORDER BY 1""")
+        if bad:
+            issues.append(Issue("error", "genres.parquet", 0, f"{len(bad)} genres have no id or name, or repeat, "
+                                + _examples(bad, lambda x: str(x[0]))))
+    con.close()
+    return issues
+
+
 # --- M5: inflation and admissions ----------------------------------------------------
 
 CPI_REPORT = "cpi_report.json"
@@ -973,6 +1025,7 @@ def check_theaters_report() -> list[Issue]:
 
 
 STUDIOS_REPORT = "studios_report.json"
+GENRES_REPORT = "genres_report.json"
 
 
 def check_studios_report() -> list[Issue]:
@@ -1024,6 +1077,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_credits_report,
     check_credits,
     check_companies,
+    check_genres,
     check_cpi_report,
     check_cpi,
     check_ticket_prices,

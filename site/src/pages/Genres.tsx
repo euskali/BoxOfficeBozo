@@ -1,5 +1,5 @@
-import ErrorBox from '../components/ErrorBox'
 import { GenreLink, num } from '../components/Cells'
+import ErrorBox from '../components/ErrorBox'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
 import Pager from '../components/Pager'
@@ -7,6 +7,7 @@ import TableBox from '../components/TableBox'
 import ViewControls, { ControlsSlot } from '../components/ViewControls'
 import { useQuery } from '../db/useQuery'
 import { longDay, MEASURE_LONG, MEASURE_NAMES, measureValue } from '../lib/format'
+import { GENRE_NOTES } from '../lib/genres'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { genreTotals } from '../queries'
 
@@ -26,8 +27,8 @@ export default function Genres() {
     <>
       <PageHead section="Genres" crumbs={[{ label: 'Genres' }]} title="Top genres, as of any date">
         <p>
-          Totals for each genre, as of the date selected. A film counts in full for each of its genres, and its
-          whole total counts, as on the all-time chart.
+          Totals for each genre, as of the date selected, by Box Office Mojo&rsquo;s genres. A film counts in full
+          for each of its genres, and its whole total counts, as on the all-time chart.
         </p>
       </PageHead>
 
@@ -85,6 +86,7 @@ export default function Genres() {
               <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(p) => link({ page: p === 1 ? null : p })} />
             </>
           )}
+          <pre className="notes">{GENRE_NOTES}</pre>
         </>
       )}
     </>

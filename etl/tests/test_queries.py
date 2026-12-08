@@ -442,15 +442,16 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
-    from boffo_etl import cume, studios, trade_lists
+    from boffo_etl import cume, genres, studios, trade_lists
     from boffo_etl.sources import blank_check, credits, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
-                             "companies", "title_companies"}
+                             "companies", "title_companies", "genres", "title_genres"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
-                         ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA)):
+                         ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA),
+                         ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
