@@ -4,6 +4,7 @@ network). The pages are synthetic (``bom_html``); the films and figures are inve
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import date
 
@@ -21,6 +22,7 @@ from boffo_etl.sources.bom_pages import ChartRow
 
 PLAIN = "http://www.boxofficemojo.com:80/weekend/chart/?yr={y}&wknd={w:02d}&p=.htm"
 VIEW = "http://www.boxofficemojo.com/weekend/chart/?view=&yr={y}&wknd={w:02d}&p=.htm"
+HOLIDAY = "http://www.boxofficemojo.com/weekend/chart/?view=&yr={y}&wknd={w:02d}a&p=.htm"
 
 
 def snap(day: str, key: str, rank: int, gross: int, theaters: int | None, total: int | None = None) -> dict:
@@ -46,6 +48,9 @@ SNAPS = [
     snap("1985-06-16", "testbig", 1, 3_000_000, None),
     # 1986-05-26, a Monday (a four-day holiday chart), 1986-21: only the view= form was archived.
     snap("1986-05-26", "testholiday", 1, 12_000_000, None),
+    # 1987-05-25, a Monday, 1987-21: the week's own URL has a three-day chart with no films on it,
+    # and the four-day chart is week 21a.
+    snap("1987-05-25", "testmemorial", 1, 9_000_000, None),
     # 2005-03-06, 2005-10: a capture the next day (Sunday estimates) and one after the actuals.
     snap("2005-03-06", "testnew05", 1, 20_000_000, None),
     # 2005-03-13, 2005-11: a film no capture lists.
@@ -55,10 +60,11 @@ SNAPS = [
     snap("2005-03-20", "testnew05", 1, 7_000_000, None, 38_000_000),
 ]
 CHARTS = [(1985, 21, "1985-05-26"), (1985, 22, "1985-06-02"), (1985, 23, "1985-06-09"), (1985, 24, "1985-06-16"),
-          (1986, 21, "1986-05-26"), (2005, 10, "2005-03-06"), (2005, 11, "2005-03-13"), (2005, 12, "2005-03-20")]
+          (1986, 21, "1986-05-26"), (1987, 21, "1987-05-25"), (2005, 10, "2005-03-06"), (2005, 11, "2005-03-13"),
+          (2005, 12, "2005-03-20")]
 TITLES = {"testbig": "Test Big", "testmid": "Test Mid", "testsmall": "Test Small", "testoff": "Test Off",
           "testrenamed": "Test Renamed", "testlate": "Test Late", "testholiday": "Test Holiday",
-          "testnew05": "Test New", "testghost": "Test Ghost"}
+          "testmemorial": "Test Memorial", "testnew05": "Test New", "testghost": "Test Ghost"}
 
 
 def row(rank: int, legacy: str, gross: int, theaters: int | None, title: str | None = None) -> dict:
@@ -89,6 +95,9 @@ def archive() -> FakeArchive:
         row(1, "testmid", 700_000, 820)]))
     fa.add_wayback(VIEW.format(y=1986, w=21), "20170301000000", old_weekend_page("May 23-26, 1986", [
         row(1, "testholiday", 12_000_000, 2_222)]))
+    fa.add_wayback(PLAIN.format(y=1987, w=21), "20050101000000", old_weekend_page("May 22-24, 1987", []))
+    fa.add_wayback(HOLIDAY.format(y=1987, w=21), "20160101000000", old_weekend_page("May 22-25, 1987", [
+        row(1, "testmemorial", 9_000_000, 2_468)]))
     fa.add_wayback(PLAIN.format(y=2005, w=10), "20050307000000", old_weekend_page("March 4-6, 2005", [
         row(1, "testnew05", 19_000_000, 3_000)], estimates=True))
     fa.add_wayback(PLAIN.format(y=2005, w=10), "20050320000000", old_weekend_page("March 4-6, 2005", [
@@ -135,6 +144,7 @@ def test_fills_missing_counts_from_the_archived_charts(setup):
         ("1985-06-02", "legacy:testrenamed"): (1_100, "tier 0"),
         ("1985-06-02", "legacy:testlate"): (1_050, "id"),  # from the older capture
         ("1986-05-26", "legacy:testholiday"): (2_222, "id"),
+        ("1987-05-25", "legacy:testmemorial"): (2_468, "id"),  # from the week's "a" chart
         ("2005-03-06", "legacy:testnew05"): (3_012, "id"),  # the actuals, not the estimates
         ("2005-03-13", "legacy:testnew05"): (3_100, "id"),
     }
@@ -143,32 +153,39 @@ def test_fills_missing_counts_from_the_archived_charts(setup):
     assert fills[("1985-06-02", "legacy:testlate")]["capture_url"].startswith("https://web.archive.org/web/20040101")
     assert fills[("1986-05-26", "legacy:testholiday")]["capture_url"] == (
         "https://web.archive.org/web/20170301000000/" + VIEW.format(y=1986, w=21))
+    assert fills[("1987-05-25", "legacy:testmemorial")]["capture_url"] == (
+        "https://web.archive.org/web/20160101000000/" + HOLIDAY.format(y=1987, w=21))
 
     weekends = weekends_csv()
     assert {d: w["status"] for d, w in weekends.items()} == {
         "1985-05-26": "complete", "1985-06-02": "complete", "1985-06-09": "nothing_missing",
-        "1985-06-16": "no_capture", "1986-05-26": "complete", "2005-03-06": "complete", "2005-03-13": "partial",
-        "2005-03-20": "no_page"}
+        "1985-06-16": "no_capture", "1986-05-26": "complete", "1987-05-25": "complete", "2005-03-06": "complete",
+        "2005-03-13": "partial", "2005-03-20": "no_page"}
     assert (weekends["1985-05-26"]["charts"], weekends["1985-05-26"]["missing"], weekends["1985-05-26"]["filled"],
             weekends["1985-05-26"]["none_on_chart"]) == ("1985-21", "2", "1", "1")
     assert "chart covers 1985-06-07 to 1985-06-09" in weekends["1985-05-26"]["notes"]
     assert weekends["1985-06-02"]["captures_read"] == "2"
+    assert "20050101000000: chart lists no films" in weekends["1987-05-25"]["notes"]
+    assert weekends["1987-05-25"]["captures_read"] == "1"
     assert weekends["2005-03-13"]["unmatched"] == "1"
 
     # One CDX query per URL form, week and decade, and only for weekends with a count missing; the
-    # view= form only where the plain one didn't finish. Sunday estimates and the chart's sorted
-    # views and later redirects are never read.
+    # view= form only where the plain one didn't finish, and the "a" week only for a weekend running
+    # past Sunday that neither finished. Sunday estimates and the chart's sorted views and later
+    # redirects are never read.
     cdx = [u for u in fa.requests if "/cdx/" in u]
-    assert len(cdx) == 10 and len(set(cdx)) == 10
+    assert len(cdx) == 11 and len(set(cdx)) == 11
     assert not any("wknd%3D23" in u for u in cdx)
-    assert sum("view%3D" in u for u in cdx) == 4  # 1985-24, 1986-21, 2005-11, 2005-12
+    assert sum("view%3D" in u for u in cdx) == 5  # 1985-24, 1986-21 (and 1987-21), 2005-11, 2005-12, 1987-21a
+    holiday = [u for u in cdx if re.search(r"wknd%3D\d\da", u)]
+    assert len(holiday) == 1 and "wknd%3D21a%26yr%3D198" in holiday[0]
     pages = [u for u in fa.requests if "id_/" in u]
     assert not any("20050307" in u or "sort=" in u or "/20200101" in u for u in pages)
 
     report = json.loads((paths.data_build() / th.REPORT).read_text(encoding="utf-8"))
-    assert (report["rows_missing"], report["filled"], report["none_on_chart"], report["unsettled"]) == (11, 7, 1, 3)
+    assert (report["rows_missing"], report["filled"], report["none_on_chart"], report["unsettled"]) == (12, 8, 1, 3)
     assert report["complete"] is True and report["stopped"] is None
-    assert report["matches"] == {"id": 7, "tier 0": 1}
+    assert report["matches"] == {"id": 8, "tier 0": 1}
     assert (report["stat695_checked"], report["disagreements"]) == (2, 1)
     assert report["disagreement_examples"][0]["release_id"] == "legacy:testoff"
     assert report["fills_under_1000"] == 0 and report["gross_differs"] == 0
@@ -182,7 +199,7 @@ def test_fills_missing_counts_from_the_archived_charts(setup):
     th.run(Fetcher(httpx.Client(transport=httpx.MockTransport(fa)), min_interval=0, sleep=lambda s: None),
            log=lambda *a: None)
     assert len(fa.requests) == before
-    assert pl.read_parquet(paths.data_build() / th.FILLS).height == 8
+    assert pl.read_parquet(paths.data_build() / th.FILLS).height == 9
 
 
 def test_out_of_time_leaves_the_rest_for_the_next_pass(setup):
@@ -190,16 +207,16 @@ def test_out_of_time_leaves_the_rest_for_the_next_pass(setup):
     th.run(fetcher, deadline=time.monotonic() - 1, log=lambda *a: None)
     assert fa.requests == []
     report = json.loads((paths.data_build() / th.REPORT).read_text(encoding="utf-8"))
-    assert report["statuses"] == {"not_fetched": 7, "nothing_missing": 1}
+    assert report["statuses"] == {"not_fetched": 8, "nothing_missing": 1}
     assert report["complete"] is False and report["stopped"] == "time budget"
     assert report["first_unfetched"] == "1985-05-26"
     assert pl.read_parquet(paths.data_build() / th.FILLS).height == 0
     assert [r for r in fetch_status.unfinished() if r.startswith("theaters")] == [
-        "theaters: 7 weekend charts not read yet for theater counts, first 1985-05-26 (time budget)"]
+        "theaters: 8 weekend charts not read yet for theater counts, first 1985-05-26 (time budget)"]
     # The next pass, with time, reads them all.
     th.run(fetcher, log=lambda *a: None)
     report = json.loads((paths.data_build() / th.REPORT).read_text(encoding="utf-8"))
-    assert report["complete"] is True and report["filled"] == 7
+    assert report["complete"] is True and report["filled"] == 8
 
 
 def test_a_busy_archive_is_tried_again_next_pass(setup):
@@ -207,7 +224,7 @@ def test_a_busy_archive_is_tried_again_next_pass(setup):
     fa.fail.append("/cdx/")
     th.run(fetcher, log=lambda *a: None)
     report = json.loads((paths.data_build() / th.REPORT).read_text(encoding="utf-8"))
-    assert report["statuses"] == {"error": 7, "nothing_missing": 1} and report["complete"] is False
+    assert report["statuses"] == {"error": 8, "nothing_missing": 1} and report["complete"] is False
 
 
 def test_offline_with_nothing_cached_is_skipped(setup, monkeypatch):
@@ -241,6 +258,10 @@ def test_parse_label_takes_only_the_chart_itself():
                           {"p", "view", "wknd", "yr"}) is None
     assert th.parse_label("http://www.boxofficemojo.com/weekend/chart/?yr=1997&wknd=x&p=.htm",
                           {"p", "wknd", "yr"}) is None
+    # A holiday's own chart, week "NNa": only the forms that ask for it take it.
+    assert th.parse_label(HOLIDAY.format(y=1983, w=26), {"p", "view", "wknd", "yr"}) is None
+    assert th.parse_label(HOLIDAY.format(y=1983, w=26), {"p", "view", "wknd", "yr"}, "a") == (1983, 26)
+    assert th.parse_label(VIEW.format(y=1983, w=26), {"p", "view", "wknd", "yr"}, "a") is None
 
 
 def test_apply_fills_stat695_rows_only():
@@ -277,4 +298,4 @@ def test_checks_flag_weekends_left_without_counts(setup, capsys):
     assert "3 weekends of 1982-2016 still lack theater counts" in text
     assert "2005-03-13 partial (1 unsettled: Test Ghost)" in text
     assert "1 of stat695data's own theater counts differ" in text and "legacy:testoff 1985-05-26: 400 vs 401" in text
-    assert "7 of 11 missing theater counts filled" in capsys.readouterr().out
+    assert "8 of 12 missing theater counts filled" in capsys.readouterr().out
