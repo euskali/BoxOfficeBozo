@@ -22,6 +22,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
          "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
          "company_films", "film_companies", "genre_totals", "genre", "genre_films", "film_genres",
+         "franchise_totals", "franchise", "franchise_films", "film_franchises",
          "record_entries", "records", "film_records", "theater_gaps")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
@@ -463,12 +464,15 @@ def test_optional_tables_match_the_builds_schemas(con, tmp_path):
     from boffo_etl.sources import blank_check, credits, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
-                             "companies", "title_companies", "genres", "title_genres"}
+                             "companies", "title_companies", "genres", "title_genres", "franchises",
+                             "title_franchises"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
                          ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA),
-                         ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA)):
+                         ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA),
+                         ("franchises", credits.FRANCHISES_SCHEMA),
+                         ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -778,6 +782,60 @@ def test_a_films_genres(con):
         ("G1", "Test Comedy"), ("G2", "Test Drama")]
     assert [(r["genre_id"], r["name"]) for r in queries.film_genres(con, "test_foxtrot")] == [("G3", None)]
     assert queries.film_genres(con, "test_charlie") == []
+
+
+# --- franchises -------------------------------------------------------------------------------
+
+def test_franchise_totals_rank_franchises_once_two_films_have_a_total(con):
+    def board(day, measure="nominal"):
+        return [(r["rank"], r["franchise_id"], r["name"], r["value"], r["films"], r["peers"])
+                for r in queries.franchise_totals(con, day, measure)]
+    assert board("1982-01-01") == []  # echo alone is a film, not a franchise
+    assert board("1990-01-07") == [(1, "F1", "Test Saga", 350, 2, 1)]  # F2 has alpha alone
+    assert board("1991-01-13") == [(1, "F2", "Test Duology", 700, 2, 2), (2, "F1", "Test Saga", 550, 2, 2)]
+    # alpha counts in full for both of its franchises.
+    assert board("1995-06-04") == [(1, "F1", "Test Saga", 1550, 3, 3), (2, "F2", "Test Duology", 700, 2, 3),
+                                   (3, "F4", None, 420, 2, 3)]
+    # In CPI dollars foxtrot has no value, so F4 has one film there and isn't ranked.
+    assert [(r["franchise_id"], r["value"], r["films"]) for r in queries.franchise_totals(con, "1995-06-04", "cpi")] == [
+        ("F1", pytest.approx(1750.0), 3), ("F2", pytest.approx(810.0), 2)]
+    assert [(r["franchise_id"], r["first_year"], r["last_year"], r["shared_name"], r["same_years"])
+            for r in queries.franchise_totals(con, "1995-06-04", "nominal")] == [
+        ("F1", 1975, 1995, True, False), ("F2", 1990, 1991, False, False), ("F4", 1991, 1993, False, False)]
+    assert queries.franchise_rank(con, "F2", "1995-06-04", "nominal")["rank"] == 2
+    assert queries.franchise_rank(con, "F4", "1995-06-04", "cpi") is None
+    assert queries.franchise_rank(con, "F3", "1995-06-04", "nominal") is None
+    assert [r["franchise_id"] for r in queries.franchise_totals(con, "1995-06-04", "nominal", limit=1, offset=2)] == [
+        "F4"]
+
+
+def test_franchise_and_its_films_on_a_date(con):
+    assert [(r["franchise_id"], r["name"], r["also"], r["films"], r["first_year"], r["last_year"], r["shared_name"],
+             r["same_years"]) for r in queries.franchise(con, "F1")] == [
+        ("F1", "Test Saga", "F9", 3, 1975, 1995, True, False),  # then its namesakes
+        ("F3", "Test Saga", None, 2, 1996, 1997, True, True), ("F5", "Test Saga", None, 2, 1996, 1997, True, True)]
+    assert [r["franchise_id"] for r in queries.franchise(con, "F5")] == ["F5", "F1", "F3"]
+    assert [(r["franchise_id"], r["shared_name"]) for r in queries.franchise(con, "F4")] == [("F4", False)]
+    assert queries.franchise(con, "F9") == []  # folded into F1: only its also column names it
+    rows = queries.franchise_films(con, "F1", "1995-06-04", "nominal")
+    assert [(r["rank"], r["title_id"], r["value"], r["baseline"], r["baseline_is_rental"], r["matching"])
+            for r in rows] == [(1, "test_delta", 1000, False, None, 3), (2, "test_alpha", 300, False, None, 3),
+                               (3, "test_echo", 250, True, True, 3)]
+    assert [(r["title_id"], r["value"]) for r in queries.franchise_films(con, "F2", "1990-01-07", "nominal")] == [
+        ("test_alpha", 100)]
+    assert queries.franchise_films(con, "F3", "1995-06-04", "nominal") == []
+    assert [r["title_id"] for r in queries.franchise_films(con, "F1", "1995-06-04", "nominal", limit=1, offset=1)] == [
+        "test_alpha"]
+
+
+def test_a_films_franchises_biggest_first(con):
+    assert [(r["franchise_id"], r["name"], r["films"]) for r in queries.film_franchises(con, "test_alpha")] == [
+        ("F1", "Test Saga", 3), ("F2", "Test Duology", 2)]
+    assert [(r["franchise_id"], r["name"]) for r in queries.film_franchises(con, "test_charlie")] == [("F4", None)]
+    assert [(r["franchise_id"], r["first_year"], r["last_year"], r["shared_name"], r["same_years"])
+            for r in queries.film_franchises(con, "test_golf")] == [
+        ("F3", 1996, 1997, True, True), ("F5", 1996, 1997, True, True)]
+    assert queries.film_franchises(con, "bb_india") == []
 
 
 def test_the_chart_and_film_pages_get_each_distributors_studio(con):

@@ -323,6 +323,19 @@ SCHEMAS: dict[str, Schema] = {
             (_distributor_groups,),
         ),
         Schema(
+            # Wikidata items that films point at as their series (P179) or media franchise
+            # (P8345) but that aren't a franchise here (boffo_etl/sources/credits.py,
+            # franchise_groups): a studio's whole catalogue, a period, the MCU's phases and sagas.
+            # The films still count for any franchise above the item.
+            "franchise_exclusions.csv",
+            ("franchise_id", "name", "reason", "source", "source_url", "notes"),
+            ("franchise_id", "name", "reason", "source", "source_url"),
+            {c: "str" for c in ("franchise_id", "name", "reason", "source", "source_url", "notes")},
+            lambda r: (r["franchise_id"].strip(),),
+            "franchise_id",
+            (_pattern("franchise_id", QID_RE, optional=False), _check_source, _check_source_url),
+        ),
+        Schema(
             "title_groups.csv",
             ("source_key", "title_id", "release_label", "source", "source_url", "notes"),
             ("source_key", "title_id", "source"),

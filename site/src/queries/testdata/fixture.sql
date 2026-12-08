@@ -56,6 +56,15 @@
 -- has bravo, delta and echo; G3 (no name) has foxtrot; G4 "Test Western" has golf alone (1996, never
 -- charted); charlie has none. So the genre totals are the company totals above: G1 as C1, G2 as C2,
 -- G3 as C3, and G4 has none.
+-- Franchises (title_franchises): F1 "Test Saga" is echo, alpha and delta (and is Wikidata's F9 too);
+-- F2 "Test Duology" is alpha and bravo; F4 (no name) is charlie and foxtrot. Namesakes, never
+-- charted: F3 and F5 "Test Saga" are golf and hotel (both 1996-1997, so only their IDs differ;
+-- F1's are 1975-1995). A franchise is ranked once two of its films have a total.
+--   1982-01-01  none (F1 has echo alone)
+--   1990-01-07  F1 350 (echo and alpha); F2 has alpha alone     [F1 1]
+--   1991-01-13  F2 700, F1 550; F4 has charlie alone            [F2 1, F1 2]
+--   1995-06-04  F1 1550 (1750 CPI dollars), 3 films             [F1 1, F2 2, F4 3]
+--               F2 700 (810); F4 420 (charlie alone in CPI dollars, so unranked there)
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -262,3 +271,14 @@ CREATE TABLE title_genres (title_id VARCHAR, genre_id VARCHAR);
 INSERT INTO title_genres VALUES
     ('test_alpha', 'G1'), ('test_bravo', 'G1'), ('test_bravo', 'G2'), ('test_delta', 'G2'),
     ('test_echo', 'G2'), ('test_foxtrot', 'G3'), ('test_golf', 'G4');
+
+CREATE TABLE franchises (franchise_id VARCHAR, name VARCHAR, also VARCHAR);
+INSERT INTO franchises VALUES
+    ('F1', 'Test Saga', 'F9'), ('F2', 'Test Duology', NULL), ('F3', 'Test Saga', NULL), ('F4', NULL, NULL),
+    ('F5', 'Test Saga', NULL);
+
+CREATE TABLE title_franchises (title_id VARCHAR, franchise_id VARCHAR);
+INSERT INTO title_franchises VALUES
+    ('test_echo', 'F1'), ('test_alpha', 'F1'), ('test_delta', 'F1'), ('test_alpha', 'F2'), ('test_bravo', 'F2'),
+    ('test_charlie', 'F4'), ('test_foxtrot', 'F4'), ('test_golf', 'F3'), ('test_hotel', 'F3'), ('test_golf', 'F5'),
+    ('test_hotel', 'F5');

@@ -1,12 +1,13 @@
 {
   "_comment": [
     "Tables the site and the query tests can do without: when a build hasn't published one (the wiki,",
-    "TMDB, the archived worldwide charts or the production companies couldn't be read yet, or the data",
-    "predates them), it's created empty with these columns, so the pages that read it still work.",
+    "TMDB, the archived worldwide charts, the production companies or the franchises couldn't be read yet,",
+    "or the data predates them), it's created empty with these columns, so the pages that read it still work.",
     "etl/tests/test_queries.py checks them against the build's schemas (boffo_etl.sources.blank_check.SCHEMA,",
     "boffo_etl.sources.tmdb.SCHEMA, boffo_etl.sources.worldwide.SCHEMA, boffo_etl.trade_lists.SCHEMA,",
     "boffo_etl.cume.RELEASE_CUME_SCHEMA, boffo_etl.studios.SCHEMA, boffo_etl.sources.credits'",
-    "COMPANIES_SCHEMA and TITLE_COMPANIES_SCHEMA, and boffo_etl.genres' SCHEMA and TITLE_GENRES_SCHEMA)."
+    "COMPANIES_SCHEMA, TITLE_COMPANIES_SCHEMA, FRANCHISES_SCHEMA and TITLE_FRANCHISES_SCHEMA, and boffo_etl.genres'",
+    "SCHEMA and TITLE_GENRES_SCHEMA)."
   ],
   "tables": {
     "blank_check": "CREATE TABLE blank_check (title_id VARCHAR, wiki_title VARCHAR, note VARCHAR, year INTEGER, episode VARCHAR, episode_no INTEGER, feed VARCHAR, series VARCHAR, page VARCHAR, rating VARCHAR, runtime_minutes INTEGER, match_method VARCHAR)",
@@ -18,6 +19,8 @@
     "companies": "CREATE TABLE companies (company_id VARCHAR, name VARCHAR)",
     "title_companies": "CREATE TABLE title_companies (title_id VARCHAR, company_id VARCHAR)",
     "genres": "CREATE TABLE genres (genre_id VARCHAR, name VARCHAR)",
-    "title_genres": "CREATE TABLE title_genres (title_id VARCHAR, genre_id VARCHAR)"
+    "title_genres": "CREATE TABLE title_genres (title_id VARCHAR, genre_id VARCHAR)",
+    "franchises": "CREATE TABLE franchises (franchise_id VARCHAR, name VARCHAR, also VARCHAR)",
+    "title_franchises": "CREATE TABLE title_franchises (title_id VARCHAR, franchise_id VARCHAR)"
   }
 }

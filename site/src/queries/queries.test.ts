@@ -28,12 +28,17 @@ import {
   film,
   filmCompanies,
   filmCredits,
+  filmFranchises,
   filmGenres,
   filmography,
   filmRankTimeline,
   filmReleases,
   filmTradeLists,
   filmWeekends,
+  franchise,
+  franchiseFilms,
+  franchiseRank,
+  franchiseTotals,
   game,
   genre,
   genreFilms,
@@ -646,6 +651,45 @@ describe('genres', () => {
       ['G2', 'Test Drama'],
     ])
     expect(run(filmGenres({ titleId: 'test_charlie' }))).toEqual([])
+  })
+})
+
+describe('franchises', () => {
+  it('ranks a franchise once two of its films have a total, a film in full for each franchise', () => {
+    const board = (asOf: string, measure: 'nominal' | 'cpi' | 'admissions' = 'nominal') =>
+      pick(run(franchiseTotals({ asOf, measure })), 'rank', 'franchise_id', 'name', 'value', 'films', 'peers')
+    expect(board('1982-01-01')).toEqual([])
+    expect(board('1990-01-07')).toEqual([[1, 'F1', 'Test Saga', 350, 2, 1]])
+    expect(board('1995-06-04')).toEqual([
+      [1, 'F1', 'Test Saga', 1550, 3, 3],
+      [2, 'F2', 'Test Duology', 700, 2, 3],
+      [3, 'F4', null, 420, 2, 3],
+    ])
+    expect(board('1995-06-04', 'cpi').map((r) => r[1])).toEqual(['F1', 'F2'])
+    expect(pick(run(franchiseRank({ franchiseId: 'F2', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'peers')).toEqual([[2, 3]])
+  })
+
+  it('gives a franchise, its films on a date, and a film’s franchises', () => {
+    expect(
+      pick(run(franchise({ franchiseId: 'F1' })), 'franchise_id', 'also', 'films', 'first_year', 'last_year', 'shared_name', 'same_years'),
+    ).toEqual([
+      ['F1', 'F9', 3, 1975, 1995, true, false],
+      ['F3', null, 2, 1996, 1997, true, true],
+      ['F5', null, 2, 1996, 1997, true, true],
+    ])
+    expect(run(franchise({ franchiseId: 'F9' }))).toEqual([])
+    expect(
+      pick(run(franchiseFilms({ franchiseId: 'F1', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'title_id', 'value', 'baseline', 'matching'),
+    ).toEqual([
+      [1, 'test_delta', 1000, false, 3],
+      [2, 'test_alpha', 300, false, 3],
+      [3, 'test_echo', 250, true, 3],
+    ])
+    expect(pick(run(filmFranchises({ titleId: 'test_alpha' })), 'franchise_id', 'name', 'films')).toEqual([
+      ['F1', 'Test Saga', 3],
+      ['F2', 'Test Duology', 2],
+    ])
+    expect(run(filmFranchises({ titleId: 'bb_india' }))).toEqual([])
   })
 })
 

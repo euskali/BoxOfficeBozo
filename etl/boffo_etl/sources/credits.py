@@ -1,4 +1,4 @@
-"""M4: directors, cast, production companies and MPA ratings of the matched films, from Wikidata
+"""M4: directors, cast, production companies, franchises and MPA ratings of the matched films, from Wikidata
 (CC0), the cast billed in the order of their Wikipedia articles' Starring lists.
 
 For every title with a Wikidata item (``titles.parquet``), highest-grossing first:
@@ -17,6 +17,11 @@ For every title with a Wikidata item (``titles.parquet``), highest-grossing firs
   production company (P272) statements that aren't deprecated, with the
   company's English label (else ``mul``). They need no order, so they come
   from QLever, not the API.
+* **Franchises**, from QLever, 200 films a query: each film's series (P179) and
+  media franchise (P8345) statements that aren't deprecated, and every series
+  or franchise those belong to in turn (the same two properties, any depth),
+  with English (else ``mul``) labels and whether the item is a Wikimedia list.
+  ``franchise_groups`` turns them into franchises: see there.
 * **MPA ratings**, from QLever, 200 films a query: each film's MPA film rating
   (P1657) statements that aren't deprecated. A film's rating is its preferred
   statements' if it has any, else its normal ones', when they all name the same
@@ -48,8 +53,8 @@ the actor. Deprecated statements and unknown values are skipped. A Starring
 name that matches no cast member is left out (it has no Wikidata item here).
 Directors have no billing.
 
-Writes ``people.parquet``, ``credits.parquet``, ``companies.parquet`` and
-``title_companies.parquet`` to ``site/public/data/``, fills ratings into ``titles.parquet``
+Writes ``people.parquet``, ``credits.parquet``, ``companies.parquet``, ``title_companies.parquet``,
+``franchises.parquet`` and ``title_franchises.parquet`` to ``site/public/data/``, fills ratings into ``titles.parquet``
 there, and writes ``credits_report.json`` to ``data/build/``.
 """
 
@@ -79,11 +84,12 @@ PEOPLE_BATCH = 200  # films a QLever people query: ~8 s and a ~4 kB URL for the 
 WIKIPEDIA_BATCH = 50  # titles a query without bot rights: ~0.5 MB of lead sections for 50 big films (Dec 2026)
 COMPANIES_BATCH = 200  # films a QLever companies query: a ~4 kB URL, like the people query's
 RATINGS_BATCH = 200  # films a QLever ratings query, the same
-CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS, WIKIPEDIA = (
-    "claims", "claims-legacy", "people", "companies", "ratings", "wikipedia")
-QLEVER_KINDS = (PEOPLE, COMPANIES, RATINGS)
+FRANCHISES_BATCH = 200  # films a QLever franchises query, the same
+CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS, FRANCHISES, WIKIPEDIA = (
+    "claims", "claims-legacy", "people", "companies", "ratings", "franchises", "wikipedia")
+QLEVER_KINDS = (PEOPLE, COMPANIES, RATINGS, FRANCHISES)
 # A batch's claims come first: they name its articles.
-KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, COMPANIES: 2, RATINGS: 3, WIKIPEDIA: 4}
+KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, COMPANIES: 2, RATINGS: 3, FRANCHISES: 4, WIKIPEDIA: 5}
 DIRECTOR, ACTOR = "director", "actor"
 PROPS = ("P57", "P161", "P725")
 ORDINAL = "P1545"
@@ -138,6 +144,26 @@ RATINGS_QUERY = """SELECT ?film ?rating ?rank WHERE {{
 # are on 7,000 films; any other value is ignored). X, GP, M and M/PG are the old ratings.
 MPA_RATINGS = {"Q18665330": "G", "Q18665334": "PG", "Q18665339": "PG-13", "Q18665344": "R", "Q18665349": "NC-17",
                "Q47274658": "X", "Q29841078": "GP", "Q29841070": "M", "Q50321114": "M/PG"}
+# A film's series and franchises, and theirs, to any depth: Avengers: Endgame is in the Avengers
+# series, which is in the Marvel Cinematic Universe. Only the film's own statements are ranked
+# (deprecated ones skipped); the series' own links are their best-ranked (wdt:).
+FRANCHISES_QUERY = """SELECT ?film ?franchise (GROUP_CONCAT(DISTINCT ?en; separator="|") AS ?labelEn)
+  (GROUP_CONCAT(DISTINCT ?mul; separator="|") AS ?labelMul) (MAX(?l) AS ?list)
+WHERE {{
+  VALUES ?film {{ {values} }}
+  {{ ?film p:P179 ?st . ?st ps:P179 ?s . }} UNION {{ ?film p:P8345 ?st . ?st ps:P8345 ?s . }}
+  ?st wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank)
+  ?s (wdt:P179|wdt:P8345)* ?franchise .
+  FILTER(STRSTARTS(STR(?franchise), "http://www.wikidata.org/entity/Q"))
+  OPTIONAL {{ ?franchise rdfs:label ?en . FILTER(LANG(?en) = "en") }}
+  OPTIONAL {{ ?franchise rdfs:label ?mul . FILTER(LANG(?mul) = "mul") }}
+  OPTIONAL {{ ?franchise wdt:P31 wd:Q13406463 . BIND(1 AS ?l) }}
+}}
+GROUP BY ?film ?franchise"""
+# Wikidata's "Wikimedia list article": a series statement pointing at one ("list of Pixar films",
+# "BBC's 100 Greatest Films of the 21st Century") puts a film on a list, not in a franchise.
+LIST_ITEM = "Q13406463"
+MIN_FRANCHISE_FILMS = 2  # a franchise needs two films here: one film is just that film
 PREFERRED = "http://wikiba.se/ontology#PreferredRank"
 # titles.mpaa values that aren't a rating, so Wikidata's may fill them.
 NO_RATING = ["Unknown", "Not Yet Rated"]
@@ -148,6 +174,9 @@ CREDITS_SCHEMA = {"title_id": pl.String, "person_id": pl.String, "role": pl.Stri
 PEOPLE_SCHEMA = {"person_id": pl.String, "imdb_id": pl.String, "name": pl.String}
 COMPANIES_SCHEMA = {"company_id": pl.String, "name": pl.String}
 TITLE_COMPANIES_SCHEMA = {"title_id": pl.String, "company_id": pl.String}
+# also: the other Wikidata items folded into this franchise (franchise_groups), space-separated.
+FRANCHISES_SCHEMA = {"franchise_id": pl.String, "name": pl.String, "also": pl.String}
+TITLE_FRANCHISES_SCHEMA = {"title_id": pl.String, "franchise_id": pl.String}
 
 
 # --- requests ------------------------------------------------------------------
@@ -204,6 +233,14 @@ def ratings_query(qids: list[str], stamp: str) -> str:
 
 def ratings_url(qids: list[str], stamp: str) -> str:
     return wd.query_url(ratings_query(qids, stamp))
+
+
+def franchises_query(qids: list[str], stamp: str) -> str:
+    return _film_query(FRANCHISES, FRANCHISES_QUERY, qids, stamp)
+
+
+def franchises_url(qids: list[str], stamp: str) -> str:
+    return wd.query_url(franchises_query(qids, stamp))
 
 
 def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
@@ -318,6 +355,31 @@ def parse_companies(rows: list[dict[str, str]]) -> tuple[dict[str, list[str]], d
         if names.get(cid) is None:
             names[cid] = labels[0] if labels else None
     return films, names
+
+
+def parse_franchises(rows: list[dict[str, str]]
+                     ) -> tuple[dict[str, list[str]], dict[str, str | None], set[str]]:
+    """QLever rows -> (film id -> its series and franchises, every level up; item id -> name;
+    the items that are Wikimedia lists). Names as for people: English label, else mul."""
+    films: dict[str, list[str]] = {}
+    names: dict[str, str | None] = {}
+    lists: set[str] = set()
+    for r in rows:
+        film, item = r.get("film", ""), r.get("franchise", "")
+        if not film.startswith(ENTITY + "Q") or not item.startswith(ENTITY + "Q"):
+            continue
+        fid, iid = film.removeprefix(ENTITY), item.removeprefix(ENTITY)
+        if not QID_RE.match(fid) or not QID_RE.match(iid):
+            continue
+        labels = [v for key in ("labelEn", "labelMul") for v in sorted(_split(r.get(key))) if not QID_RE.match(v)]
+        films.setdefault(fid, [])
+        if iid not in films[fid]:
+            films[fid].append(iid)
+        if names.get(iid) is None:
+            names[iid] = labels[0] if labels else None
+        if (r.get("list") or "").strip() not in ("", "0"):
+            lists.add(iid)
+    return films, names, lists
 
 
 def parse_ratings(rows: list[dict[str, str]]) -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -596,7 +658,7 @@ def film_credits(title_id: str, rec: dict, starring: list[tuple[str, str]] | Non
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS or WIKIPEDIA
+    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS, FRANCHISES or WIKIPEDIA
     stamp: str
     qids: tuple[str, ...]  # film ids; article titles for WIKIPEDIA
     path: Path
@@ -654,7 +716,7 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
     pages = _covered(entries, WIKIPEDIA, stamp)
     plan = []
     for kind, size in ((CLAIMS, CLAIMS_BATCH), (PEOPLE, PEOPLE_BATCH), (COMPANIES, COMPANIES_BATCH),
-                       (RATINGS, RATINGS_BATCH), (WIKIPEDIA, WIKIPEDIA_BATCH)):
+                       (RATINGS, RATINGS_BATCH), (FRANCHISES, FRANCHISES_BATCH), (WIKIPEDIA, WIKIPEDIA_BATCH)):
         if kind == WIKIPEDIA:
             need = _wikipedia_pending(qids, articles, pages)
         else:
@@ -685,6 +747,8 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
                 fetcher.fetch(companies_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
             elif kind == RATINGS:
                 fetcher.fetch(ratings_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
+            elif kind == FRANCHISES:
+                fetcher.fetch(franchises_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
             else:
                 fetcher.fetch(wikipedia_url(titles, stamp), suffix=".json", validate=validate_wikipedia,
                               reduce=reduce_wikipedia)
@@ -731,10 +795,14 @@ class Credits:
     title_companies: pl.DataFrame
     ratings: dict[str, str]  # title id -> its MPA rating on Wikidata
     report: dict
+    franchises: pl.DataFrame
+    title_franchises: pl.DataFrame
 
 
-def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, log=print) -> Credits:
-    """``films`` biggest first. Raises FetchDisabledError when offline with nothing cached."""
+def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, log=print,
+           exclusions: dict[str, str] | None = None) -> Credits:
+    """``films`` biggest first; ``exclusions``: franchise item -> why it isn't one
+    (data/manual/franchise_exclusions.csv). Raises FetchDisabledError when offline with nothing cached."""
     stamp = wd.stamp_of(today)
     wanted = list(dict.fromkeys(f.qid for f in films))
     stats = fetch_month(fetcher, wanted, stamp, deadline, log)
@@ -749,6 +817,9 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     company_names: dict[str, str | None] = {}
     film_ratings: dict[str, str | None] = {}  # film -> its MPA rating, from its newest answer
     rating_conflicts: dict[str, list[str]] = {}
+    film_franchises: dict[str, list[str]] = {}  # film -> its series and franchises, from its newest answer
+    franchise_names: dict[str, str | None] = {}
+    list_items: set[str] = set()
     # Oldest month first, and a month's legacy claims before its own: the newest answer wins.
     for e in sorted(entries, key=lambda e: (e.stamp, e.kind == CLAIMS)):
         if e.kind in (CLAIMS, LEGACY_CLAIMS) and wanted_set.intersection(e.qids):
@@ -770,6 +841,12 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
                     rating_conflicts[q] = conflicts[q]
                 else:
                     rating_conflicts.pop(q, None)
+        elif e.kind == FRANCHISES and wanted_set.intersection(e.qids):
+            in_series, names_here, lists_here = parse_franchises(wd.parse_sparql_json(e.path.read_bytes()))
+            for q in e.qids:  # a film the answer has no rows for is in no series
+                film_franchises[q] = in_series.get(q, [])
+            franchise_names.update({i: n for i, n in names_here.items() if n is not None or i not in franchise_names})
+            list_items |= lists_here
         elif e.kind == WIKIPEDIA:
             doc = load_wikipedia(e.path)
             redirects.update(doc["redirects"])
@@ -777,7 +854,8 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     if not claims and stats["stopped"] == "fetching disabled":
         raise FetchDisabledError("Wikidata credits are not cached in data/raw/ (they are fetched in CI)")
 
-    current = set.intersection(*(_covered(entries, k, stamp) for k in (CLAIMS, PEOPLE, COMPANIES, RATINGS)))
+    current = set.intersection(*(_covered(entries, k, stamp) for k in (CLAIMS, PEOPLE, COMPANIES, RATINGS,
+                                                                       FRANCHISES)))
     pending = _wikipedia_pending(wanted, month_articles(entries, stamp), _covered(entries, WIKIPEDIA, stamp))
     complete = wanted_set <= current and not pending
     pruned = prune(entries, stamp) if complete else 0
@@ -837,7 +915,19 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
         "films_disagreeing_examples": [{**_titles_line(f), "ratings": rating_conflicts[f.qid]}
                                        for f in films if f.qid in rating_conflicts][:20],
     }
-    return Credits(people_df, credits, companies_df, title_companies, ratings, report)
+    franchises_df, title_franchises, grouping = franchise_groups(
+        films, film_franchises, franchise_names, list_items, exclusions or {})
+    report["franchises"] = {
+        "films_asked": sum(f.qid in film_franchises for f in films),
+        "films_asked_this_month": sum(f.qid in _covered(entries, FRANCHISES, stamp) for f in films),
+        "films_in_a_franchise": int(title_franchises["title_id"].n_unique()),
+        "links": title_franchises.height,
+        "franchises": franchises_df.height,
+        "franchises_without_name": int(franchises_df["name"].is_null().sum()),
+        "franchises_without_name_examples": franchises_df.filter(pl.col("name").is_null())["franchise_id"].head(20).to_list(),
+        **grouping,
+    }
+    return Credits(people_df, credits, companies_df, title_companies, ratings, report, franchises_df, title_franchises)
 
 
 def fill_ratings(titles: pl.DataFrame, ratings: dict[str, str]) -> tuple[pl.DataFrame, dict]:
@@ -876,6 +966,74 @@ def _companies(films: list[Film], film_companies: dict[str, list[str]], names: d
     ids = sorted(set(title_companies["company_id"].to_list()))
     companies = pl.DataFrame([{"company_id": c, "name": names.get(c)} for c in ids], schema=COMPANIES_SCHEMA)
     return companies, title_companies
+
+
+def franchise_groups(films: list[Film], film_franchises: dict[str, list[str]], names: dict[str, str | None],
+                     lists: set[str], exclusions: dict[str, str]) -> tuple[pl.DataFrame, pl.DataFrame, dict]:
+    """franchises.parquet and title_franchises.parquet from each film's series and franchises (every
+    level up, so Avengers: Endgame counts for the Avengers and for the Marvel Cinematic Universe):
+
+    1. Wikimedia lists and the items in data/manual/franchise_exclusions.csv (a studio's catalogue,
+       the MCU's phases) aren't franchises. The films still count for whatever is above them.
+    2. A franchise needs MIN_FRANCHISE_FILMS films here.
+    3. Of two items with the same name, one whose films are all in the other's is the same franchise
+       (the Star Wars film series and the Star Wars franchise): it's folded into the bigger one.
+    4. Items with exactly the same films are one franchise (Batman in film and Batman), named and
+       identified by the one with the shortest name, then the lowest QID.
+
+    Also returns the report's counts and examples of each rule."""
+    members: dict[str, set[str]] = {}
+    for f in films:
+        for item in film_franchises.get(f.qid, []):
+            members.setdefault(item, set()).add(f.title_id)
+    dropped_lists = sorted(i for i in members if i in lists)
+    excluded = sorted(i for i in members if i in exclusions)
+    kept = {i: t for i, t in members.items()
+            if i not in lists and i not in exclusions and len(t) >= MIN_FRANCHISE_FILMS}
+
+    def qnum(i: str) -> int:
+        return int(i[1:])
+
+    # 3: same name, films all in a bigger namesake's.
+    into: dict[str, str] = {}
+    by_name: dict[str, list[str]] = {}
+    for i in kept:
+        if names.get(i):
+            by_name.setdefault(str(names[i]).casefold(), []).append(i)
+    for same in by_name.values():
+        same.sort(key=lambda i: (-len(kept[i]), qnum(i)))
+        for k, small in enumerate(same):
+            host = next((big for big in same[:k] if big not in into and kept[small] <= kept[big]), None)
+            if host is not None:
+                into[small] = host
+    # 4: the same films.
+    by_films: dict[frozenset[str], list[str]] = {}
+    for i in kept:
+        if i not in into:
+            by_films.setdefault(frozenset(kept[i]), []).append(i)
+    rows, links = [], []
+    for titles, items in by_films.items():
+        items.sort(key=lambda i: (names.get(i) is None, len(names.get(i) or ""), qnum(i)))
+        head, rest = items[0], items[1:]
+        for i in rest:
+            into[i] = head
+        also = sorted([i for i, h in into.items() if h == head or h in rest], key=qnum)
+        rows.append({"franchise_id": head, "name": names.get(head), "also": " ".join(also) or None})
+        links += [{"title_id": t, "franchise_id": head} for t in titles]
+    franchises = pl.DataFrame(rows, schema=FRANCHISES_SCHEMA).sort("franchise_id")
+    title_franchises = pl.DataFrame(links, schema=TITLE_FRANCHISES_SCHEMA).unique().sort("title_id", "franchise_id")
+    label = lambda i: f"{names.get(i) or i} ({i})"  # noqa: E731
+    report = {
+        "lists_dropped": len(dropped_lists),
+        "lists_dropped_examples": [label(i) for i in dropped_lists[:20]],
+        "excluded": len(excluded),
+        "exclusions_not_found": sorted(set(exclusions) - set(members), key=qnum),
+        "too_few_films": sum(1 for i, t in members.items()
+                             if i not in lists and i not in exclusions and len(t) < MIN_FRANCHISE_FILMS),
+        "folded": len(into),
+        "folded_examples": [f"{label(i)} into {label(h)}" for i, h in sorted(into.items(), key=lambda x: qnum(x[0]))][:30],
+    }
+    return franchises, title_franchises, report
 
 
 def _starring_field(title: str | None, pages: dict[str, str | None], redirects: dict[str, str]) -> str | None:
@@ -955,9 +1113,16 @@ def _env_minutes() -> float:
         return DEFAULT_MINUTES
 
 
+def exclusions_from_manual() -> dict[str, str]:
+    """data/manual/franchise_exclusions.csv: franchise item -> why it isn't a franchise."""
+    from ..manual import load_manual
+    return {str(r["franchise_id"]): str(r["reason"]) for r in load_manual("franchise_exclusions.csv")}
+
+
 def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: float | None = None) -> list[Path]:
-    """Build step, after matching: write people.parquet, credits.parquet, companies.parquet and
-    title_companies.parquet, and fill Wikidata's ratings into titles.parquet. ``deadline``
+    """Build step, after matching: write people.parquet, credits.parquet, companies.parquet,
+    title_companies.parquet, franchises.parquet and title_franchises.parquet, and fill Wikidata's
+    ratings into titles.parquet. ``deadline``
     (time.monotonic()) caps this step's own budget, so the whole build fits its job."""
     fetcher = fetcher or default_fetcher
     today = today or datetime.now(timezone.utc).date()
@@ -967,13 +1132,17 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
         print("  credits: no titles are matched to Wikidata items, so there are no credits to build")
         return []
     own = time.monotonic() + _env_minutes() * 60
-    result = ingest(fetcher, films, today, min(own, deadline) if deadline is not None else own)
+    result = ingest(fetcher, films, today, min(own, deadline) if deadline is not None else own,
+                    exclusions=exclusions_from_manual())
     out = [site_dir / "people.parquet", site_dir / "credits.parquet", site_dir / "companies.parquet",
-           site_dir / "title_companies.parquet"]
+           site_dir / "title_companies.parquet", site_dir / "franchises.parquet",
+           site_dir / "title_franchises.parquet"]
     result.people.write_parquet(out[0])
     result.credits.write_parquet(out[1])
     result.companies.write_parquet(out[2])
     result.title_companies.write_parquet(out[3])
+    result.franchises.write_parquet(out[4])
+    result.title_franchises.write_parquet(out[5])
     titles = pl.read_parquet(site_dir / "titles.parquet")
     if "mpaa" in titles.columns:
         filled, result.report["ratings"]["titles"] = fill_ratings(titles, result.ratings)
@@ -992,7 +1161,9 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"member; {r['wikipedia']['films_pending']} films' lists not fetched this month); "
           f"production companies for {r['companies']['films_with_company']} films "
           f"({r['companies']['companies']} companies, {r['companies']['films_asked_this_month']} films asked "
-          f"this month); MPA ratings for {r['ratings']['films_rated']} films"
+          f"this month); {r['franchises']['franchises']} franchises over {r['franchises']['films_in_a_franchise']} "
+          f"films ({r['franchises']['films_asked_this_month']} films asked this month); "
+          f"MPA ratings for {r['ratings']['films_rated']} films"
           + (f", {r['ratings']['titles']['titles_filled']} filling a title's missing rating"
              if "titles" in r["ratings"] else "")
           + f"; {r['network_requests']} requests; fetch {r['fetch']}")

@@ -7,6 +7,8 @@ import Checks from './pages/Checks'
 import Company from './pages/Company'
 import Film from './pages/Film'
 import Films from './pages/Films'
+import Franchise from './pages/Franchise'
+import Franchises from './pages/Franchises'
 import Game from './pages/Game'
 import Genre from './pages/Genre'
 import Genres from './pages/Genres'
@@ -43,6 +45,8 @@ export default function App() {
         <Route path="company/:companyId" element={<Company />} />
         <Route path="genres" element={<Genres />} />
         <Route path="genre/:genreId" element={<Genre />} />
+        <Route path="franchises" element={<Franchises />} />
+        <Route path="franchise/:franchiseId" element={<Franchise />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />

@@ -48,8 +48,8 @@ def infobox(starring: str) -> str:
 
 
 class FakeWikidata:
-    """The Wikidata API (wbgetentities), QLever's people, companies and ratings queries and the
-    Wikipedia API, in memory."""
+    """The Wikidata API (wbgetentities), QLever's people, companies, ratings and franchises queries
+    and the Wikipedia API, in memory."""
 
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
@@ -60,6 +60,9 @@ class FakeWikidata:
         self.produced: dict[str, list[tuple[str, str]]] = {}  # film -> its P272 statements: (company, rank)
         self.companies: dict[str, dict] = {}  # company -> {"en": ..., "mul": ...}
         self.rated: dict[str, list[tuple[str, str]]] = {}  # film -> its P1657 statements: (rating item, rank)
+        self.series: dict[str, list[tuple[str, str]]] = {}  # film -> its P179/P8345 statements: (item, rank)
+        self.parents: dict[str, list[str]] = {}  # series -> the series and franchises it's in (wdt:)
+        self.items: dict[str, dict] = {}  # series -> {"en": ..., "mul": ..., "list": bool}
         self.requests: list[tuple[str, tuple[str, ...]]] = []
         self.down: set[str] = set()
 
@@ -74,6 +77,10 @@ class FakeWikidata:
 
     def company(self, qid, en=None, *, mul=None) -> None:
         self.companies[qid] = {"en": en, "mul": mul}
+
+    def item(self, qid, en=None, *, mul=None, parents=(), is_list=False) -> None:
+        self.items[qid] = {"en": en, "mul": mul, "list": is_list}
+        self.parents[qid] = list(parents)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -110,6 +117,8 @@ class FakeWikidata:
             return self._companies(films)
         if "(ratings " in text.splitlines()[0]:
             return self._ratings(films)
+        if "(franchises " in text.splitlines()[0]:
+            return self._franchises(films)
         self.requests.append(("people", tuple(films)))
         credited = {c["mainsnak"]["datavalue"]["value"]["id"] for f in films for p in cr.PROPS
                     for c in self.entities.get(f, {}).get("claims", {}).get(p, [])
@@ -152,6 +161,31 @@ class FakeWikidata:
         return httpx.Response(200, json={"head": {"vars": ["film", "rating", "rank"]}, "results": {"bindings": rows}},
                               headers={"content-type": "application/sparql-results+json"})
 
+    def _franchises(self, films: list[str]) -> httpx.Response:
+        self.requests.append(("franchises", tuple(films)))
+        rows = []
+        for f in films:
+            seen: list[str] = []
+            todo = [qid for qid, rank in self.series.get(f, []) if rank != "deprecated"]
+            while todo:  # ?s (wdt:P179|wdt:P8345)* ?franchise: the item itself and everything above it
+                qid = todo.pop(0)
+                if qid not in seen:
+                    seen.append(qid)
+                    todo += self.parents.get(qid, [])
+            for qid in seen:
+                it = self.items.get(qid, {})
+                row = {"film": {"type": "uri", "value": E + f}, "franchise": {"type": "uri", "value": E + qid}}
+                for key, var in (("en", "labelEn"), ("mul", "labelMul")):
+                    if it.get(key):
+                        row[var] = {"type": "literal", "value": it[key]}
+                if it.get("list"):
+                    row["list"] = {"type": "literal", "value": "1",
+                                   "datatype": "http://www.w3.org/2001/XMLSchema#int"}
+                rows.append(row)
+        return httpx.Response(200, json={"head": {"vars": ["film", "franchise", "labelEn", "labelMul", "list"]},
+                                         "results": {"bindings": rows}},
+                              headers={"content-type": "application/sparql-results+json"})
+
     def fetcher(self) -> Fetcher:
         return Fetcher(httpx.Client(transport=httpx.MockTransport(self)), min_interval=0, sleep=lambda s: None)
 
@@ -163,6 +197,7 @@ def fake(repo, monkeypatch):
     monkeypatch.setattr(cr, "PEOPLE_BATCH", 3)
     monkeypatch.setattr(cr, "COMPANIES_BATCH", 3)
     monkeypatch.setattr(cr, "RATINGS_BATCH", 3)
+    monkeypatch.setattr(cr, "FRANCHISES_BATCH", 3)
     monkeypatch.setattr(cr, "WIKIPEDIA_BATCH", 2)
     f = FakeWikidata()
     # Jaws: one director, cast in statement order; its sitelink is an old title that redirects.
@@ -208,6 +243,19 @@ def fake(repo, monkeypatch):
     PG, PG13, R, G = "Q18665334", "Q18665339", "Q18665344", "Q18665330"
     f.rated = {"Q6074": [(PG13, "normal"), (R, "deprecated")], "Q134773": [(R, "normal"), (PG13, "preferred")],
                "Q189505": [(PG, "normal"), ("Q43229", "normal")], "Q171048": [(G, "normal"), (PG, "normal")]}
+    # Series (P179) and media franchises (P8345): Force Awakens is in the sequel trilogy and the Star
+    # Wars film series, both in the Star Wars franchise; Toy Story is on a list; Jaws's series has
+    # only a mul label; Forrest Gump's one statement is deprecated.
+    f.series = {"Q6074": [("Q6586871", "normal"), ("Q22092344", "normal"), ("Q462", "normal")],
+                "Q171048": [("Q2316015", "normal"), ("Q2732470", "normal")],
+                "Q189505": [("Q6166233", "normal")], "Q134773": [("Q8888", "deprecated")]}
+    f.item("Q462", "Star Wars")
+    f.item("Q22092344", "Star Wars", parents=["Q462"])
+    f.item("Q6586871", "Star Wars sequel trilogy", parents=["Q22092344", "Q462"])
+    f.item("Q2316015", "Toy Story")
+    f.item("Q2732470", "list of Pixar films", is_list=True)
+    f.item("Q6166233", None, mul="Jaws")
+    f.item("Q8888", "Deprecated series")
     return f
 
 
@@ -248,6 +296,11 @@ def test_requests_carry_the_month_and_their_films():
     assert q.startswith("# BoxOfficeBozo Wikidata credits 2026-11 (companies Q189505+1)\nPREFIX wd:")
     assert "?film p:P272 ?st . ?st ps:P272 ?company" in q and "VALUES ?film { wd:Q189505 wd:Q171048 }" in q
     assert cr.parse_request(companies) == ("companies", "2026-11", ("Q189505", "Q171048"))
+    franchises = cr.franchises_url(["Q189505", "Q171048"], "2026-11")
+    q = parse_qs(urlsplit(franchises).query)["query"][0]
+    assert q.startswith("# BoxOfficeBozo Wikidata credits 2026-11 (franchises Q189505+1)\nPREFIX wd:")
+    assert "?s (wdt:P179|wdt:P8345)* ?franchise" in q and "VALUES ?film { wd:Q189505 wd:Q171048 }" in q
+    assert cr.parse_request(franchises) == ("franchises", "2026-11", ("Q189505", "Q171048"))
     assert cr.claims_url(["Q1"], "2026-12") != cr.claims_url(["Q1"], "2026-11")
     assert cr.parse_request(wd.snapshot_pages("2026-11")[0].url) is None  # M3's own queries aren't ours
     with pytest.raises(ValueError):
@@ -419,9 +472,11 @@ def test_fetches_biggest_films_first_and_builds_the_tables(fake):
     assert fake.requests == [("claims", ("Q6074", "Q134773")), ("people", ("Q6074", "Q134773", "Q189505")),
                              ("companies", ("Q6074", "Q134773", "Q189505")),
                              ("ratings", ("Q6074", "Q134773", "Q189505")),
+                             ("franchises", ("Q6074", "Q134773", "Q189505")),
                              ("wikipedia", ("Star Wars: The Force Awakens", "Forrest Gump")),
                              ("claims", ("Q189505", "Q171048")), ("wikipedia", ("Jaws (1975 film)",)),
-                             ("people", ("Q171048",)), ("companies", ("Q171048",)), ("ratings", ("Q171048",))]
+                             ("people", ("Q171048",)), ("companies", ("Q171048",)), ("ratings", ("Q171048",)),
+                             ("franchises", ("Q171048",))]
     assert _credits(res, "tt2488496") == [("Q81328", 1, "wikipedia"), ("Q210447", 2, "wikipedia"),
                                           ("Q108941", 3, "wikipedia"), ("Q4678990", 4, "wikipedia")]
     assert _credits(res, "tt0073195") == [("Q216569", 1, "wikipedia"), ("Q313727", 2, "wikipedia"),
@@ -442,7 +497,7 @@ def test_fetches_biggest_films_first_and_builds_the_tables(fake):
                               "starring_unmatched": 1,
                               "starring_unmatched_examples": ["Star Wars: The Force Awakens: Daisy Ridley"],
                               "films_pending": 0, "films_billed_from_starring": 2}
-    assert r["fetch"] == {"planned": 10, "done": 10, "stopped": None}
+    assert r["fetch"] == {"planned": 12, "done": 12, "stopped": None}
     # Only the credit statements and Starring fields are cached, and the meta files say so.
     for host in ("www.wikidata.org", "en.wikipedia.org"):
         metas = list((paths.data_raw() / "http" / host).glob("*.meta.json"))
@@ -458,7 +513,7 @@ def test_same_month_reruns_use_the_cache_and_new_films_get_their_own_requests(fa
     more = [*FILMS[:2], cr.Film("tt0107290", "Q167726", "Jurassic Park", 357_067_947), *FILMS[2:]]
     res = cr.ingest(fake.fetcher(), more, NOV, LATER, log=lambda *a: None)
     assert fake.requests == [("claims", ("Q167726",)), ("people", ("Q167726",)), ("companies", ("Q167726",)),
-                             ("ratings", ("Q167726",))]
+                             ("ratings", ("Q167726",)), ("franchises", ("Q167726",))]
     assert _credits(res, "tt0107290", "director") == [("Q8877", None, None)]
 
 
@@ -472,9 +527,10 @@ def test_an_unfinished_month_falls_back_to_the_last_and_prunes_it_once_complete(
     assert stale.report["fetch"]["stopped"] == "time budget" and stale.credits.height > 0
     assert {e.stamp for e in cr.cached_entries()} == {"2026-11"}
     fresh = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
-    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 10
+    assert fresh.report["month_complete"] is True and fresh.report["pruned_cache_entries"] == 12
     assert {e.stamp for e in cr.cached_entries()} == {"2026-12"}
     assert fresh.credits.equals(stale.credits) and fresh.title_companies.equals(stale.title_companies)
+    assert fresh.title_franchises.equals(stale.title_franchises) and fresh.franchises.equals(stale.franchises)
     assert fresh.ratings == stale.ratings != {}
 
 
@@ -486,7 +542,7 @@ def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fa
 
     monkeypatch.setattr(cr, "claims_url", legacy_url)
     old = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
-    assert {e.kind for e in cr.cached_entries()} == {"claims-legacy", "people", "companies", "ratings"}
+    assert {e.kind for e in cr.cached_entries()} == {"claims-legacy", "people", "companies", "ratings", "franchises"}
     assert old.report["month_complete"] is False and old.report["wikipedia"]["films_pending"] == 4
     assert _credits(old, "tt2488496")[0] == ("Q81328", 1, "p1545")
     monkeypatch.setattr(cr, "claims_url", current_url)
@@ -496,7 +552,8 @@ def test_claims_cached_before_articles_stand_in_until_this_months_are_fetched(fa
     new = cr.ingest(fake.fetcher(), FILMS, DEC, LATER, log=lambda *a: None)
     assert [k for k, _ in fake.requests] == ["claims", "wikipedia", "claims", "wikipedia"]
     assert new.report["month_complete"] is True and new.report["pruned_cache_entries"] == 2
-    assert {e.kind for e in cr.cached_entries()} == {"claims", "people", "companies", "ratings", "wikipedia"}
+    assert {e.kind for e in cr.cached_entries()} == {"claims", "people", "companies", "ratings", "franchises",
+                                                     "wikipedia"}
     assert _credits(new, "tt2488496")[0] == ("Q81328", 1, "wikipedia")
 
 
@@ -509,6 +566,7 @@ def test_a_failing_host_stops_fetching_but_what_is_cached_is_published(fake):
     assert res.report["people_without_name"] == res.people.height
     assert res.title_companies.height == 0 and res.report["companies"]["films_asked"] == 0
     assert res.ratings == {} and res.report["ratings"]["films_asked"] == 0
+    assert res.title_franchises.height == 0 and res.report["franchises"]["films_asked"] == 0
 
 
 def test_without_the_starring_lists_the_month_is_unfinished_and_billing_falls_back(fake):
@@ -540,7 +598,7 @@ def test_names_fall_back_to_mul_and_skip_bare_ids(fake):
 def test_m3_snapshot_pruning_leaves_credits_alone(fake):
     cr.ingest(fake.fetcher(), FILMS, NOV, LATER, log=lambda *a: None)
     assert wd.prune_snapshots(set()) == 0
-    assert len(cr.cached_entries()) == 10
+    assert len(cr.cached_entries()) == 12
 
 
 def test_run_reads_the_matched_titles_and_writes_the_tables(fake):
@@ -556,7 +614,9 @@ def test_run_reads_the_matched_titles_and_writes_the_tables(fake):
     assert [f.title_id for f in cr.matched_films(site)] == ["tt0073195", "tt0114709"]
     out = cr.run(fake.fetcher(), today=NOV, deadline=LATER)
     assert [p.name for p in out] == ["people.parquet", "credits.parquet", "companies.parquet",
-                                     "title_companies.parquet"]
+                                     "title_companies.parquet", "franchises.parquet", "title_franchises.parquet"]
+    assert pl.read_parquet(site / "franchises.parquet").schema == pl.Schema(cr.FRANCHISES_SCHEMA)
+    assert pl.read_parquet(site / "title_franchises.parquet").schema == pl.Schema(cr.TITLE_FRANCHISES_SCHEMA)
     assert pl.read_parquet(site / "credits.parquet").schema == pl.Schema(cr.CREDITS_SCHEMA)
     assert pl.read_parquet(site / "people.parquet").schema == pl.Schema(cr.PEOPLE_SCHEMA)
     assert pl.read_parquet(site / "companies.parquet").schema == pl.Schema(cr.COMPANIES_SCHEMA)
@@ -642,3 +702,79 @@ def test_run_fills_the_ratings_into_the_titles(fake):
         ("tt0073195", "PG", "wikidata"), ("tt0114709", None, None), ("tt0109830", "PG-13", "bom")]
     report = json.loads((paths.data_build() / "credits_report.json").read_text())
     assert report["ratings"]["titles"]["titles_filled"] == 1
+
+
+# --- franchises -------------------------------------------------------------------
+
+STAR_WARS = cr.Film("tt0076759", "Q17738", "Star Wars", 775_398_007)
+
+
+def test_franchises_come_from_series_and_everything_above_them(fake):
+    fake.film("Q17738", directors=["Q38222"])
+    fake.series["Q17738"] = [("Q22092344", "normal"), ("Q25540859", "normal")]
+    fake.item("Q25540859", "Star Wars original trilogy", parents=["Q22092344"])
+    res = cr.ingest(fake.fetcher(), [FILMS[0], STAR_WARS, *FILMS[1:]], NOV, LATER, log=lambda *a: None)
+    # The film series and the franchise are both "Star Wars" with the same two films here: one
+    # franchise, the lower QID's. The trilogies and Jaws's series have one film each, Toy Story's
+    # list isn't a franchise, and Forrest Gump's statement is deprecated.
+    assert res.franchises.rows() == [("Q462", "Star Wars", "Q22092344")]
+    assert res.title_franchises.rows() == [("tt0076759", "Q462"), ("tt2488496", "Q462")]
+    r = res.report["franchises"]
+    assert (r["films_asked"], r["films_asked_this_month"], r["films_in_a_franchise"], r["links"]) == (5, 5, 2, 2)
+    assert (r["lists_dropped"], r["lists_dropped_examples"]) == (1, ["list of Pixar films (Q2732470)"])
+    assert (r["excluded"], r["exclusions_not_found"], r["too_few_films"], r["folded"]) == (0, [], 4, 1)
+    assert r["folded_examples"] == ["Star Wars (Q22092344) into Star Wars (Q462)"]
+
+
+def test_excluded_items_go_but_their_films_count_above_them(fake):
+    fake.film("Q17738", directors=["Q38222"])
+    fake.series["Q17738"] = [("Q25540859", "normal")]
+    fake.item("Q25540859", "Star Wars original trilogy", parents=["Q22092344"])
+    films = [FILMS[0], STAR_WARS]
+    res = cr.ingest(fake.fetcher(), films, NOV, LATER, log=lambda *a: None,
+                    exclusions={"Q462": "test", "Q999": "not on any film"})
+    assert res.franchises.rows() == [("Q22092344", "Star Wars", None)]
+    assert res.report["franchises"]["excluded"] == 1
+    assert res.report["franchises"]["exclusions_not_found"] == ["Q999"]
+
+
+def _groups(members: dict[str, list[str]], names: dict[str, str | None], lists=(), exclusions=None):
+    """franchise_groups on films named by their title ids (QID "Q" + the title id's digits)."""
+    titles = sorted({t for ts in members.values() for t in ts})
+    films = [cr.Film(t, "Q" + t.removeprefix("tt"), t, 0) for t in titles]
+    in_series: dict[str, list[str]] = {}
+    for item, ts in members.items():
+        for t in ts:
+            in_series.setdefault("Q" + t.removeprefix("tt"), []).append(item)
+    franchises, links, report = cr.franchise_groups(films, in_series, names, set(lists), exclusions or {})
+    got = {f: sorted(links.filter(pl.col("franchise_id") == f)["title_id"].to_list()) for f in franchises["franchise_id"]}
+    return franchises.rows(), got, report
+
+
+def test_namesakes_fold_into_the_bigger_one_only_when_all_their_films_are_in_it():
+    rows, got, report = _groups(
+        {"Q10": ["tt1", "tt2", "tt3", "tt4"],  # Batman, all the films
+         "Q20": ["tt1", "tt2"],  # Batman, 1989-1997: same name, all in Q10's
+         "Q30": ["tt5", "tt6"],  # Halloween
+         "Q40": ["tt6", "tt7"]},  # Halloween, a reboot: same name, not all in Q30's, so it stays apart
+        {"Q10": "Batman", "Q20": "batman", "Q30": "Halloween", "Q40": "Halloween"})
+    assert rows == [("Q10", "Batman", "Q20"), ("Q30", "Halloween", None), ("Q40", "Halloween", None)]
+    assert got == {"Q10": ["tt1", "tt2", "tt3", "tt4"], "Q30": ["tt5", "tt6"], "Q40": ["tt6", "tt7"]}
+    assert report["folded"] == 1
+
+
+def test_items_with_the_same_films_are_one_franchise_named_by_the_shortest_name():
+    rows, got, _ = _groups(
+        {"Q300": ["tt1", "tt2"], "Q200": ["tt1", "tt2"], "Q100": ["tt1", "tt2"], "Q50": ["tt1", "tt2"]},
+        {"Q300": "Batman", "Q200": "Batman in film", "Q100": "Batman in film", "Q50": None})
+    assert rows == [("Q300", "Batman", "Q50 Q100 Q200")]
+    assert got == {"Q300": ["tt1", "tt2"]}
+
+
+def test_lists_exclusions_and_one_film_series_are_not_franchises():
+    rows, _, report = _groups(
+        {"Q1": ["tt1", "tt2"], "Q2": ["tt1", "tt2", "tt3"], "Q3": ["tt3", "tt4"], "Q4": ["tt4"]},
+        {"Q1": "list of Pixar films", "Q2": "Walt Disney Animation Studios feature film", "Q3": "Cars", "Q4": "Cars"},
+        lists={"Q1"}, exclusions={"Q2": "a studio's catalogue"})
+    assert rows == [("Q3", "Cars", None)]
+    assert (report["lists_dropped"], report["excluded"], report["too_few_films"]) == (1, 1, 1)
