@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from boffo_etl import checks
+from boffo_etl.build import PUBLISHED_SNAPSHOT_SCHEMA
 from boffo_etl.sources.stat695 import RELEASE_SCHEMA, SNAPSHOT_SCHEMA
 
 
@@ -41,13 +42,14 @@ def snap(week: int, release: str, rank: int, total: int, weekend: int = 100, end
         "weekend_end": end or SUN + timedelta(weeks=week), "release_id": f"legacy:{release}",
         "title_id": f"bb_{release}", "rank": rank, "weekend_gross": weekend, "theaters": 10,
         "total_gross": total, "weeks": week + 1, "source": "stat695", "capture_url": None, "is_estimate": False,
+        "theaters_capture_url": None,
     }
 
 
 def write_tables(repo, snaps: list[dict], releases: list[str] | None = None) -> None:
     site = repo / "site" / "public" / "data"
     site.mkdir(parents=True, exist_ok=True)
-    pl.DataFrame(snaps, schema=SNAPSHOT_SCHEMA).write_parquet(site / "snapshots.parquet")
+    pl.DataFrame(snaps, schema=PUBLISHED_SNAPSHOT_SCHEMA).write_parquet(site / "snapshots.parquet")
     ids = releases if releases is not None else sorted({s["release_id"].split(":")[1] for s in snaps})
     pl.DataFrame(
         [{"release_id": f"legacy:{r}", "title_id": f"bb_{r}", "source_key": r, "source": "stat695",

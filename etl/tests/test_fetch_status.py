@@ -40,6 +40,8 @@ def done(repo):
         {"page": "old 1989", "status": "ok"}, {"page": "lifetime lifetime-2", "status": "no_capture"}]})
     _write(build, "distributors_report.json", {"complete": True, "stopped": None, "names": [
         {"charted": "BV", "status": "ok"}, {"charted": "Tiny", "status": "no_page"}]})
+    _write(build, "theaters_report.json", {"complete": True, "stopped": None, "first_unfetched": None,
+                                           "statuses": {"complete": 3, "partial": 1, "no_capture": 1}})
     return build
 
 
@@ -119,3 +121,10 @@ def test_unread_distributor_names_are_unfinished(done):
         {"charted": "BV", "status": "ok"}, {"charted": "TriS", "status": "not_fetched"},
         {"charted": "Tiny", "status": "no_page"}, {"charted": "Orion", "status": "error"}]})
     assert fetch_status.unfinished() == ["distributors: 2 abbreviations not spelled out yet, first TriS (time budget)"]
+
+
+def test_unread_theater_charts_are_unfinished(done):
+    _write(done, "theaters_report.json", {"complete": False, "stopped": "time budget", "first_unfetched": "1999-05-23",
+                                          "statuses": {"complete": 900, "partial": 2, "not_fetched": 920, "error": 3}})
+    assert fetch_status.unfinished() == [
+        "theaters: 923 weekend charts not read yet for theater counts, first 1999-05-23 (time budget)"]

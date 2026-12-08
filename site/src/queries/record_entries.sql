@@ -47,17 +47,26 @@
 --                days or more (stat695data's holiday charts); its gross isn't a Friday to Sunday one
 --   is_estimate  that chart's grosses were Sunday estimates
 --
--- The theater charts (widest_opening, widest, opening_avg, weekend_avg, second_drop) read only
--- charts from other sources than stat695data: its weekend charts (1982 to 2016) have no theater
--- count of 1,000 or more, so every wide release is missing from them.
+-- The theater charts (widest_opening, widest, opening_avg, weekend_avg, second_drop) read a
+-- stat695data weekend (1982 to 2016) only once every one of its theater counts is settled.
+-- stat695data itself has none of 1,000 or more; those come from the archived chart it was scraped
+-- from (snapshots.theaters_capture_url, set too where that chart lists a film with no count). A
+-- weekend with a count still missing could leave a wide release out, so it isn't read at all.
 CREATE OR REPLACE TABLE record_entries AS
-WITH snaps AS (
+WITH theater_weekends AS (
+    SELECT weekend_end, bool_and(theaters IS NOT NULL OR theaters_capture_url IS NOT NULL) AS settled
+    FROM snapshots
+    WHERE source = 'stat695'
+    GROUP BY weekend_end
+),
+snaps AS (
     SELECT s.release_id, s.title_id, s.weekend_end, s.weekend_gross, s.theaters, s.total_gross,
            s.weeks, coalesce(s.is_estimate, false) AS is_estimate,
            CAST(s.weekend_end - CAST(dayofweek(s.weekend_end) AS INTEGER) AS DATE) AS sunday,
            dayofweek(s.weekend_end) <> 0 AS long_weekend,
-           coalesce(s.source, '') <> 'stat695' AS full_theaters
+           coalesce(s.source, '') <> 'stat695' OR coalesce(tw.settled, false) AS full_theaters
     FROM snapshots AS s
+    LEFT JOIN theater_weekends AS tw ON tw.weekend_end = s.weekend_end
     WHERE s.release_id IS NOT NULL AND s.title_id IS NOT NULL
 ),
 priced AS (

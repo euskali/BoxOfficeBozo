@@ -34,6 +34,9 @@ export default function Weekend() {
   const next = str(first?.next_weekend_end)
   const captures = [...new Set((rows ?? []).map((r) => str(r.capture_url)).filter((u): u is string => u !== null))]
   const sources = [...new Set((rows ?? []).map((r) => str(r.source)).filter((s): s is string => s !== null))]
+  const theaterCaptures = [
+    ...new Set((rows ?? []).map((r) => str(r.theaters_capture_url)).filter((u): u is string => u !== null)),
+  ]
   const title = weekend ? `Weekend box office: ${longDay(weekend)}` : 'Weekend box office charts'
 
   function go(e: FormEvent<HTMLFormElement>) {
@@ -171,6 +174,19 @@ export default function Weekend() {
                   </span>
                 ))}
                 .
+              </>
+            )}
+            {theaterCaptures.length > 0 && (
+              <>
+                {' '}
+                Theater counts of 1,000 or more: the same chart archived in the Wayback Machine (
+                {theaterCaptures.map((u, i) => (
+                  <span key={u}>
+                    {i > 0 && ', '}
+                    <a href={u}>capture {i + 1}</a>
+                  </span>
+                ))}
+                ).
               </>
             )}{' '}
             Totals are each release&rsquo;s running total as charted that weekend. &ldquo;Change&rdquo; compares with

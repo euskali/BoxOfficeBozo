@@ -16,11 +16,12 @@ import polars as pl
 from . import cume, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, tmdb, wikidata, worldwide
+from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, theaters, tmdb, wikidata, worldwide
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
-# The weekend charts have their own budget inside it; the credits step gets what's left.
+# The weekend charts and the theater counts have their own budgets inside it; the credits step
+# gets what's left.
 BUILD_MINUTES_FLAG = "BOFFO_BUILD_MINUTES"
 DEFAULT_BUILD_MINUTES = 300.0
 
@@ -41,6 +42,9 @@ PUBLISHED = ("snapshots", "releases", "titles")
 # for stat695 releases too when M2 stitched a carry-over film to one, and the distributor as
 # charted (distributor itself is spelled out: "Buena Vista" for the old site's "BV").
 PUBLISHED_RELEASE_SCHEMA = {**stat695.RELEASE_SCHEMA, "bom_release_id": pl.String, "distributor_charted": pl.String}
+# snapshots.parquet as shipped: the per-source columns plus, for stat695data's rows, the archived
+# chart their theater count was read from (the theaters step).
+PUBLISHED_SNAPSHOT_SCHEMA = {**stat695.SNAPSHOT_SCHEMA, "theaters_capture_url": pl.String}
 # ...plus how M3 matched each release to its title (match.METHODS).
 RELEASES_OUT_SCHEMA = {**PUBLISHED_RELEASE_SCHEMA, "match_method": pl.String}
 
@@ -106,6 +110,9 @@ def publish_tables() -> list[dict]:
         return []
     snapshots = (pl.concat(snaps, how="diagonal_relaxed").sort("weekend_end", "rank", "release_id", nulls_last=True)
                  if snaps else pl.DataFrame(schema=stat695.SNAPSHOT_SCHEMA))
+    # stat695data's missing theater counts, read from the archived charts (the theaters step), and
+    # where each was read: snapshots.theaters_capture_url.
+    snapshots = theaters.apply(snapshots, theaters.fills_table())
     outputs: dict[str, pl.DataFrame] = {"snapshots": snapshots}
     if rels:
         links_path = paths.data_build() / "bom_weekend_links.parquet"
@@ -178,6 +185,15 @@ def main(argv: list[str] | None = None) -> int:
         distributors.run(deadline=started + _build_minutes() * 60)
     except FetchDisabledError as exc:
         print(f"step distributors: skipped, {exc}")
+
+    # stat695data's theater counts of 1,000 or more, from the archived charts it was scraped from:
+    # before publishing, which fills them in. Optional: without them those counts stay empty, and
+    # the record charts leave their weekends out.
+    print("step theaters: running")
+    try:
+        theaters.run(deadline=started + _build_minutes() * 60)
+    except FetchDisabledError as exc:
+        print(f"step theaters: skipped, {exc}")
 
     tables = publish_tables()
     # M4 runs on the matched titles, so after publishing them.

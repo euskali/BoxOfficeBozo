@@ -26,8 +26,6 @@ export const MONTH_NAMES = [
 
 /** The least theaters a theater average counts from (record_entries.sql). */
 export const WIDE = 600
-/** The first weekend whose chart has every theater count (record_entries.sql: stat695data's charts don't). */
-export const THEATERS_FROM = '2017-01-08'
 
 export type Split = 'all' | 'mpaa' | 'month' | 'season'
 
@@ -41,7 +39,7 @@ export interface ChartDef {
   splits?: Split[]
   /** Its figure is dollars, so it follows the measure. */
   money: boolean
-  /** It reads theater counts, so it starts in 2017. */
+  /** It reads theater counts, so it leaves out any weekend we don't have every count for (theater_gaps.sql). */
   theaters: boolean
 }
 

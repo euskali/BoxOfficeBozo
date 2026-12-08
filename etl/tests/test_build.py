@@ -73,6 +73,10 @@ def test_full_build_from_cached_rda(repo, monkeypatch, capsys):
     site = repo / "site/public/data"
     snaps = pl.read_parquet(site / "snapshots.parquet")
     assert snaps.height == 4 and set(snaps["source"]) == {"stat695"}
+    # Offline, no archived chart is cached: the missing theater counts stay empty, unsourced.
+    assert "step theaters: skipped, no archived weekend chart is cached" in out
+    assert snaps.schema == pl.Schema(build.PUBLISHED_SNAPSHOT_SCHEMA)
+    assert snaps["theaters"].null_count() == 2 and snaps["theaters_capture_url"].null_count() == 4
     assert pl.read_parquet(site / "releases.parquet").height == 2
     tables = {t["name"]: t for t in json.loads((site / "manifest.json").read_text())["tables"]}
     assert set(tables) == {"snapshots", "releases", "titles", "studios"}
@@ -81,7 +85,8 @@ def test_full_build_from_cached_rda(repo, monkeypatch, capsys):
     rels = pl.read_parquet(site / "releases.parquet")
     assert set(rels["match_method"]) == {"unmatched"} and all(t.startswith("bb_") for t in rels["title_id"])
     assert sorted(pl.read_parquet(site / "titles.parquet")["title_id"]) == sorted(set(rels["title_id"]))
-    for f in ("stat695_snapshots.parquet", "stat695_releases.parquet", "stat695_report.json", "stat695_rereleases.csv",
+    for f in ("stat695_snapshots.parquet", "stat695_releases.parquet", "stat695_charts.parquet",
+              "stat695_report.json", "stat695_rereleases.csv",
               "match.parquet", "match_report.csv", "match_report.json"):
         assert (repo / "data/build" / f).is_file()
 

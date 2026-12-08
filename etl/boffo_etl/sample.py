@@ -153,7 +153,8 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
 
     snaps = (pl.DataFrame(snapshots, schema=SNAPSHOT_SCHEMA)
              .with_columns(pl.col("weekend_gross").rank("ordinal", descending=True).over("weekend_end")
-                           .cast(pl.Int32).alias("rank"))
+                           .cast(pl.Int32).alias("rank"),
+                           pl.lit(None, pl.String).alias("theaters_capture_url"))
              .sort("weekend_end", "rank"))
 
     # title_cume: each charted weekend's gross priced at its month's CPI and its year's ticket price.

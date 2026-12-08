@@ -21,7 +21,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
          "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
-         "company_films", "film_companies", "record_entries", "records", "film_records")
+         "company_films", "film_companies", "record_entries", "records", "film_records", "theater_gaps")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -259,6 +259,8 @@ def test_weekend_chart_snaps_back_and_shows_last_weeks_rank(con):
         (date(1991, 1, 13), "test_charlie", 1, 2), (date(1991, 1, 13), "test_bravo", 2, 1)]
     first = queries.weekend_chart(con, "1991-01-06")
     assert [(r["title_id"], r["last_rank"]) for r in first] == [("test_bravo", None), ("test_charlie", None)]
+    # A stat695 row's theater count read from an archived chart says which.
+    assert [r["theaters_capture_url"] for r in first] == ["https://web.archive.org/web/2/example.invalid/chart", None]
     delta = queries.weekend_chart(con, "1995-06-04")[0]
     assert (delta["title"], delta["charted_title"], delta["label"], delta["is_estimate"]) == (
         "Test Film Delta", "Test Film Delta (Special Edition)", "Special Edition", True)
@@ -405,7 +407,7 @@ def test_checks_missing_weekends_come_as_runs(con):
 
 def test_checks_missing_weekends_count_a_holiday_monday_for_its_sunday(con):
     con.execute("""INSERT INTO snapshots VALUES (DATE '1990-01-22', 'rel_alpha', 'test_alpha', 1, 5, 12, 305, 3,
-                   'stat695', NULL, false)""")
+                   'stat695', NULL, false, NULL)""")
     first = queries.checks_missing_weekends(con)[0]
     assert (first["first_sunday"], first["weekends"]) == (date(1990, 1, 28), 49)
     assert queries.checks_summary(con)["missing_weekends"] == 277
@@ -767,7 +769,7 @@ def test_records_seasons_follow_box_office_mojos_dates(rcon):
         rcon.execute("INSERT INTO releases VALUES (?, 'rec_old', NULL, ?, 'Test Season', NULL, NULL, NULL, 1, false, "
                      "'bom_weekend', 'release_page')", [rid, day])
         rcon.execute("INSERT INTO snapshots VALUES (CAST(? AS DATE) + INTERVAL 2 DAY, ?, 'rec_old', 1, ?, 1000, ?, 1, "
-                     "'wayback', NULL, false)", [day, rid, 1000 + i, 1000 + i])
+                     "'wayback', NULL, false, NULL)", [day, rid, 1000 + i, 1000 + i])
     queries.build_record_entries(rcon)
     got = {}
     for season in ("winter", "spring", "summer", "fall", "holiday"):
@@ -787,29 +789,54 @@ def test_records_nth_weekends(rcon):
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "weekend", "3")) == [("rec_big", 1, 30e6)]
 
 
-def test_records_theater_charts_leave_out_stat695data(rcon):
+def test_records_theater_charts_read_stat695data_weekends_whose_counts_are_settled(rcon):
+    # rec_old's 1,850 on 1985-05-27 came from the archived chart; 1985-06-02 has a row with no count
+    # that no chart settled, so its 900 is left out.
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "widest_opening")) == [
-        ("rec_wide", 1, 4200), ("rec_big", 2, 4000)]
+        ("rec_wide", 1, 4200), ("rec_big", 2, 4000), ("rec_old", 3, 1850)]
     widest = {day: chart(queries.records(rcon, day, "nominal", "widest"))
-              for day in ("2019-07-10", "2019-07-14", "2019-07-21")}
+              for day in ("1985-06-02", "2019-07-10", "2019-07-14", "2019-07-21")}
     assert widest == {
-        "2019-07-10": [("rec_big", 1, 4000)],
-        "2019-07-14": [("rec_wide", 1, 4200), ("rec_big", 2, 4100)],
-        "2019-07-21": [("rec_wide", 1, 4300), ("rec_big", 2, 4100)],
+        "1985-06-02": [("rec_old", 1, 1850)],
+        "2019-07-10": [("rec_big", 1, 4000), ("rec_old", 2, 1850)],
+        "2019-07-14": [("rec_wide", 1, 4200), ("rec_big", 2, 4100), ("rec_old", 3, 1850)],
+        "2019-07-21": [("rec_wide", 1, 4300), ("rec_big", 2, 4100), ("rec_old", 3, 1850)],
     }
-    assert queries.records(rcon, "2019-07-21", "nominal", "widest", mpaa="PG") == []
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "widest", mpaa="PG")) == [("rec_old", 1, 1850)]
+    assert queries.records(rcon, "2019-07-21", "nominal", "widest", mpaa="G") == []
+    # Once that row is settled (the chart lists the film with no count), the weekend counts.
+    rcon.execute("UPDATE snapshots SET theaters_capture_url = 'https://web.archive.org/web/4/example.invalid/chart' "
+                 "WHERE release_id = 'rel_gap'")
+    queries.build_record_entries(rcon)
+    assert (11_111.11, 1985) in [(round(r["value"], 2), r["weekend_end"].year)
+                                 for r in queries.records(rcon, "2019-07-21", "nominal", "weekend_avg")]
+    # Without its archived count, rec_old's opening is no theater figure at all.
+    rcon.execute("UPDATE snapshots SET theaters = NULL, theaters_capture_url = NULL WHERE release_id = 'rel_old' "
+                 "AND weeks = 1")
+    queries.build_record_entries(rcon)
+    assert [r["title_id"] for r in queries.records(rcon, "2019-07-21", "nominal", "widest_opening")] == [
+        "rec_wide", "rec_big"]
 
 
 def test_records_theater_averages_and_second_weekend_drops(rcon):
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "opening_avg")) == [
-        ("rec_big", 1, 37500), ("rec_wide", 2, 9523.81)]
+        ("rec_big", 1, 37500), ("rec_old", 2, 10810.81), ("rec_wide", 3, 9523.81)]
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "weekend_avg")) == [
-        ("rec_big", 1, 37500), ("rec_big", 2, 14634.15), ("rec_wide", 3, 9523.81), ("rec_big", 4, 7692.31),
-        ("rec_wide", 5, 6976.74)]
+        ("rec_big", 1, 37500), ("rec_big", 2, 14634.15), ("rec_old", 3, 10810.81), ("rec_wide", 4, 9523.81),
+        ("rec_big", 5, 7692.31), ("rec_wide", 6, 6976.74)]
     for scale in ("600", "2500", "3000"):
         assert chart(queries.records(rcon, "2019-07-21", "nominal", "second_drop", scale)) == [
             ("rec_wide", 1, -0.25), ("rec_big", 2, -0.6)]
     assert queries.records(rcon, "2019-07-21", "nominal", "second_drop") == []
+
+
+def test_theater_gaps_count_stat695data_weekends_left_out(rcon, con):
+    assert queries.theater_gaps(rcon) == {"weekends": 1, "first_weekend": date(1985, 6, 2),
+                                          "last_weekend": date(1985, 6, 2)}
+    rcon.execute("UPDATE snapshots SET theaters_capture_url = 'https://web.archive.org/web/4/example.invalid/chart' "
+                 "WHERE release_id = 'rel_gap'")
+    assert queries.theater_gaps(rcon) == {"weekends": 0, "first_weekend": None, "last_weekend": None}
+    assert queries.theater_gaps(con)["weekends"] == 0  # every stat695 row in fixture.sql has a count
 
 
 def test_records_milestones_count_weekends(rcon):
@@ -824,21 +851,21 @@ def test_records_milestones_count_weekends(rcon):
 def test_film_records_list_each_chart_and_split(rcon):
     rows = queries.film_records(rcon, "rec_big", "2019-07-21", "nominal")
     got = {(r["chart"], r["opt"], r["split"], r["split_value"]): (r["rank"], r["entries"]) for r in rows}
-    second = {("widest_opening", None, "all", None), ("widest", None, "all", None), ("slowest", "100", "all", None),
-              ("second_drop", "600", "all", None), ("second_drop", "2500", "all", None),
-              ("second_drop", "3000", "all", None)}
+    wider = {("widest_opening", None, "all", None), ("widest", None, "all", None)}  # wide, big and old
+    second = wider | {("slowest", "100", "all", None), ("second_drop", "600", "all", None),
+                      ("second_drop", "2500", "all", None), ("second_drop", "3000", "all", None)}
     assert {k for k, v in got.items() if v[0] == 2} == second
     assert {k: v for k, v in got.items() if v[0] != 1 or k[0] in ("opening", "weekend_avg")} == {
-        **{k: (2, 2) for k in second},
+        **{k: (2, 3 if k in wider else 2) for k in second},
         ("opening", None, "all", None): (1, 3), ("opening", None, "mpaa", "R"): (1, 1),
         ("opening", None, "month", "7"): (1, 2), ("opening", None, "season", "summer"): (1, 3),
-        ("weekend_avg", None, "all", None): (1, 5),
+        ("weekend_avg", None, "all", None): (1, 6),
     }
     assert len(rows) == 25  # 4 opening, 2 nth weekends, 4 widest, 2 averages, 3 drops, 10 milestones
     assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows)
     assert {r["ties"] for r in rows} == {0}
     rcon.execute("INSERT INTO snapshots VALUES (DATE '2019-07-21', 'rel_wide', 'rec_wide', 2, 30000000, 4300, "
-                 "150000000, 3, 'wayback', NULL, false)")
+                 "150000000, 3, 'wayback', NULL, false, NULL)")
     queries.build_record_entries(rcon)
     tied = queries.film_records(rcon, "rec_big", "2019-07-21", "nominal")
     assert [(r["opt"], r["rank"], r["ties"]) for r in tied if r["chart"] == "weekend" and r["opt"] == "3"] == [("3", 1, 1)]

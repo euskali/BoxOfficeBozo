@@ -12,6 +12,9 @@ Output, written to ``data/build/``:
 * ``stat695_releases.parquet``: one row per legacy Box Office Mojo ``movie_id``,
   with re-release detection and a provisional ``bb_`` title_id. M3 replaces
   title_ids with IMDb tconsts from Wikidata.
+* ``stat695_charts.parquet``: each chart's label in the source (``year`` and ``week``, the old
+  site's ``yr`` and ``wknd``: the page it was scraped from) and the weekend it ends, for the
+  ``theaters`` step.
 * ``stat695_report.json``: row-count reconciliation and source anomalies.
 * ``stat695_rereleases.csv``: every detected re-release, for review.
 
@@ -26,7 +29,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -61,11 +64,16 @@ EXAMPLES = 10  # examples kept per anomaly in the report
 FALLBACK_ENCODING = "WINDOWS-1252"  # for unmarked strings that fail to decode as UTF-8
 
 
+# Each chart's label in the source and the weekend it ends (stat695_charts.parquet).
+CHARTS_SCHEMA = {"chart_year": pl.Int32, "chart_week": pl.Int32, "weekend_end": pl.Date, "rows": pl.Int32}
+
+
 @dataclass
 class Ingest:
     snapshots: pl.DataFrame
     releases: pl.DataFrame
     report: dict
+    charts: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=CHARTS_SCHEMA))
 
 
 class IntegrityError(Exception):
@@ -344,6 +352,14 @@ def normalize(raw: pl.DataFrame, title_groups: list[dict] | None = None) -> Inge
     keyed = pl.col("weekend_end").is_not_null() & pl.col("movie_id").is_not_null()
     unkeyed = df.filter(~keyed)
     df = df.filter(keyed)
+    # The page each chart was scraped from: /weekend/chart/?yr=<year>&wknd=<week>. A weekend can
+    # have two labels (the same chart repeated under another, see duplicate_chart_labels).
+    charts = (
+        df.filter(pl.col("chart_year").is_not_null() & pl.col("chart_week").is_not_null())
+        .group_by("chart_year", "chart_week", "weekend_end").agg(pl.len().alias("rows"))
+        .sort("weekend_end", "chart_year", "chart_week")
+        .select(list(CHARTS_SCHEMA)).cast(CHARTS_SCHEMA)
+    )
 
     # Exact repeats of a row under another chart label (same weekend, release and figures).
     dup_key = ["weekend_end", "movie_id", "rank", "weekend_gross", "theaters", "total_gross", "weeks"]
@@ -478,7 +494,7 @@ def normalize(raw: pl.DataFrame, title_groups: list[dict] | None = None) -> Inge
         "rereleases": {d["rerelease_reason"]: d["count"] for d in reasons.to_dicts()},
         "manual_groups_applied": manual_applied,
     }
-    return Ingest(snapshots=snapshots, releases=releases, report=report)
+    return Ingest(snapshots=snapshots, releases=releases, report=report, charts=charts)
 
 
 # --- build step -------------------------------------------------------------
@@ -487,6 +503,7 @@ def write_outputs(ingest: Ingest, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     ingest.snapshots.write_parquet(out_dir / "stat695_snapshots.parquet")
     ingest.releases.write_parquet(out_dir / "stat695_releases.parquet")
+    ingest.charts.write_parquet(out_dir / "stat695_charts.parquet")
     (out_dir / "stat695_report.json").write_text(json.dumps(ingest.report, indent=2) + "\n", encoding="utf-8")
     rel = ingest.releases
     parents = rel.select(pl.col("release_id").alias("parent_release_id"), pl.col("title").alias("parent_title"),

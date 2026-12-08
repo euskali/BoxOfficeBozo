@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DuckDBConnection } from '@duckdb/duckdb-wasm/blocking'
 import { toRows, type Row } from '../db/rows'
-import { DERIVED, filmRecords, records, type Query } from './index'
+import { DERIVED, filmRecords, records, theaterGaps, type Query } from './index'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -62,11 +62,22 @@ describe('record charts', () => {
     expect(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'opening', month: 5 })).map((r) => r.title_id)).toEqual(['rec_old'])
   })
 
-  it('give the widest release as of the date, and theater charts only from full counts', () => {
-    expect(chart(run(records({ asOf: '2019-07-10', measure: 'nominal', chart: 'widest' })))).toEqual([['rec_big', 1, 4000]])
+  it('give the widest release as of the date, and theater charts only from weekends with every count', () => {
+    // rec_old's 1,850 on 1985-05-27 was read from the archived chart; its 900 on 1985-06-02 is left
+    // out with that weekend, where another row's count is still missing
+    expect(chart(run(records({ asOf: '2019-07-10', measure: 'nominal', chart: 'widest' })))).toEqual([
+      ['rec_big', 1, 4000],
+      ['rec_old', 2, 1850],
+    ])
     expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'widest' })))).toEqual([
       ['rec_wide', 1, 4300],
       ['rec_big', 2, 4100],
+      ['rec_old', 3, 1850],
+    ])
+    expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'opening_avg' })))).toEqual([
+      ['rec_big', 1, 37500],
+      ['rec_old', 2, 10810.81],
+      ['rec_wide', 3, 9523.81],
     ])
     expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'second_drop', opt: '3000' })))).toEqual([
       ['rec_wide', 1, -0.25],
@@ -76,6 +87,10 @@ describe('record charts', () => {
       ['rec_wide', 1, 2],
       ['rec_big', 2, 1],
     ])
+  })
+
+  it('count the weekends the theater charts leave out', () => {
+    expect(run(theaterGaps())).toEqual([{ weekends: 1, first_weekend: '1985-06-02', last_weekend: '1985-06-02' }])
   })
 
   it("list a film's places, best first", () => {

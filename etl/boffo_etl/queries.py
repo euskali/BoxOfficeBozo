@@ -215,6 +215,10 @@ def film_records(con, title_id: str, as_of: date | str, measure: str) -> list[di
     return run(con, "film_records", [title_id, _day(as_of), measure])
 
 
+def theater_gaps(con) -> dict:
+    return run(con, "theater_gaps", [])[0]
+
+
 # --- the Data checks page (/about/checks) ---------------------------------------------------
 
 def checks_summary(con) -> dict:
