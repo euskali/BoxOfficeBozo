@@ -36,7 +36,9 @@ GIFs cut from a white page had, so they show up on every pill colour. Nothing wa
 
 The clown is the one picture in colour. The site's maintainer coloured it in MS Paint at four
 times its size, in the site's red, yellow, green and blue (their blue was nudged to the site's
-`#0033CC`), and it was shrunk back by giving each 4x4 block its colour. White outside the
+`#0033CC`), and it was shrunk back by giving each 4x4 block its colour. The tab icon,
+`favicon.ico`, is the same 4x file made square with clear rows above and below and shrunk to
+32x32, each pixel taking the colour that covers most of it. In both, white outside the
 outline is transparent.
 
 | File | Used for | Size | Original file |
@@ -45,6 +47,7 @@ outline is transparent.
 | `icons/people.gif` | People pill | 20x21 | 12,000 ClipArt Images `SYMBOLS/MEN.PCX` |
 | `icons/cash.gif` | Weekend Charts pill | 15x22 | Clipart Goliath `SIGNS/PCX/BAGOCASH.PCX` |
 | `../../public/img/clown.gif` | The sign, and the login page's sign | 57x49 | Clipart Goliath `PEOPLE/PCX/CLOWN3.PCX`, coloured in MS Paint |
+| `../../public/favicon.ico` | The browser tab icon | 32x32 | The same clown, shrunk to 32x32 from the coloured 4x file |
 | `clipart/trophy.gif` | Home directory: All-time leaderboard | 27x52 | Clipart Goliath `SPORTS/PCX/TROPHY.PCX` |
 | `clipart/clapper.gif` | Home directory: Films A to Z | 81x49 | Clipart Goliath `ENTERT/PCX/CLAPPERB.PCX` |
 | `clipart/director.gif` | Home directory: People | 72x52 | Clipart Goliath `ENTERT/PCX/DIRECTOR.PCX` |

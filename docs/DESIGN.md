@@ -11,7 +11,7 @@ Inspiration only: don't copy any real site's logo, name, or exact layout.
 ## Stack
 - **Tailwind CSS v4** with a custom theme (tokens below, in `site/src/index.css`). No component library that brings a modern look (no shadcn defaults, no rounded-2xl cards).
 - System fonts only (no webfont loading).
-- Small pixel icons and real 90s clipart. No 88×31 badges or joke hit counter: they were drawn for the site, not real. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The home directory's pictures are Print Shop-size (up to 88×52) pictures from the same discs and from three 90s CD-ROMs on the Internet Archive, shown at their own size. Most are one-bit black and white; the globe and the ribbon keep their disc's own 16 colours. The clown on the sign is one of them too, coloured in MS Paint in the four primaries. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
+- Small pixel icons and real 90s clipart. No 88×31 badges or joke hit counter: they were drawn for the site, not real. The nav icons in `site/src/assets/icons/` are the public-domain NCSA Mosaic / Apache GIFs (20×22) and one-bit icons shrunk from two 90s clipart discs. The home directory's pictures are Print Shop-size (up to 88×52) pictures from the same discs and from three 90s CD-ROMs on the Internet Archive, shown at their own size. Most are one-bit black and white; the globe and the ribbon keep their disc's own 16 colours. The clown on the sign is one of them too, coloured in MS Paint in the four primaries; shrunk to 32×32, it is also the tab icon. Prefer real 90s art over drawing something new, even in a 90s style. `site/src/assets/icons/README.md` says where each picture came from.
 
 ## The look: Midway
 The site's look is **Midway**, designed in Claude Design: a white page, a sign out front, and four primaries. Square boxes, round things you click, everything outlined and lifted in royal blue. The clown is a clipart clown in a yellow hat right of the name, the first "o" of Bozo is a red nose, and the rule between blocks is a row of red dots. No logo.
@@ -74,7 +74,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 
 ## Things NOT to do
 - No blinking, spinning or moving anything; honour `prefers-reduced-motion`.
-- No logo: the name is set in type. One clown, on the sign only.
+- No logo: the name is set in type. One clown: on the sign, and shrunk to 32×32 as the tab icon (`favicon.ico`).
 - No drawn imitations of 90s art. Use real period clipart or icons, or nothing.
 - No Palatino outside the sign's name and the h1, and no Comic Sans anywhere.
 - No colours outside the four primaries, black, white, the neutral greys and the two pale yellows (`--color-hl`, `--color-promo`). The chart keeps its own fixed colours.

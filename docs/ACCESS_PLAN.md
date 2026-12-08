@@ -13,7 +13,7 @@ So the site moves to Cloudflare: a **Worker with static assets** serves the same
 
 ## How a visit works
 1. Every request runs the Worker first.
-2. **Public paths** (no login needed): `/auth/login`, `/auth/callback`, `/auth/logout`, `/favicon.svg`, and `/robots.txt` (which disallows everything).
+2. **Public paths** (no login needed): `/auth/login`, `/auth/callback`, `/auth/logout`, `/favicon.ico`, `/img/clown.gif`, and `/robots.txt` (which disallows everything).
 3. **Signed in** (a valid session cookie): the Worker hands the request to the static assets and marks the response `Cache-Control: private`, so no shared cache keeps a copy.
 4. **Not signed in:** a page load is redirected to `/auth/login?next=<path>`, the "members only" page. Any other request (a data table, a script, the engine) gets a bare `401`.
 5. **`/auth/login`:**

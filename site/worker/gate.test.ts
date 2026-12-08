@@ -21,7 +21,7 @@ const ROLE = '222222222222222222'
 /** Stands in for Cloudflare's static assets in single-page-application mode. */
 const FILES: Record<string, { body: string; type: string }> = {
   '/index.html': { body: '<!doctype html><title>BoxOfficeBozo</title>', type: 'text/html' },
-  '/favicon.svg': { body: '<svg/>', type: 'image/svg+xml' },
+  '/favicon.ico': { body: 'ICO', type: 'image/x-icon' },
   '/img/clown.gif': { body: 'GIF89a', type: 'image/gif' },
   '/assets/index-abc.js': { body: 'console.log(1)', type: 'text/javascript' },
   '/assets/duckdb-eh-abc.wasm.gz': { body: 'GZIPPED', type: 'application/gzip' },
@@ -159,7 +159,7 @@ describe('without a session', () => {
   it('serves robots.txt, the favicon, the clown and the members-only page', async () => {
     const robots = await worker.fetch(req('/robots.txt'), env(), ctx)
     expect(await robots.text()).toBe('User-agent: *\nDisallow: /\n')
-    expect((await worker.fetch(req('/favicon.svg', { navigate: false }), env(), ctx)).status).toBe(200)
+    expect((await worker.fetch(req('/favicon.ico', { navigate: false }), env(), ctx)).status).toBe(200)
     expect((await worker.fetch(req('/img/clown.gif', { navigate: false }), env(), ctx)).status).toBe(200)
     expect((await worker.fetch(req('/img/not-public.gif', { navigate: false }), env(), ctx)).status).toBe(401)
     const login = await worker.fetch(req('/auth/login?next=%2Fpeople'), env(), ctx)
