@@ -461,18 +461,18 @@ def test_checks_unmatched_lists_biggest_first(con):
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
     from boffo_etl import cume, genres, studios, trade_lists
-    from boffo_etl.sources import blank_check, credits, tmdb, worldwide
+    from boffo_etl.sources import blank_check, credits, daily, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
                              "companies", "title_companies", "genres", "title_genres", "franchises",
-                             "title_franchises"}
+                             "title_franchises", "daily"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
                          ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA),
                          ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA),
                          ("franchises", credits.FRANCHISES_SCHEMA),
-                         ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA)):
+                         ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA), ("daily", daily.SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -980,6 +980,47 @@ def test_records_milestones_count_weekends(rcon):
     assert queries.records(rcon, "2019-07-14", "nominal", "fastest", "300") == []
 
 
+def test_records_daily_charts(rcon):
+    def rec(chart, opt=None, day="2019-07-21", measure="nominal", **kw):
+        return queries.records(rcon, day, measure, chart, opt, **kw)
+
+    assert chart(rec("opening_day")) == [("rec_big", 1, 60e6), ("rec_wide", 2, 16e6)]
+    assert [r["value"] for r in rec("opening_day", measure="cpi")] == [pytest.approx(24e6), pytest.approx(6.4e6)]
+    assert rec("opening_day", measure="admissions")[0]["value"] == pytest.approx(6e6)
+    assert [r["title_id"] for r in rec("opening_day", mpaa="R")] == ["rec_big"]
+    assert [r["title_id"] for r in rec("opening_day", month=7)] == ["rec_big", "rec_wide"]
+    assert [r["title_id"] for r in rec("opening_day", season="summer")] == ["rec_big", "rec_wide"]
+    first = rec("opening_day")[0]
+    assert (first["weekend_end"], first["weeks"], first["theaters"], first["total_gross"], first["long_weekend"]) == (
+        date(2019, 7, 5), 1, 4000, 60_000_000, False)
+
+    week = rec("opening_week")
+    assert chart(week) == [("rec_big", 1, 190e6)]  # wide has five days
+    assert (week[0]["weekend_end"], week[0]["weeks"], week[0]["weekend_gross"], week[0]["total_gross"]) == (
+        date(2019, 7, 11), 7, 190_000_000, 190_000_000)
+
+    days = rec("single_day")
+    assert chart(days) == [
+        ("rec_big", 1, 60e6), ("rec_big", 2, 50e6), ("rec_big", 3, 40e6), ("rec_big", 4, 22e6), ("rec_big", 5, 20e6),
+        ("rec_big", 6, 18e6), ("rec_wide", 7, 16e6), ("rec_big", 8, 14e6), ("rec_wide", 8, 14e6), ("rec_big", 10, 11e6),
+        ("rec_wide", 11, 10e6), ("rec_big", 12, 8e6), ("rec_big", 13, 7e6), ("rec_wide", 14, 5.1e6)]
+    assert [r["is_estimate"] for r in days if r["weekend_end"] == date(2019, 7, 14)] == [True, False]
+    assert [(r["title_id"], r["weekend_end"], r["weeks"]) for r in rec("day_of_week", "fri")] == [
+        ("rec_big", date(2019, 7, 5), 1), ("rec_big", date(2019, 7, 12), 8), ("rec_wide", date(2019, 7, 12), 1)]
+    assert chart(rec("day_of_week", "mon")) == [("rec_big", 1, 14e6)]  # wide's Monday is under $1M
+
+    assert [chart(rec("fastest_days", m)) for m in ("100", "150", "200", "250", "300")] == [
+        [("rec_big", 1, 2)], [("rec_big", 1, 3)], [("rec_big", 1, 8)], [("rec_big", 1, 10)], []]
+    assert rec("fastest_days", "200")[0]["weekend_end"] == date(2019, 7, 12)
+
+    # On 2019-07-10: big's opening day and its days so far; no opening week yet.
+    assert chart(rec("opening_day", day="2019-07-10")) == [("rec_big", 1, 60e6)]
+    assert rec("opening_week", day="2019-07-10") == []
+    assert len(rec("single_day", day="2019-07-10")) == 6
+    assert chart(rec("fastest_days", "150", day="2019-07-10")) == [("rec_big", 1, 3)]
+    assert rec("opening_day", day="2019-07-04") == []
+
+
 def test_film_records_list_each_chart_and_split(rcon):
     rows = queries.film_records(rcon, "rec_big", "2019-07-21", "nominal")
     got = {(r["chart"], r["opt"], r["split"], r["split_value"]): (r["rank"], r["entries"]) for r in rows}
@@ -993,7 +1034,13 @@ def test_film_records_list_each_chart_and_split(rcon):
         ("opening", None, "month", "7"): (1, 2), ("opening", None, "season", "summer"): (1, 3),
         ("weekend_avg", None, "all", None): (1, 6),
     }
-    assert len(rows) == 25  # 4 opening, 2 nth weekends, 4 widest, 2 averages, 3 drops, 10 milestones
+    assert {k: v for k, v in got.items() if k[0] == "opening_day"} == {
+        ("opening_day", None, "all", None): (1, 2), ("opening_day", None, "mpaa", "R"): (1, 1),
+        ("opening_day", None, "month", "7"): (1, 2), ("opening_day", None, "season", "summer"): (1, 2)}
+    assert got[("single_day", None, "all", None)] == (1, 14) and got[("day_of_week", "fri", "all", None)] == (1, 3)
+    # 4 opening, 2 nth weekends, 4 widest, 2 averages, 3 drops, 10 milestones; and from the daily
+    # grosses 4 opening days, an opening week, a single day, 7 days of the week, 4 milestones.
+    assert len(rows) == 42
     assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows)
     assert {r["ties"] for r in rows} == {0}
     rcon.execute("INSERT INTO snapshots VALUES (DATE '2019-07-21', 'rel_wide', 'rec_wide', 2, 30000000, 4300, "

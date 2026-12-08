@@ -19,7 +19,7 @@ import duckdb
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
           "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies",
-          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices")
+          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices", "daily")
 MEASURES = ("nominal", "cpi", "admissions")
 # The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
 # and for a film with no Starring list, its top FALLBACK_BILLED billed.

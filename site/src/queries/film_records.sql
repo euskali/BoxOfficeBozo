@@ -3,8 +3,8 @@
 -- A film's places on the record charts (record_entries.sql) on a date. For each chart and option
 -- where one of its releases has an entry that counts on that date: its best entry and that
 -- entry's rank on the whole chart, and where the chart splits that way, among films of its rating
--- (opening weekends, widest openings, widest releases) and among releases that opened in the
--- same month and season (opening weekends).
+-- (opening weekends and days, widest openings, widest releases) and among releases that opened in
+-- the same month and season (opening weekends and days).
 --   $1 title_id
 --   $2 as_of     DATE ('YYYY-MM-DD')
 --   $3 measure   'nominal' | 'cpi' | 'admissions'
@@ -13,7 +13,8 @@
 -- season. rank is records.sql's rank of the entry (1 + the entries with a better figure), ties
 -- how many others share its figure (and so its rank), and entries how many the chart or split
 -- has on that date. A film's best entry is its highest
--- figure (lowest for dir = -1), the earliest of equals. Ordered by rank, then chart.
+-- figure (lowest for dir = -1), the earliest of equals. Ordered by rank, then chart (and option:
+-- milestones by amount, days of the week Friday first).
 WITH valid AS (
     SELECT e.*,
            CASE CAST($3 AS VARCHAR)
@@ -42,13 +43,13 @@ splits AS (
         SELECT b.*, 'all' AS split, CAST(NULL AS VARCHAR) AS split_value FROM best AS b
         UNION ALL
         SELECT b.*, 'mpaa', b.mpaa FROM best AS b
-        WHERE b.chart IN ('opening', 'widest_opening', 'widest') AND b.mpaa IS NOT NULL
+        WHERE b.chart IN ('opening', 'opening_day', 'widest_opening', 'widest') AND b.mpaa IS NOT NULL
         UNION ALL
         SELECT b.*, 'month', CAST(b.month AS VARCHAR) FROM best AS b
-        WHERE b.chart = 'opening' AND b.month IS NOT NULL
+        WHERE b.chart IN ('opening', 'opening_day') AND b.month IS NOT NULL
         UNION ALL
         SELECT b.*, 'season', b.season FROM best AS b
-        WHERE b.chart = 'opening' AND b.season IS NOT NULL
+        WHERE b.chart IN ('opening', 'opening_day') AND b.season IS NOT NULL
     )
 ),
 counted AS (
@@ -69,4 +70,5 @@ SELECT sp.chart, sp.opt, sp.split, sp.split_value, c.rank, c.ties, c.entries, sp
 FROM splits AS sp
 JOIN counted AS c USING (split_id)
 LEFT JOIN releases AS rel USING (release_id)
-ORDER BY c.rank, sp.chart, try_cast(sp.opt AS INTEGER), sp.split, sp.split_value
+ORDER BY c.rank, sp.chart, try_cast(sp.opt AS INTEGER),
+         list_position(['fri', 'sat', 'sun', 'mon', 'tue', 'wed', 'thu'], sp.opt), sp.split, sp.split_value

@@ -89,13 +89,39 @@ describe('record charts', () => {
     ])
   })
 
+  it('rank the daily charts: opening days and weeks, single days, days of the week, days to a milestone', () => {
+    expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'opening_day' })))).toEqual([
+      ['rec_big', 1, 60e6],
+      ['rec_wide', 2, 16e6],
+    ])
+    expect(chart(run(records({ asOf: '2019-07-21', measure: 'cpi', chart: 'opening_day', limit: 1 })))).toEqual([['rec_big', 1, 24e6]])
+    expect(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'opening_day', mpaa: 'R' })).map((r) => r.title_id)).toEqual(['rec_big'])
+    const week = run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'opening_week' }))
+    expect(week.map((r) => [r.title_id, r.weekend_end, r.weeks, r.value])).toEqual([['rec_big', '2019-07-11', 7, 190e6]])
+    const days = run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'single_day' }))
+    expect(days).toHaveLength(14)
+    expect(chart(days.slice(6, 10))).toEqual([
+      ['rec_wide', 7, 16e6],
+      ['rec_big', 8, 14e6],
+      ['rec_wide', 8, 14e6],
+      ['rec_big', 10, 11e6],
+    ])
+    expect(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'day_of_week', opt: 'fri' })).map((r) => [r.title_id, r.weekend_end])).toEqual([
+      ['rec_big', '2019-07-05'],
+      ['rec_big', '2019-07-12'],
+      ['rec_wide', '2019-07-12'],
+    ])
+    expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'fastest_days', opt: '200' })))).toEqual([['rec_big', 1, 8]])
+    expect(run(records({ asOf: '2019-07-10', measure: 'nominal', chart: 'opening_week' }))).toEqual([])
+  })
+
   it('count the weekends the theater charts leave out', () => {
     expect(run(theaterGaps())).toEqual([{ weekends: 1, first_weekend: '1985-06-02', last_weekend: '1985-06-02' }])
   })
 
   it("list a film's places, best first", () => {
     const rows = run(filmRecords({ titleId: 'rec_big', asOf: '2019-07-21', measure: 'nominal' }))
-    expect(rows).toHaveLength(25)
+    expect(rows).toHaveLength(42)
     expect(rows.filter((r) => r.rank !== 1).map((r) => `${String(r.chart)} ${String(r.opt)}`)).toEqual([
       'second_drop 600',
       'second_drop 2500',
@@ -105,5 +131,6 @@ describe('record charts', () => {
       'widest_opening null',
     ])
     expect(rows.find((r) => r.chart === 'opening' && r.split === 'month')).toMatchObject({ split_value: '7', rank: 1, entries: 2 })
+    expect(rows.find((r) => r.chart === 'opening_day' && r.split === 'season')).toMatchObject({ split_value: 'summer', rank: 1, entries: 2 })
   })
 })

@@ -80,20 +80,21 @@ export const TABLES = [
   'franchises',
   'title_franchises',
   'ticket_prices',
+  'daily',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
 /**
- * Tables a build may not have published (the Blank Check wiki, TMDB, the archived worldwide charts,
- * the production companies or the franchises couldn't be read yet, or the data predates them): when the manifest
- * doesn't list one, it's created empty with these columns (optional_tables.json).
+ * Tables a build may not have published (the Blank Check wiki, TMDB, the archived worldwide charts, the
+ * production companies, the franchises or the daily grosses couldn't be read yet, or the data predates them):
+ * when the manifest doesn't list one, it's created empty with these columns (optional_tables.json).
  */
 export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
 
 /** Tables built in the browser from loaded ones, by running a .sql file once. */
 export const DERIVED = {
   search_index: { sql: searchIndexSql, from: ['titles', 'title_cume', 'people', 'credits'] as TableName[] },
-  record_entries: { sql: recordEntriesSql, from: ['titles', 'releases', 'snapshots', 'cpi', 'ticket_prices'] as TableName[] },
+  record_entries: { sql: recordEntriesSql, from: ['titles', 'releases', 'snapshots', 'daily', 'cpi', 'ticket_prices'] as TableName[] },
 } as const
 export type DerivedName = keyof typeof DERIVED
 
@@ -585,6 +586,11 @@ export type RecordChart =
   | 'second_drop'
   | 'fastest'
   | 'slowest'
+  | 'opening_day'
+  | 'opening_week'
+  | 'single_day'
+  | 'day_of_week'
+  | 'fastest_days'
 
 /** One record chart as it stood on a date, ranked (records.sql). */
 export function records(o: {

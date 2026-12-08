@@ -2,9 +2,9 @@
 --
 -- Builds the record_entries table that records.sql and film_records.sql read: every figure that
 -- places a release on one of the record charts, with the date it became known. These are the
--- kinds of chart Box Office Mojo lists on a release's Rankings tab that weekend charts can answer
--- (the rest need daily grosses). Run once after titles, releases, snapshots, cpi and
--- ticket_prices are loaded.
+-- kinds of chart Box Office Mojo lists on a release's Rankings tab: from the weekend charts, and
+-- from the daily grosses (daily: releases that opened in 2002 or later and grossed $1 million or
+-- more). Run once after titles, releases, snapshots, daily, cpi and ticket_prices are loaded.
 --
 -- One row per entry:
 --   chart, opt  which chart:
@@ -23,8 +23,16 @@
 --     'fastest', 'slowest'  the weekend number (weeks) of the first chart where the release's
 --                       running total had reached opt million dollars ('100' to '900' in steps
 --                       of 50); fastest ranks the fewest first
+--   From the daily grosses:
+--     'opening_day'     a release's first day's gross (day_num 1)
+--     'opening_week'    its first seven days' gross, when the daily run has all seven
+--     'single_day'      any day's gross, days of $1 million or more (a release has a row for each)
+--     'day_of_week'     the same days, by weekday: opt 'fri', 'sat', 'sun', 'mon', 'tue', 'wed', 'thu'
+--     'fastest_days'    the day number (day_num) of the first day the release's gross to date
+--                       had reached opt million dollars, as 'fastest' counts weekends
 --   day, until   the entry counts on a date d when day <= d < until (until 9999-12-31: for good).
---                day is the chart's weekend_end, the day the figure is from.
+--                day is the chart's weekend_end, the day the figure is from (a daily figure's
+--                own day; an opening week's seventh day).
 --   v_nominal, v_cpi, v_admissions   the figure in each measure. The money charts (opening,
 --                weekend, opening_avg, weekend_avg) price each weekend's gross as cume.py prices
 --                it: CPI dollars of 1982-84 by its month's CPI-U (the latest index for a month
@@ -42,10 +50,12 @@
 --                November 7-January 1, 2015"), spring from the first Friday in March, summer from
 --                the first Friday in May through Labor Day weekend, fall from the day after, and
 --                holiday from the first Friday in November into New Year's.
---   weekend_end, weeks, weekend_gross, theaters, total_gross  the chart row the figure is from
+--   weekend_end, weeks, weekend_gross, theaters, total_gross  the chart row the figure is from;
+--                for a daily figure its day, day number, gross (an opening week's seven days),
+--                theaters and gross to date
 --   long_weekend  that chart ends on a Monday or Tuesday: a holiday weekend counted over four
 --                days or more (stat695data's holiday charts); its gross isn't a Friday to Sunday one
---   is_estimate  that chart's grosses were Sunday estimates
+--   is_estimate  that chart's grosses were Sunday estimates (a day: Box Office Mojo's estimate)
 --
 -- The theater charts (widest_opening, widest, opening_avg, weekend_avg, second_drop) read a
 -- stat695data weekend (1982 to 2016) only once every one of its theater counts is settled.
@@ -189,6 +199,64 @@ reached AS (
     WHERE p.weeks IS NOT NULL
     QUALIFY row_number() OVER (PARTITION BY m.amount, p.release_id ORDER BY p.weekend_end) = 1
 ),
+-- The daily grosses, each day priced as a weekend is: by its month's CPI-U and its year's ticket price.
+days AS (
+    SELECT d.release_id, r.title_id, d.day, d.day_num, d.gross, d.theaters, d.to_date,
+           coalesce(d.is_estimate, false) AS is_estimate,
+           CAST(d.gross AS DOUBLE) AS g_nominal, d.gross * 100.0 / c.cpi AS g_cpi, d.gross / tp.avg_price AS g_admissions
+    FROM daily AS d
+    JOIN releases AS r USING (release_id)
+    ASOF LEFT JOIN cpi AS c ON CAST(date_trunc('month', d.day) AS DATE) >= c.month
+    LEFT JOIN ticket_prices AS tp ON tp.year = year(d.day)
+    WHERE d.gross IS NOT NULL AND r.title_id IS NOT NULL
+),
+-- Opening weeks: days 1 to 7, all there and in a row.
+first_weeks AS (
+    SELECT release_id, any_value(title_id) AS title_id, max(day) AS day, sum(gross) AS gross,
+           max(to_date) FILTER (WHERE day_num = 7) AS to_date, max(theaters) FILTER (WHERE day_num = 1) AS theaters,
+           sum(g_nominal) AS g_nominal, sum(g_cpi) AS g_cpi, sum(g_admissions) AS g_admissions,
+           bool_or(is_estimate) AS is_estimate
+    FROM days
+    WHERE day_num BETWEEN 1 AND 7
+    GROUP BY release_id
+    HAVING count(DISTINCT day_num) = 7 AND date_diff('day', min(day), max(day)) = 6
+),
+day_reached AS (
+    SELECT m.amount, d.*
+    FROM days AS d
+    JOIN milestones AS m ON d.to_date >= m.amount
+    WHERE d.day_num IS NOT NULL
+    QUALIFY row_number() OVER (PARTITION BY m.amount, d.release_id ORDER BY d.day) = 1
+),
+daily_entries AS (
+    SELECT 'opening_day' AS chart, CAST(NULL AS VARCHAR) AS opt, release_id, title_id, day,
+           g_nominal AS v_nominal, g_cpi AS v_cpi, g_admissions AS v_admissions, 1 AS dir, true AS money,
+           day AS weekend_end, day_num AS weeks, gross AS weekend_gross, theaters, to_date AS total_gross, is_estimate
+    FROM days
+    WHERE day_num = 1
+    UNION ALL
+    SELECT 'opening_week', NULL, release_id, title_id, day,
+           g_nominal, g_cpi, g_admissions, 1, true,
+           day, 7, gross, theaters, to_date, is_estimate
+    FROM first_weeks
+    UNION ALL
+    SELECT 'single_day', NULL, release_id, title_id, day,
+           g_nominal, g_cpi, g_admissions, 1, true,
+           day, day_num, gross, theaters, to_date, is_estimate
+    FROM days
+    WHERE gross >= 1000000
+    UNION ALL
+    SELECT 'day_of_week', lower(strftime(day, '%a')), release_id, title_id, day,
+           g_nominal, g_cpi, g_admissions, 1, true,
+           day, day_num, gross, theaters, to_date, is_estimate
+    FROM days
+    WHERE gross >= 1000000
+    UNION ALL
+    SELECT 'fastest_days', CAST(amount // 1000000 AS VARCHAR), release_id, title_id, day,
+           day_num, day_num, day_num, -1, false,
+           day, day_num, gross, theaters, to_date, is_estimate
+    FROM day_reached
+),
 all_entries AS (
 SELECT e.chart, e.opt, e.release_id, e.title_id, e.day, DATE '9999-12-31' AS until,
        e.v_nominal, e.v_cpi, e.v_admissions, e.dir, e.money,
@@ -210,6 +278,10 @@ SELECT k.chart, CAST(r.amount // 1000000 AS VARCHAR), r.release_id, r.title_id, 
        r.weekend_end, r.weeks, r.weekend_gross, r.theaters, r.total_gross, r.long_weekend, r.is_estimate
 FROM reached AS r
 CROSS JOIN (VALUES ('fastest', -1), ('slowest', 1)) AS k(chart, dir)
+UNION ALL
+SELECT chart, opt, release_id, title_id, day, DATE '9999-12-31', v_nominal, v_cpi, v_admissions, dir, money,
+       weekend_end, weeks, weekend_gross, theaters, total_gross, false, is_estimate
+FROM daily_entries
 )
 SELECT a.*,
        CASE WHEN t.mpaa IN ('G', 'PG', 'PG-13', 'R', 'NC-17') THEN t.mpaa END AS mpaa,

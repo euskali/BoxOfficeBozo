@@ -3,8 +3,8 @@ import { count, measureValue } from './format'
 
 /**
  * The record charts (record_entries.sql): the kinds of chart on a Box Office Mojo release's
- * Rankings tab that weekend charts can answer. Their names, options and splits, for the
- * /records page and each film's time machine.
+ * Rankings tab, from the weekend charts and (2002 on) the daily grosses. Their names, options and
+ * splits, for the /records page and each film's time machine.
  */
 
 export const RATINGS = ['G', 'PG', 'PG-13', 'R', 'NC-17'] as const
@@ -41,12 +41,27 @@ export interface ChartDef {
   money: boolean
   /** It reads theater counts, so it leaves out any weekend we don't have every count for (theater_gaps.sql). */
   theaters: boolean
+  /** It's from the daily grosses (2002 on), not the weekend charts: its date is a day. */
+  daily?: boolean
 }
 
 const MILESTONES = Array.from({ length: 17 }, (_, i) => String(100 + i * 50))
 
+/** The day_of_week chart's options (record_entries.opt), Friday first as a week at the movies runs. */
+export const WEEKDAYS = [
+  { value: 'fri', label: 'Friday' },
+  { value: 'sat', label: 'Saturday' },
+  { value: 'sun', label: 'Sunday' },
+  { value: 'mon', label: 'Monday' },
+  { value: 'tue', label: 'Tuesday' },
+  { value: 'wed', label: 'Wednesday' },
+  { value: 'thu', label: 'Thursday' },
+] as const
+
 export const CHARTS: ChartDef[] = [
   { key: 'opening', name: 'Opening weekends', splits: ['mpaa', 'month', 'season'], money: true, theaters: false },
+  { key: 'opening_day', name: 'Opening days', splits: ['mpaa', 'month', 'season'], money: true, theaters: false, daily: true },
+  { key: 'opening_week', name: 'Opening weeks', money: true, theaters: false, daily: true },
   {
     key: 'weekend',
     name: 'Biggest weekends by week',
@@ -54,8 +69,25 @@ export const CHARTS: ChartDef[] = [
     money: true,
     theaters: false,
   },
-  { key: 'fastest', name: 'Fastest to', opts: MILESTONES.map((m) => ({ value: m, label: milestone(m) })), money: false, theaters: false },
-  { key: 'slowest', name: 'Slowest to', opts: MILESTONES.map((m) => ({ value: m, label: milestone(m) })), money: false, theaters: false },
+  { key: 'single_day', name: 'Single days', money: true, theaters: false, daily: true },
+  {
+    key: 'day_of_week',
+    name: 'Days of the week',
+    opts: WEEKDAYS.map((d) => ({ value: d.value, label: d.label.slice(0, 3) })),
+    money: true,
+    theaters: false,
+    daily: true,
+  },
+  { key: 'fastest', name: 'Fastest to (weekends)', opts: MILESTONES.map((m) => ({ value: m, label: milestone(m) })), money: false, theaters: false },
+  {
+    key: 'fastest_days',
+    name: 'Fastest to (days)',
+    opts: MILESTONES.map((m) => ({ value: m, label: milestone(m) })),
+    money: false,
+    theaters: false,
+    daily: true,
+  },
+  { key: 'slowest', name: 'Slowest to (weekends)', opts: MILESTONES.map((m) => ({ value: m, label: milestone(m) })), money: false, theaters: false },
   { key: 'widest_opening', name: 'Widest openings', splits: ['mpaa'], money: false, theaters: true },
   { key: 'widest', name: 'Widest releases', splits: ['mpaa'], money: false, theaters: true },
   { key: 'opening_avg', name: `Opening theater averages (${WIDE}+ theaters)`, money: true, theaters: true },
@@ -75,6 +107,23 @@ export const CHARTS: ChartDef[] = [
 
 export function chartDef(key: string | null): ChartDef | undefined {
   return CHARTS.find((c) => c.key === key)
+}
+
+/** The charts that count to a milestone: their figure is weekends or days, their date the day it was reached. */
+export function isMilestone(chart: RecordChart): boolean {
+  return chart === 'fastest' || chart === 'slowest' || chart === 'fastest_days'
+}
+
+/**
+ * The weekend chart a day belongs to, for a link (/weekend?date=): a Friday or Saturday goes to
+ * that Sunday; any other day stays, since the weekend page shows the last weekend on or before it.
+ */
+export function weekendOf(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`)
+  const dow = d.getUTCDay()
+  if (dow !== 5 && dow !== 6) return day
+  d.setUTCDate(d.getUTCDate() + 7 - dow)
+  return d.toISOString().slice(0, 10)
 }
 
 function nth(n: number): string {
@@ -103,17 +152,27 @@ export interface ChartPick {
 export function chartTitle(p: ChartPick): string {
   const rated = p.split === 'mpaa' && p.splitValue ? `, rated ${p.splitValue}` : ''
   switch (p.chart) {
-    case 'opening': {
-      if (p.split === 'month' && p.splitValue) return `Biggest ${MONTH_NAMES[Number(p.splitValue) - 1] ?? ''} opening weekends`
-      if (p.split === 'season' && p.splitValue) return `Biggest ${p.splitValue} opening weekends`
-      return `Biggest opening weekends${rated}`
+    case 'opening':
+    case 'opening_day': {
+      const what = p.chart === 'opening' ? 'opening weekends' : 'opening days'
+      if (p.split === 'month' && p.splitValue) return `Biggest ${MONTH_NAMES[Number(p.splitValue) - 1] ?? ''} ${what}`
+      if (p.split === 'season' && p.splitValue) return `Biggest ${p.splitValue} ${what}`
+      return `Biggest ${what}${rated}`
     }
+    case 'opening_week':
+      return 'Biggest opening weeks'
     case 'weekend':
       return `Biggest ${nth(Number(p.opt))} weekends`
+    case 'single_day':
+      return 'Biggest single days'
+    case 'day_of_week':
+      return `Biggest ${WEEKDAYS.find((d) => d.value === p.opt)?.label ?? 'day'}s`
     case 'fastest':
-      return `Fastest to $${p.opt} million`
+      return `Fastest to $${p.opt} million (weekends)`
+    case 'fastest_days':
+      return `Fastest to $${p.opt} million (days)`
     case 'slowest':
-      return `Slowest to $${p.opt} million`
+      return `Slowest to $${p.opt} million (weekends)`
     case 'widest_opening':
       return `Widest openings${rated}`
     case 'widest':
@@ -153,6 +212,8 @@ export function figure(chart: RecordChart, value: number | null, measure: Measur
     case 'fastest':
     case 'slowest':
       return `${value} weekend${value === 1 ? '' : 's'}`
+    case 'fastest_days':
+      return `${value} day${value === 1 ? '' : 's'}`
     default:
       return measureValue(measure, value, cpiFactor)
   }
@@ -168,6 +229,7 @@ export function figureHeading(chart: RecordChart, measure: Measure): string {
       return 'Change'
     case 'fastest':
     case 'slowest':
+    case 'fastest_days':
       return 'Took'
     case 'opening_avg':
     case 'weekend_avg':
