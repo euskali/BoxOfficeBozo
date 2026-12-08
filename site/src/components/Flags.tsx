@@ -18,6 +18,16 @@ export function BaselineMark({ baseline, rental }: { baseline: unknown; rental: 
   )
 }
 
+/** ‡ a figure that is film rentals from a trade paper's all-time list (before 1982), not gross. */
+export function RentalMark() {
+  return (
+    <sup className="flag">
+      <span aria-hidden="true">‡</span>
+      <span className="sr-only"> (film rentals, not gross)</span>
+    </sup>
+  )
+}
+
 /** e: an estimated weekend figure, not an actual. */
 export function EstimateMark({ estimate }: { estimate: unknown }) {
   if (estimate !== true) return null
@@ -43,15 +53,18 @@ export function HolidayMark({ holiday }: { holiday: unknown }) {
 export function FlagLegend({
   baseline,
   rental,
+  listed,
   estimate,
   holiday,
 }: {
   baseline?: boolean
   rental?: boolean
+  /** RentalMark: rentals from Variety's all-time lists. */
+  listed?: boolean
   estimate?: boolean
   holiday?: boolean
 }) {
-  if (!baseline && !rental && !estimate && !holiday) return null
+  if (!baseline && !rental && !listed && !estimate && !holiday) return null
   return (
     <ul className="legend">
       {baseline && (
@@ -64,6 +77,12 @@ export function FlagLegend({
         <li>
           <span aria-hidden="true">‡</span> Includes a pre-1982 total of film rentals (the studio&rsquo;s share), not box
           office gross.
+        </li>
+      )}
+      {listed && (
+        <li>
+          <span aria-hidden="true">‡</span> Film rentals (the studio&rsquo;s share), as printed in Variety&rsquo;s
+          all-time lists, not box office gross.
         </li>
       )}
       {estimate && (

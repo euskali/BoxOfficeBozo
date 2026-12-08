@@ -3,6 +3,12 @@ import type { Day } from '../queries'
 /** The first date the rankings cover: pre-1982 baselines are dated 1 Jan 1982. */
 export const FIRST_DAY: Day = '1982-01-01'
 
+/**
+ * The first of Variety's January all-time lists we have. Before FIRST_DAY the leaderboard and the
+ * film pages rank film rentals from those lists (rentals_leaderboard.sql), not gross.
+ */
+export const FIRST_LIST_DAY: Day = '1949-01-05'
+
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** A valid 'YYYY-MM-DD' string, or null. */

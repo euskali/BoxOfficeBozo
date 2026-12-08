@@ -29,6 +29,8 @@ FILMS = [
     film("Q12", "Picture 2", 1950, tt="tt0000012", sitelinks=5),  # a different number from Picture 3
     film("Q13", "Ben-Hur: A Tale of the Christ", 1925, tt="tt0000013", sitelinks=50,
          other=date(1926, 1, 8)),
+    film("Q14", "Bambi", 1942, tt="tt0000014", sitelinks=80),
+    film("Q15", "Ben-Hur", 1959, tt="tt0000015", sitelinks=90),
 ]
 TITLES = pl.DataFrame(
     [
@@ -115,9 +117,48 @@ def test_published_titles_match_without_wikidata():
         ("bb_only_charts", "title_year"), ("tt0000001", "title_year")]
 
 
+def test_a_reissue_printed_with_its_own_year_takes_the_film_of_the_same_title():
+    # Variety printed Bambi's 1957 reissue as 1957 (5 Jan 1966, p. 36, scan in data/manual): too far
+    # from the film's 1942 to match by year, so it takes the film its other rows matched
+    assert matched([row("Bambi", 1942), row("Bambi", 1957), row("Bambi", None)]) == [
+        ("Bambi", "tt0000014", "Q14", "title_year"),
+        ("Bambi", "tt0000014", "Q14", "same_title"),
+        ("Bambi", "tt0000014", "Q14", "same_title"),
+    ]
+
+
+def test_same_title_never_reaches_back_to_a_later_film():
+    # a 1926 Ben-Hur row can't take the 1959 film, and a title matched to two films takes neither
+    assert matched([row("Ben-Hur", 1959), row("Ben-Hur", 1926)])[1][1:] == ("tt0000013", "Q13", "short_title")
+    assert matched([row("Ben-Hur", 1959), row("Ben-Hur", 1920)])[1][1:] == (None, None, "unmatched")
+    assert matched([row("Twin Title", 1950), row("Twin Title", 1950)])[0][3] == "unmatched"
+
+
+def test_film_key_follows_the_film_else_the_printed_title():
+    out = trade_lists.match_rows([row("Bambi", 1942), row("Bambi", 1957), row("The Nothing Like It", 1950),
+                                  row("Nothing Like It", 1951), row("Only in Our Charts", 1981)],
+                                 wikidata_films(), TITLES)
+    assert [r["film_key"] for r in out] == ["Q14", "Q14", "it like nothing", "it like nothing", "bb_only_charts"]
+
+
+def test_a_title_turned_around_takes_the_film_of_the_same_words():
+    # Variety, 8 Jan 1958, p. 6 (scan in data/manual) printed "80 Days Around the World"; later
+    # lists print "Around the World in 80 Days"
+    films = [film("Q20", "Around the World in 80 Days", 1956, tt="tt0000020", sitelinks=60)]
+    out = trade_lists.match_rows([row("Around the World in 80 Days", 1957), row("80 Days Around the World", 1957),
+                                  row("Best Years Our Lives", 1947), row("Best Years of Our Lives", 1947)],
+                                 wd.merge_items([{**f, "dates": list(f["dates"])} for f in films]), TITLES)
+    assert [(r["title_id"], r["match_method"], r["film_key"]) for r in out] == [
+        ("tt0000020", "title_year", "Q20"), ("tt0000020", "same_title", "Q20"),
+        (None, "unmatched", "best lives our years"), (None, "unmatched", "best lives our years")]
+    assert trade_lists.word_key("Samson & Delilah") == trade_lists.word_key("Samson and Delilah")
+    assert trade_lists.word_key("Picture 2") != trade_lists.word_key("Picture 3")
+
+
 def test_every_method_is_described():
     out = trade_lists.match_rows([row("Snow White", 1937), row("Snows of Kilmanjaro", 1952), row("x", 1950),
-                                  row("Duel in the Sun", 1947)], wikidata_films(), TITLES)
+                                  row("Duel in the Sun", 1947), row("Duel in the Sun", 1980)],
+                                 wikidata_films(), TITLES)
     assert {r["match_method"] for r in out} == set(trade_lists.METHODS)
 
 

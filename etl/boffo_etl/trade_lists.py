@@ -3,9 +3,11 @@
 ``data/manual/trade_alltime_lists.csv`` holds the lists as printed: Variety's January all-time
 lists from 1949 to 1980, typed in from scans (the Media History Digital Library's and World
 Radio History's). The 1955 list is typed in whole; the others only their top ten and any tied
-with the tenth (``whole_list`` false), enough to follow the all-time #1. This step publishes them as ``site/public/data/trade_lists.parquet``, one row per film per list,
-with the Wikidata film each row is matched to, so the site can show a list and link the films
-it has.
+with the tenth (``whole_list`` false), enough to follow the all-time #1, and from 1956 on the
+Disney classics from further down (no rank), so their re-issues show. This step publishes them
+as ``site/public/data/trade_lists.parquet``, one row per film per list, with the Wikidata film
+each row is matched to, so the site can show a list and link the films it has, and rank films
+by their figures before 1982 (rentals_leaderboard.sql).
 
 Variety printed its titles the way headlines are written: articles and short words dropped
 ("How to Marry Millionaire", "Three Coins in Fountain"), long titles cut ("Snow White",
@@ -27,6 +29,16 @@ after the premiere (Duel in the Sun, 1946 premiere, printed as 1947). Of several
 with the most Wikidata sitelinks wins (these were the biggest hits of their day); a tie stays
 ``unmatched``. A row whose printed year is far from the film's (The Paleface, printed as 1945)
 stays unmatched too: the notes say so, and nothing is guessed.
+
+4. ``same_title``: a row the three tiers leave unmatched whose printed title has the same words
+   (``word_key``: in any order, give or take "in", "of", "and") as rows on other lists that are
+   matched, all to one film, published no later than ``YEARS_AFTER`` after this row's printed
+   year. Some lists print a re-issue's year instead of the film's (Bambi, 1942, as 1949) or no
+   year at all, and one turns a title around ("80 Days Around the World", 1958).
+
+``film_key`` says which rows are one film from list to list: the matched Wikidata film, else
+the matched page here, else the printed title's ``word_key`` ("Lady and Tramp" and "The Lady
+and the Tramp" are one, and so are "Best Years Our Lives" and "Best Years of Our Lives").
 
 The rows keep their figures as printed, with ``is_rental`` (every list so far is rentals): the
 site shows them as rentals and never ranks them with grosses.
@@ -70,11 +82,14 @@ SCHEMA = {
     "title_id": pl.String,  # the matched film's tt id (or bb_ id); NULL when unmatched
     "wikidata_qid": pl.String,
     "match_method": pl.String,
+    "film_key": pl.String,  # one film from list to list: wikidata_qid, else title_id, else word_key(title)
 }
 METHODS = {
     "title_year": "the same title, give or take the words Variety dropped, published near the printed year",
     "short_title": "the printed title begins the film's, published near the printed year",
     "fuzzy": f"a near-identical title (ratio >= {FUZZY_MIN}), same numbers, published near the printed year",
+    "same_title": "no film near the printed year, but the same words as the titles of rows matched to one film "
+                  "on other lists",
     "unmatched": "no film found, or a tie between films",
 }
 
@@ -108,6 +123,16 @@ def squash(title: str | None) -> str:
     """The title as compared, with no spaces: "The Bachelor and the Bobby-Soxer" and Variety's
     "Bachelor and Bobbysoxer" are both "bachelorandbobbysoxer"."""
     return "".join(words(title))
+
+
+_LINKS = {"in", "of", "and"}
+
+
+def word_key(title: str | None) -> str:
+    """The title's words in any order, give or take "in", "of" and "and", for telling the same
+    film printed two ways on different lists: "Around the World in 80 Days" and "80 Days Around
+    the World" are both "around days eighty world"."""
+    return " ".join(sorted({w for w in words(title) if w not in _LINKS}))
 
 
 @dataclass
@@ -199,13 +224,37 @@ def match_row(row: dict, index: Index) -> tuple[Film | None, str]:
 
 
 def match_rows(rows: list[dict], films: pl.DataFrame | None, titles: pl.DataFrame) -> list[dict]:
-    index = Index(load_films(films, titles))
+    loaded = load_films(films, titles)
+    index = Index(loaded)
     out = []
     for r in rows:
         film, method = match_row(r, index)
         out.append({**r, "title_id": film.title_id if film else None,
                     "wikidata_qid": film.qid if film else None, "match_method": method})
+    _same_title(out, {f.title_id: f for f in loaded})
+    for r in out:
+        r["film_key"] = r["wikidata_qid"] or r["title_id"] or word_key(r["title"]) or None
     return out
+
+
+def _same_title(rows: list[dict], films: dict[str, Film]) -> None:
+    """Match the rows left unmatched whose printed title has the same words as rows matched to one
+    film, published by a year after their printed year (any year, when none is printed)."""
+    by_title: dict[str, set[str]] = defaultdict(set)
+    for r in rows:
+        if r["title_id"]:
+            by_title[word_key(r["title"])].add(r["title_id"])
+    for r in rows:
+        found = by_title.get(word_key(r["title"]), set())
+        if r["title_id"] or len(found) != 1:
+            continue
+        film = films[next(iter(found))]
+        if r.get("year") is None or (film.years and min(film.years) <= r["year"] + YEARS_AFTER):
+            r.update(title_id=film.title_id, wikidata_qid=film.qid, match_method="same_title")
+
+
+def _place(r: dict) -> str:
+    return f"#{r['rank']}" if r["rank"] is not None else "(below the top)"
 
 
 def _report(rows: list[dict], titles: pl.DataFrame, films_loaded: int) -> dict:
@@ -218,9 +267,9 @@ def _report(rows: list[dict], titles: pl.DataFrame, films_loaded: int) -> dict:
         "wikidata_films": films_loaded,
         "match_methods": dict(Counter(r["match_method"] for r in rows)),
         "on_the_site": sum(1 for r in rows if r["title_id"] in published),
-        "unmatched": [f"{r['publication']} {r['list_date']} #{r['rank']}: {r['title']} ({r['year']})"
+        "unmatched": [f"{r['publication']} {r['list_date']} {_place(r)}: {r['title']} ({r['year']})"
                       for r in unmatched],
-        "matches": [f"#{r['rank']} {r['title']} ({r['year']}) -> {r['title_id']} {r['wikidata_qid'] or ''} "
+        "matches": [f"{_place(r)} {r['title']} ({r['year']}) -> {r['title_id']} {r['wikidata_qid'] or ''} "
                     f"[{r['match_method']}]" for r in rows if r["title_id"]],
     }
 

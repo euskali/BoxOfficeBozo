@@ -34,13 +34,15 @@ export interface Jump {
 }
 
 /**
- * The time machine's controls: a date (snapped back to that weekend's Sunday), steps of a week and
- * a year, any dates to jump straight to, and the measure. Everything is a link or a GET-style
- * form, so each view has a URL.
+ * The time machine's controls: a date (from 1982 snapped back to that weekend's Sunday), steps of
+ * a week and a year, any dates to jump straight to, and the measure. Everything is a link or a
+ * GET-style form, so each view has a URL. A page that ranks film rentals before 1982 passes an
+ * earlier `min`; before 1982 the measure is film rentals, the only one we have then.
  */
 export default function ViewControls({
   asOf,
   latest,
+  min = FIRST_DAY,
   measures = true,
   cpi,
   jumps = [],
@@ -48,6 +50,8 @@ export default function ViewControls({
 }: {
   asOf: Day
   latest: Day
+  /** The earliest date to pick (FIRST_LIST_DAY on pages that rank rentals before 1982). */
+  min?: Day
   /** Dates to jump to, such as a film's release date; any outside the charts are left out. */
   jumps?: Jump[]
   /** Show the measure switch. */
@@ -64,16 +68,19 @@ export default function ViewControls({
     e.preventDefault()
     const value = new FormData(e.currentTarget).get('date')
     if (typeof value !== 'string' || !value) return
-    const snapped = sundayOnOrBefore(value < FIRST_DAY ? FIRST_DAY : value > latest ? latest : value)
+    const day = value < min ? min : value > latest ? latest : value
+    // the weekend charts end on Sundays; before 1982 a list's date is a day like any other
+    const snapped = day < FIRST_DAY ? day : sundayOnOrBefore(day)
     navigate(link({ date: at(snapped) }))
   }
 
   // Every link names its date, the latest included, so the address bar is always a permalink.
-  const at = (d: Day) => (d >= latest ? latest : d < FIRST_DAY ? FIRST_DAY : d)
-  const shown = jumps.filter((j) => j.day >= FIRST_DAY && j.day < latest)
+  const at = (d: Day) => (d >= latest ? latest : d < min ? min : d)
+  const shown = jumps.filter((j) => j.day >= min && j.day < latest)
+  const early = asOf < FIRST_DAY
   const steps = [
-    { label: '« 1 yr', more: 'earlier', day: addYears(asOf, -1), ok: asOf > FIRST_DAY },
-    { label: '‹ 1 wk', more: 'earlier', day: addDays(asOf, -7), ok: asOf > FIRST_DAY },
+    { label: '« 1 yr', more: 'earlier', day: addYears(asOf, -1), ok: asOf > min },
+    { label: '‹ 1 wk', more: 'earlier', day: addDays(asOf, -7), ok: asOf > min },
     { label: '1 wk ›', more: 'later', day: addDays(asOf, 7), ok: asOf < latest },
     { label: '1 yr »', more: 'later', day: addYears(asOf, 1), ok: asOf < latest },
   ]
@@ -91,7 +98,7 @@ export default function ViewControls({
             type="date"
             name="date"
             defaultValue={asOf}
-            min={FIRST_DAY}
+            min={min}
             max={latest}
             required
           />{' '}
@@ -136,7 +143,14 @@ export default function ViewControls({
           ))}
         </nav>
       )}
-      {measures && (
+      {measures && early && (
+        <p className="mb-0 mt-2">
+          <span className="font-bold">Measure:</span>{' '}
+          <b className="current-choice">Film rentals</b>{' '}
+          <span className="text-muted">(before 1982 we only have rentals: no gross, inflation or tickets)</span>
+        </p>
+      )}
+      {measures && !early && (
         <nav aria-label="Measure" className="mt-2">
           <span className="font-bold">Measure:</span>{' '}
           {MEASURES.map((m, i) => (
@@ -153,7 +167,7 @@ export default function ViewControls({
           ))}
         </nav>
       )}
-      {cpi && measure === 'cpi' && (
+      {cpi && measure === 'cpi' && !early && (
         <nav aria-label="Dollars of" className="mt-1">
           <span className="font-bold">Dollars of:</span>{' '}
           {cpiBasis === 'today' ? (

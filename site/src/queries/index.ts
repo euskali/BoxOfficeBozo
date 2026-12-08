@@ -20,6 +20,8 @@ import filmFranchisesSql from './film_franchises.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
 import theaterGapsSql from './theater_gaps.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
+import filmRentalStepsSql from './film_rental_steps.sql?raw'
+import filmRentalTimelineSql from './film_rental_timeline.sql?raw'
 import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
 import filmTradeListsSql from './film_trade_lists.sql?raw'
@@ -39,6 +41,7 @@ import personSql from './person.sql?raw'
 import personTotalsSql from './person_totals.sql?raw'
 import recordEntriesSql from './record_entries.sql?raw'
 import recordsSql from './records.sql?raw'
+import rentalsLeaderboardSql from './rentals_leaderboard.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import showdownSql from './showdown.sql?raw'
@@ -573,6 +576,37 @@ export function filmTradeLists(titleId: string): Query {
 /** The #1 of each trade paper all-time list, oldest first, numbered into runs (list_champions.sql). */
 export function listChampions(): Query {
   return { name: 'list_champions', sql: listChampionsSql, params: [], tables: ['trade_lists', 'titles'] }
+}
+
+/**
+ * Before 1982: every film on the trade papers' lists of film rentals, ranked by its latest figure on
+ * a date (rentals_leaderboard.sql). Rentals, never mixed with leaderboard()'s grosses.
+ */
+export function rentalsLeaderboard(o: {
+  asOf: Day
+  limit?: number
+  offset?: number
+  fromYear?: number | null
+  toYear?: number | null
+  titleId?: string | null
+  compareTo?: Day | null
+}): Query {
+  return {
+    name: 'rentals_leaderboard',
+    sql: rentalsLeaderboardSql,
+    params: [o.asOf, o.limit ?? 100, o.offset ?? 0, o.fromYear ?? null, o.toYear ?? null, o.titleId ?? null, o.compareTo ?? null],
+    tables: ['trade_lists', 'titles'],
+  }
+}
+
+/** A film's all-time rank by film rentals on each list's date before 1982, where it changes. */
+export function filmRentalTimeline(titleId: string): Query {
+  return { name: 'film_rental_timeline', sql: filmRentalTimelineSql, params: [titleId], tables: ['trade_lists'] }
+}
+
+/** How a film's rentals grew before 1982: each list that prints a new figure for it. */
+export function filmRentalSteps(titleId: string): Query {
+  return { name: 'film_rental_steps', sql: filmRentalStepsSql, params: [titleId], tables: ['trade_lists'] }
 }
 
 /** A record chart's key in record_entries.sql. */

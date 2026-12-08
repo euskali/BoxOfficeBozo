@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
-import { sundayOnOrBefore } from '../lib/dates'
+import { FIRST_DAY, sundayOnOrBefore } from '../lib/dates'
 import { dayToDate, shortDay } from '../lib/format'
 
 export interface RankPoint {
@@ -21,16 +21,20 @@ const toDay = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10)
 
 /**
  * A film's all-time rank over time, as a plain step chart: white background, gray grid, one navy
- * line, rank 1 at the top on a log scale. Hovering shows a yellow tip; clicking picks that date.
+ * line, rank 1 at the top on a log scale; its rank by film rentals before 1982 (`early`) is the
+ * same line dashed, up to 1 Jan 1982. Hovering shows a yellow tip; clicking picks that date.
  * It's a picture of the data the page also gives as a table, so it's hidden from screen readers.
  */
 export default function RankChart({
   points,
+  early = [],
   end,
   selected,
   onPick,
 }: {
   points: RankPoint[]
+  /** The rank by film rentals before 1982 (film_rental_timeline.sql), drawn dashed. */
+  early?: RankPoint[]
   /** Extend the last step to this day (the latest in the data). */
   end: string
   selected: string
@@ -44,15 +48,37 @@ export default function RankChart({
   useEffect(() => {
     const el = box.current
     const tipEl = tip.current
-    if (!el || !tipEl || points.length === 0) return
-    const xs = points.map((p) => toSec(p.day))
-    const ys: (number | null)[] = points.map((p) => p.rank)
-    const last = points[points.length - 1]!
-    if (end > last.day) {
+    if (!el || !tipEl || points.length + early.length === 0) return
+    // one x axis for both lines: the rentals' steps up to 1 Jan 1982 (dashed), then the charts'
+    const before = early.filter((p) => p.day < FIRST_DAY)
+    const xs: number[] = []
+    const dashed: (number | null)[] = []
+    const ys: (number | null)[] = []
+    for (const p of before) {
+      xs.push(toSec(p.day))
+      dashed.push(p.rank)
+      ys.push(null)
+    }
+    const lastEarly = before[before.length - 1]
+    const startsAtFirstDay = points[0]?.day === FIRST_DAY
+    if (lastEarly && !startsAtFirstDay) {
+      xs.push(toSec(FIRST_DAY))
+      dashed.push(lastEarly.rank)
+      ys.push(null)
+    }
+    points.forEach((p, i) => {
+      xs.push(toSec(p.day))
+      dashed.push(i === 0 && startsAtFirstDay && lastEarly ? lastEarly.rank : null)
+      ys.push(p.rank)
+    })
+    const last = points[points.length - 1]
+    if (last && end > last.day) {
       xs.push(toSec(end))
+      dashed.push(null)
       ys.push(last.rank)
     }
-    const ranks = ys.filter((r): r is number => r !== null)
+    const firstDaySec = toSec(FIRST_DAY)
+    const ranks = [...ys, ...dashed].filter((r): r is number => r !== null)
     const worst = Math.max(10, ...ranks)
     const selectedSec = toSec(selected)
 
@@ -86,6 +112,14 @@ export default function RankChart({
           points: { show: false },
           spanGaps: false,
         },
+        {
+          stroke: LINE,
+          width: 2,
+          dash: [6, 4],
+          paths: uPlot.paths.stepped!({ align: 1 }),
+          points: { show: false },
+          spanGaps: false,
+        },
       ],
       legend: { show: false },
       cursor: { drag: { x: false, y: false }, points: { show: false }, y: false },
@@ -96,10 +130,10 @@ export default function RankChart({
             const { top, height } = u.bbox
             ctx.save()
             // square markers where the rank changes (when there aren't too many to see)
-            if (points.length <= 250) {
+            if (points.length + before.length <= 250) {
               ctx.fillStyle = LINE
               const s = 3 * uPlot.pxRatio
-              points.forEach((p) => {
+              ;[...before, ...points].forEach((p) => {
                 if (p.rank === null) return
                 const x = u.valToPos(toSec(p.day), 'x', true)
                 const y = u.valToPos(p.rank, 'y', true)
@@ -127,8 +161,9 @@ export default function RankChart({
             }
             const sec = u.posToVal(left, 'x')
             const i = indexAt(sec)
-            const rank = i >= 0 ? ys[i] : null
-            tipEl.textContent = `${shortDay(toDay(sec))}: ${rank == null ? 'no rank' : `#${rank.toLocaleString('en-US')}`}`
+            const rentals = sec < firstDaySec
+            const rank = i < 0 ? null : rentals ? dashed[i] : ys[i]
+            tipEl.textContent = `${shortDay(toDay(sec))}: ${rank == null ? 'no rank' : `#${rank.toLocaleString('en-US')}`}${rentals && rank != null ? ' (rentals)' : ''}`
             tipEl.hidden = false
             const plotLeft = u.over.offsetLeft
             const x = plotLeft + left
@@ -139,11 +174,13 @@ export default function RankChart({
       },
     }
 
-    const u = new uPlot(opts, [xs, ys], el)
+    const u = new uPlot(opts, [xs, ys, dashed], el)
     const click = () => {
       const left = u.cursor.left ?? -1
       if (left < 0) return
-      pickRef.current(sundayOnOrBefore(toDay(u.posToVal(left, 'x'))))
+      // the weekend charts end on Sundays; before 1982 any day will do
+      const day = toDay(u.posToVal(left, 'x'))
+      pickRef.current(day < FIRST_DAY ? day : sundayOnOrBefore(day))
     }
     u.over.addEventListener('click', click)
     u.over.style.cursor = 'crosshair'
@@ -154,7 +191,7 @@ export default function RankChart({
       u.over.removeEventListener('click', click)
       u.destroy()
     }
-  }, [points, end, selected])
+  }, [points, early, end, selected])
 
   return (
     <div className="chart-box" aria-hidden="true">

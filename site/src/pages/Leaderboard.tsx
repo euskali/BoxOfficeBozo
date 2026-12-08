@@ -9,28 +9,35 @@ import RankChange from '../components/RankChange'
 import TableBox from '../components/TableBox'
 import YearFilter, { parseYear } from '../components/YearFilter'
 import ViewControls, { ControlsSlot } from '../components/ViewControls'
+import RentalsTable from '../components/RentalsTable'
 import { useQuery } from '../db/useQuery'
-import { addYears } from '../lib/dates'
+import { addYears, FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
 import { count, longDay, MEASURE_LONG, measureValue, money, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { leaderboard } from '../queries'
+import { leaderboard, rentalsLeaderboard } from '../queries'
 
 const PAGE_SIZE = 100
 
 export default function Leaderboard() {
   const { params, measure, cpiBasis, link } = useView()
-  const { asOf, latest, error: latestError } = useAsOf()
+  const { asOf, latest, error: latestError } = useAsOf(FIRST_LIST_DAY)
+  // before 1982 the list is film rentals from Variety's all-time lists, ranked apart from gross
+  const early = asOf !== undefined && asOf < FIRST_DAY
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)
   const fromYear = parseYear(params.get('from'))
   const toYear = parseYear(params.get('to'))
   const hl = params.get('hl')
-  const cpi = useCpiDollars(cpiBasis, asOf)
+  const cpi = useCpiDollars(cpiBasis, asOf, !early)
   const compareTo = asOf ? addYears(asOf, -1) : null
-  const q = useQuery(
-    asOf
-      ? leaderboard({ asOf, measure, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, fromYear, toYear, compareTo })
-      : null,
+  const offset = (page - 1) * PAGE_SIZE
+  // two queries, so neither table ever shows the other's rows while the new ones load
+  const gross = useQuery(
+    asOf && !early ? leaderboard({ asOf, measure, limit: PAGE_SIZE, offset, fromYear, toYear, compareTo }) : null,
   )
+  const rentals = useQuery(
+    asOf && early ? rentalsLeaderboard({ asOf, limit: PAGE_SIZE, offset, fromYear, toYear, compareTo }) : null,
+  )
+  const q = early ? rentals : gross
   const rows = q.rows
   const error = q.error ?? latestError
   const total = num(rows?.[0]?.matching) ?? 0
@@ -44,13 +51,14 @@ export default function Leaderboard() {
       <PageHead section="All-Time Leaderboard" crumbs={[{ label: 'Leaderboard' }]} title="All-time domestic box office, as of any date">
         <p>
           The top films of all time in US and Canadian theaters at a particular date. You can rank them by
-          gross, by gross adjusted for inflation, or by estimated tickets sold. See also{' '}
+          gross, by gross adjusted for inflation, or by estimated tickets sold. Before 1982 they&rsquo;re ranked by
+          film rentals, from <Link to="/lists">Variety&rsquo;s all-time lists</Link>. See also{' '}
           <Link to="/champions">every film that was #1</Link> and when it took over.
         </p>
       </PageHead>
 
       {asOf && latest ? (
-        <ViewControls asOf={asOf} latest={latest} cpi={cpi}>
+        <ViewControls asOf={asOf} latest={latest} min={FIRST_LIST_DAY} cpi={cpi}>
           <YearFilter fromYear={fromYear} toYear={toYear} />
         </ViewControls>
       ) : (
@@ -60,7 +68,56 @@ export default function Leaderboard() {
       {error && <ErrorBox error={error} />}
       {!rows && !error && <LoadingBox what="the leaderboard" minHeight={600} />}
 
-      {rows && asOf && (
+      {rows && asOf && early && (
+        <>
+          <h2 className="sub-bar">
+            Top films by film rentals{years}, as of {longDay(asOf)}
+            {q.stale && <span className="font-normal"> (updating…)</span>}
+          </h2>
+          <p>
+            <b>Before 1982 this list is film rentals, not box office gross.</b> Rentals are what the theaters paid the
+            distributors: their share of the ticket sales, not the ticket sales. They come from Variety&rsquo;s
+            all-time lists, printed each January. A film keeps its figure from the last list it was on; the last
+            column says which list that was. From {longDay(FIRST_DAY)}, the list ranks box office gross from the
+            weekend charts.
+          </p>
+          {rows.length === 0 ? (
+            <p>
+              {years
+                ? 'No films match those years on this date.'
+                : `Variety’s first all-time list we have is from ${longDay(FIRST_LIST_DAY)}.`}
+            </p>
+          ) : (
+            <>
+              <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(p) => link({ page: p === 1 ? null : p })} />
+              <RentalsTable
+                rows={rows}
+                caption={`All-time list by film rentals${years} as of ${longDay(asOf)}`}
+                compareTo={compareTo}
+                hl={hl}
+              />
+              <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(p) => link({ page: p === 1 ? null : p })} />
+              <FlagLegend listed />
+            </>
+          )}
+          <pre className="notes">{`DATA NOTES
+==========
+* Before 1982: Variety's January all-time lists,
+  1949 to 1980. Only the top of most lists is
+  typed in (all of 1955's), plus the Disney
+  classics further down, so below the top some
+  films are missing and some figures are from an
+  older list.
+* A film's figure goes up on the date of the
+  first list that shows its re-issue money, and
+  down when a list prints a lower one.
+* "vs" compares each film's rank with its rank on
+  the same date a year earlier. NEW = on no list
+  by then.`}</pre>
+        </>
+      )}
+
+      {rows && asOf && !early && (
         <>
           <h2 className="sub-bar">
             Top {measure === 'admissions' ? 'films by tickets sold' : 'grossing films'}
@@ -68,7 +125,7 @@ export default function Leaderboard() {
             {q.stale && <span className="font-normal"> (updating…)</span>}
           </h2>
           {rows.length === 0 ? (
-            <p>No films match{years ? ' those years' : ''} on this date. Our charts start in 1982.</p>
+            <p>No films match{years ? ' those years' : ''} on this date.</p>
           ) : (
             <>
               <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(p) => link({ page: p === 1 ? null : p })} />
@@ -139,7 +196,8 @@ export default function Leaderboard() {
   years interpolated).
 * Charts start in 1982. Films released earlier
   count only from then, unless we have a sourced
-  pre-1982 total (marked).`}</pre>
+  pre-1982 total (marked). Before 1982 the list
+  is film rentals (pick an earlier date).`}</pre>
         </>
       )}
     </>

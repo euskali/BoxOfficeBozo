@@ -2,9 +2,9 @@
 --
 -- The all-time #1 before the weekend charts, from the trade papers' all-time lists
 -- (trade_lists.parquet): the top film of each list, oldest first, with the lists one film topped
--- in a row numbered as one run. A film is the same film from list to list when it's matched to
--- the same Wikidata film (or the same page here), else when the printed title is the same give
--- or take case and a leading "the", "a" or "an" ("Sound of Music", "The Sound of Music").
+-- in a row numbered as one run. A film is the same film from list to list by film_key: the same
+-- Wikidata film (or the same page here), else the same printed title give or take case, articles
+-- and spaces ("Sound of Music", "The Sound of Music"; boffo_etl/trade_lists.py).
 --
 -- title, year and amount_usd are as printed on that list (amount_usd is rentals when
 -- is_rental, and NULL when the list gives no single figure). title_id is the film's page here,
@@ -13,9 +13,7 @@
 -- title on its page here, passed_id, or as printed when it has none.
 WITH tops AS (
     SELECT l.publication, l.list_date, l.list_title, l.title, l.year, l.amount_usd, l.is_rental,
-           l.title_id AS matched_id,
-           coalesce(l.wikidata_qid, l.title_id,
-                    regexp_replace(lower(trim(l.title)), '^(the|a|an) +', '')) AS film
+           l.title_id AS matched_id, l.film_key AS film
     FROM trade_lists AS l
     WHERE l.rank = 1
 ),
