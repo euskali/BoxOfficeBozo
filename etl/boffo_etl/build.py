@@ -13,7 +13,7 @@ from typing import Callable
 
 import polars as pl
 
-from . import cume, match, paths, studios, trade_lists
+from . import cume, genres, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
 from .sources import blank_check, bom_weekend, cpi, credits, distributors, stat695, theaters, tmdb, wikidata, worldwide
@@ -221,6 +221,9 @@ def main(argv: list[str] | None = None) -> int:
         # (data/manual/distributor_groups.csv). No fetching.
         print("step studios: running")
         tables += [_table_entry(p) for p in studios.run()]
+        # The genre totals: Box Office Mojo's genres on the titles, one genre at a time. No fetching.
+        print("step genres: running")
+        tables += [_table_entry(p) for p in genres.run()]
         # Worldwide grosses from the archived worldwide charts, matched to the published titles. Like
         # Blank Check mode it's optional: the site does without the table, so it never fails the build.
         print("step worldwide: running")

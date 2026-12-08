@@ -52,6 +52,10 @@
 --   1991-01-13  C1 700, C2 650                               [C1 1, C2 2]
 --   1995-06-04  C2 1650 (1660 CPI dollars), 3 films          [C2 1, C1 2, C3 3]
 --               C1 700 (810), 2 films (golf never charted); C3 120 (no CPI dollars, so unranked in CPI)
+-- Genres (title_genres) mirror the companies: G1 "Test Comedy" has alpha and bravo; G2 "Test Drama"
+-- has bravo, delta and echo; G3 (no name) has foxtrot; G4 "Test Western" has golf alone (1996, never
+-- charted); charlie has none. So the genre totals are the company totals above: G1 as C1, G2 as C2,
+-- G3 as C3, and G4 has none.
 CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year INTEGER,
                      release_date DATE, distributor VARCHAR, genres VARCHAR, mpaa VARCHAR,
                      pre1982_baseline_gross DOUBLE, baseline_is_rental BOOLEAN, baseline_source VARCHAR);
@@ -249,3 +253,12 @@ INSERT INTO title_companies VALUES
     ('test_alpha', 'C1'), ('test_bravo', 'C1'), ('test_bravo', 'C2'), ('test_delta', 'C2'),
     ('test_echo', 'C2'), ('test_foxtrot', 'C3'), ('test_golf', 'C1'), ('test_hotel', 'C4'),
     ('test_golf', 'C5'), ('test_golf', 'C6');
+
+CREATE TABLE genres (genre_id VARCHAR, name VARCHAR);
+INSERT INTO genres VALUES
+    ('G1', 'Test Comedy'), ('G2', 'Test Drama'), ('G3', NULL), ('G4', 'Test Western');
+
+CREATE TABLE title_genres (title_id VARCHAR, genre_id VARCHAR);
+INSERT INTO title_genres VALUES
+    ('test_alpha', 'G1'), ('test_bravo', 'G1'), ('test_bravo', 'G2'), ('test_delta', 'G2'),
+    ('test_echo', 'G2'), ('test_foxtrot', 'G3'), ('test_golf', 'G4');

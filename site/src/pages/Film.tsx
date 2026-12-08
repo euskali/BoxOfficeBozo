@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { CompanyLink, companyNote, FilmLink, num, PersonLink, str, StudioLink } from '../components/Cells'
+import { CompanyLink, companyNote, FilmLink, GenreLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FlagLegend, HolidayMark } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
@@ -13,7 +13,7 @@ import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { FIRST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmRankTimeline, filmRecords, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
 import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
@@ -63,12 +63,14 @@ function Facts({
   f,
   credits,
   companies,
+  genres,
   lists,
   cpiToday,
 }: {
   f: Row
   credits: Row[] | undefined
   companies: Row[] | undefined
+  genres: Row[] | undefined
   lists: Row[] | undefined
   cpiToday: ReturnType<typeof useCpiDollars>
 }) {
@@ -85,7 +87,10 @@ function Facts({
       companies?.length === 1 ? 'Production company' : 'Production companies',
       companies === undefined ? '…' : companies.length ? companies.map((c, i) => <span key={String(c.company_id)}>{i > 0 && ', '}<CompanyLink id={c.company_id} name={c.name} note={companyNote(c)} /></span>) : '–',
     ],
-    ['Genre', str(f.genres) ?? '–'],
+    [
+      genres?.length && genres.length > 1 ? 'Genres' : 'Genre',
+      genres === undefined ? '…' : genres.length ? genres.map((g, i) => <span key={String(g.genre_id)}>{i > 0 && ', '}<GenreLink id={g.genre_id} name={g.name} /></span>) : (str(f.genres) ?? '–'),
+    ],
     ['Rating', str(f.mpaa) ?? '–'],
     [
       directors.length === 1 ? 'Director' : 'Directors',
@@ -429,6 +434,7 @@ export default function Film() {
   const filmQ = useQuery(film({ titleId }))
   const creditsQ = useQuery(filmCredits({ titleId }))
   const companiesQ = useQuery(filmCompanies({ titleId }))
+  const genresQ = useQuery(filmGenres({ titleId }))
   const f = filmQ.rows?.[0]
   const cpiToday = useCpiDollars('today', asOf)
   const cpi = useCpiDollars(cpiBasis, asOf)
@@ -499,7 +505,7 @@ export default function Film() {
 
       {f && (
         <>
-          <Facts f={f} credits={creditsQ.rows} companies={companiesQ.rows} lists={lists.rows} cpiToday={cpiToday} />
+          <Facts f={f} credits={creditsQ.rows} companies={companiesQ.rows} genres={genresQ.rows} lists={lists.rows} cpiToday={cpiToday} />
 
           <SectionBar>Time machine</SectionBar>
           {asOf && latest ? <ViewControls asOf={asOf} latest={latest} cpi={cpi} jumps={jumps} /> : <ControlsSlot height={jumpLine ? 127 : undefined} />}

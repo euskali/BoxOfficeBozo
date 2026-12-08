@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import polars as pl
 
-from . import paths, studios
+from . import genres, paths, studios
 from .build import RELEASES_OUT_SCHEMA, _table_entry
 from .cume import CUME_SCHEMA, RELEASE_CUME_SCHEMA, TICKET_SCHEMA
 from .match import TITLE_SCHEMA
@@ -52,7 +52,8 @@ LAST = ["Lorem", "Ipsum", "Dolor", "Placeholder", "Testcase", "Mockwell", "Stubb
 STUDIOS = ["Sample Pictures", "Fictional Films", "Imaginary Studios", "Placeholder Bros."]
 COMPANIES = ["Sample Productions", "Placeholder Entertainment", "Lorem Ipsum Films", "Mock-Up Media",
              "Stand-In Studios"]
-GENRES = ["Action", "Comedy", "Drama", "Horror", "Family", "Sci-Fi"]
+# One genre a film in the old site's style, or two in the new site's ("Action · Comedy"), as titles.genres has them.
+GENRES = ["Action", "Comedy", "Drama", "Horror", "Family", "Sci-Fi", "Romantic Comedy", "Action · Sci-Fi"]
 COVERED = 24  # sample films "covered" by a sample podcast feed, for Blank Check mode
 SERIES = ["Sample Miniseries One", "Sample Miniseries Two", "Sample Commentaries"]
 RATINGS = ["G", "PG", "PG-13", "R"]
@@ -283,6 +284,8 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "release_cume": by_release.cast(RELEASE_CUME_SCHEMA),
         # Every sample distributor is a studio of its own.
         "studios": studios.build(pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA), [])[0],
+        # Each film's genres, split from its titles.genres as the build does.
+        **dict(zip(("genres", "title_genres"), genres.build(pl.DataFrame(titles, schema=TITLE_SCHEMA))[:2])),
     }
 
 

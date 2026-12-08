@@ -482,6 +482,37 @@ def test_company_integrity_errors_and_warnings(repo, capsys):
         assert message in out, message
 
 
+def test_genres_built_from_the_titles_pass(repo, capsys):
+    from boffo_etl import genres
+
+    write_tables(repo, CLEAN)
+    write_titles(repo, [{"title_id": "bb_a", "genres": "Romantic Comedy"}, {"title_id": "bb_b", "genres": "Unknown"}])
+    genres.run()
+    code, out = run(capsys)
+    assert code == 0, out
+    assert "genres: 2 genres, 2 for 1 of 2 films (2 have Box Office Mojo genre text); not genres: Unknown 1" in out
+
+
+def test_genre_integrity_errors_and_warnings(repo, capsys):
+    from boffo_etl import genres
+
+    write_tables(repo, CLEAN)
+    write_titles(repo, [{"title_id": "bb_a", "genres": "Comedy Kaiju"}, {"title_id": "bb_b"}])
+    genres.run()
+    site = repo / "site" / "public" / "data"
+    pl.DataFrame([("bb_a", "comedy"), ("bb_a", "comedy"), ("bb_c", "western")], schema=genres.TITLE_GENRES_SCHEMA,
+                 orient="row").write_parquet(site / "title_genres.parquet")
+    pl.DataFrame([("comedy", "Comedy"), ("kaiju", None)], schema=genres.SCHEMA,
+                 orient="row").write_parquet(site / "genres.parquet")
+    code, out = run(capsys)
+    assert code == 1
+    for message in ("1 genres aren't ones Box Office Mojo uses (add them to genres.KNOWN, or to NOT_GENRES if they "
+                    "aren't genres), e.g. 'Kaiju' (1 films)", "1 genres appear more than once on a film, e.g. bb_a comedy",
+                    "1 title_ids are not in titles, e.g. bb_c", "1 genres are missing, e.g. western",
+                    "1 genres have no id or name, or repeat, e.g. kaiju"):
+        assert message in out, message
+
+
 # --- M5 ---------------------------------------------------------------------------
 
 def write_m5(repo, *, cpi_rows=None, tickets=None, cume_rows=None, report=None, cpi_report=None) -> None:

@@ -14,6 +14,7 @@ import companySql from './company.sql?raw'
 import companyTotalsSql from './company_totals.sql?raw'
 import cpiFactorSql from './cpi_factor.sql?raw'
 import filmCompaniesSql from './film_companies.sql?raw'
+import filmGenresSql from './film_genres.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
 import theaterGapsSql from './theater_gaps.sql?raw'
@@ -24,6 +25,9 @@ import filmTradeListsSql from './film_trade_lists.sql?raw'
 import filmWeekendsSql from './film_weekends.sql?raw'
 import filmographySql from './filmography.sql?raw'
 import gameSql from './game.sql?raw'
+import genreFilmsSql from './genre_films.sql?raw'
+import genreSql from './genre.sql?raw'
+import genreTotalsSql from './genre_totals.sql?raw'
 import latestDateSql from './latest_date.sql?raw'
 import leaderboardSql from './leaderboard.sql?raw'
 import listChampionsSql from './list_champions.sql?raw'
@@ -67,6 +71,8 @@ export const TABLES = [
   'studios',
   'companies',
   'title_companies',
+  'genres',
+  'title_genres',
   'ticket_prices',
 ] as const
 export type TableName = (typeof TABLES)[number]
@@ -269,6 +275,42 @@ export function companyFilms(o: { companyId: string; asOf: Day; measure: Measure
   }
 }
 
+/** Genres ranked by their films' totals on a date (genre_totals.sql). */
+export function genreTotals(o: {
+  asOf: Day
+  measure: Measure
+  limit?: number
+  offset?: number
+  genreId?: string | null
+}): Query {
+  return {
+    name: 'genre_totals',
+    sql: genreTotalsSql,
+    params: [o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0, o.genreId ?? null],
+    tables: ['title_cume', 'titles', 'title_genres', 'genres'],
+  }
+}
+
+/** One genre's rank and total among all of them (genre_totals.sql, filtered). */
+export function genreRank(o: { genreId: string; asOf: Day; measure: Measure }): Query {
+  return genreTotals({ ...o, limit: 1, offset: 0 })
+}
+
+/** A genre and how many films have it (genre.sql). */
+export function genre(o: { genreId: string }): Query {
+  return { name: 'genre', sql: genreSql, params: [o.genreId], tables: ['genres', 'title_genres', 'titles'] }
+}
+
+/** A genre's films with their totals on a date, biggest first (genre_films.sql). */
+export function genreFilms(o: { genreId: string; asOf: Day; measure: Measure; limit?: number; offset?: number }): Query {
+  return {
+    name: 'genre_films',
+    sql: genreFilmsSql,
+    params: [o.genreId, o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0],
+    tables: ['title_cume', 'titles', 'title_genres'],
+  }
+}
+
 export function weekendChart(o: { onDate: Day }): Query {
   return {
     name: 'weekend_chart',
@@ -299,6 +341,11 @@ export function filmCompanies(o: { titleId: string }): Query {
     params: [o.titleId],
     tables: ['title_companies', 'companies', 'titles'],
   }
+}
+
+/** A film's genres (film_genres.sql). */
+export function filmGenres(o: { titleId: string }): Query {
+  return { name: 'film_genres', sql: filmGenresSql, params: [o.titleId], tables: ['title_genres', 'genres'] }
 }
 
 export function filmReleases(o: { titleId: string }): Query {

@@ -224,6 +224,40 @@ describe('Film page', () => {
   })
 })
 
+describe('Genres', () => {
+  it('ranks the genres on the date, a film counting for each of its genres', async () => {
+    renderAt('/genres?date=1995-06-04')
+    const table = await screen.findByRole('table', { name: /^Top genres as of Sun Jun 4 1995/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'Test Drama', '3', '$1,650'],
+      ['2', 'Test Comedy', '2', '$700'],
+      ['3', 'G3', '1', '$120'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Test Drama' })).toHaveAttribute('href', '/genre/G2')
+  })
+
+  it('gives a genre its rank on the date and its films, biggest first', async () => {
+    renderAt('/genre/G2?date=1995-06-04')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Drama' }, TIMEOUT)).toBeInTheDocument()
+    const total = await screen.findByRole('table', { name: /The genre’s total/ }, TIMEOUT)
+    await waitFor(() => expect(cells(bodyRows(total)[0]!)).toEqual(['3', '$1,650', '1st of 3 genres on Sun Jun 4 1995 (list)']), TIMEOUT)
+    const films = await screen.findByRole('table', { name: /The genre’s films/ }, TIMEOUT)
+    expect(bodyRows(films).map((r) => cells(r)[1])).toEqual(['Test Film Delta', 'Test Film Bravo', 'Test Film Echo‡ (includes pre-1982 film rentals, not gross)'])
+  })
+
+  it('links a film’s genres from its page', async () => {
+    renderAt('/film/test_bravo')
+    const row = await screen.findByRole('row', { name: /^Genre/ }, TIMEOUT)
+    await waitFor(() => expect(cells(row)).toEqual(['Genres', 'Test Comedy, Test Drama']), TIMEOUT)
+    expect(within(row).getByRole('link', { name: 'Test Comedy' })).toHaveAttribute('href', '/genre/G1')
+  })
+
+  it('says when a genre is not in the data', async () => {
+    renderAt('/genre/G9')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Genre not found' }, TIMEOUT)).toBeInTheDocument()
+  })
+})
+
 describe('Showdown', () => {
   it('starts with some match-ups and a film picker', () => {
     renderAt('/showdown')

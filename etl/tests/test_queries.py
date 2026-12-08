@@ -21,7 +21,8 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
          "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
-         "company_films", "film_companies", "record_entries", "records", "film_records", "theater_gaps")
+         "company_films", "film_companies", "genre_totals", "genre", "genre_films", "film_genres",
+         "record_entries", "records", "film_records", "theater_gaps")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -458,15 +459,16 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
-    from boffo_etl import cume, studios, trade_lists
+    from boffo_etl import cume, genres, studios, trade_lists
     from boffo_etl.sources import blank_check, credits, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
-                             "companies", "title_companies"}
+                             "companies", "title_companies", "genres", "title_genres"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
-                         ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA)):
+                         ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA),
+                         ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -731,6 +733,51 @@ def test_a_films_production_companies(con):
             for r in queries.film_companies(con, "test_golf")] == [
         ("C1", 1990, 1996, False), ("C5", 1996, 1996, True), ("C6", 1996, 1996, True)]
     assert queries.film_companies(con, "test_charlie") == []
+
+
+# --- genres -----------------------------------------------------------------------------------
+
+def test_genre_totals_add_up_each_genres_films_on_a_date(con):
+    def board(day, measure="nominal"):
+        return [(r["rank"], r["genre_id"], r["name"], r["value"], r["films"], r["peers"])
+                for r in queries.genre_totals(con, day, measure)]
+    assert board("1981-12-31") == []
+    assert board("1982-01-01") == [(1, "G2", "Test Drama", 250, 1, 1)]  # echo's baseline counts
+    assert board("1990-01-07") == [(1, "G2", "Test Drama", 250, 1, 2), (2, "G1", "Test Comedy", 100, 1, 2)]
+    assert board("1991-01-13") == [(1, "G1", "Test Comedy", 700, 2, 2), (2, "G2", "Test Drama", 650, 2, 2)]
+    # bravo counts in full for both its genres; golf never charted; charlie has no genre.
+    assert board("1995-06-04") == [(1, "G2", "Test Drama", 1650, 3, 3), (2, "G1", "Test Comedy", 700, 2, 3),
+                                   (3, "G3", None, 120, 1, 3)]
+    assert [(r["genre_id"], r["value"]) for r in queries.genre_totals(con, "1995-06-04", "cpi")] == [
+        ("G2", pytest.approx(1660.0)), ("G1", pytest.approx(810.0))]  # foxtrot has no CPI dollars
+    assert queries.genre_rank(con, "G1", "1995-06-04", "nominal")["rank"] == 2
+    assert queries.genre_rank(con, "G3", "1995-06-04", "cpi") is None
+    assert queries.genre_rank(con, "G4", "1995-06-04", "nominal") is None
+    assert [r["genre_id"] for r in queries.genre_totals(con, "1995-06-04", "nominal", limit=1, offset=1)] == ["G1"]
+
+
+def test_a_genre_and_its_films_on_a_date(con):
+    g = queries.genre(con, "G2")
+    assert (g["genre_id"], g["name"], g["films"], g["first_year"], g["last_year"]) == ("G2", "Test Drama", 3, 1975, 1995)
+    g = queries.genre(con, "G4")
+    assert (g["name"], g["films"], g["first_year"], g["last_year"]) == ("Test Western", 1, 1996, 1996)
+    assert queries.genre(con, "G9") is None
+    rows = queries.genre_films(con, "G2", "1995-06-04", "nominal")
+    assert [(r["rank"], r["title_id"], r["value"], r["baseline"], r["baseline_is_rental"], r["matching"])
+            for r in rows] == [(1, "test_delta", 1000, False, None, 3), (2, "test_bravo", 400, False, None, 3),
+                               (3, "test_echo", 250, True, True, 3)]
+    assert [(r["title_id"], r["value"]) for r in queries.genre_films(con, "G1", "1990-01-07", "nominal")] == [
+        ("test_alpha", 100)]
+    assert [r["title_id"] for r in queries.genre_films(con, "G2", "1995-06-04", "nominal", limit=1, offset=2)] == [
+        "test_echo"]
+    assert queries.genre_films(con, "G4", "1995-06-04", "nominal") == []
+
+
+def test_a_films_genres(con):
+    assert [(r["genre_id"], r["name"]) for r in queries.film_genres(con, "test_bravo")] == [
+        ("G1", "Test Comedy"), ("G2", "Test Drama")]
+    assert [(r["genre_id"], r["name"]) for r in queries.film_genres(con, "test_foxtrot")] == [("G3", None)]
+    assert queries.film_genres(con, "test_charlie") == []
 
 
 def test_the_chart_and_film_pages_get_each_distributors_studio(con):
