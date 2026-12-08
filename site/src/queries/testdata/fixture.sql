@@ -144,6 +144,13 @@ INSERT INTO cpi VALUES
     (DATE '1991-01-01', 134.6, false),
     (DATE '1995-06-01', 152.5, true);
 
+-- Average ticket prices, for record_entries.sql (testdata/records_fixture.sql tests the records).
+CREATE TABLE ticket_prices (year INTEGER, avg_price DOUBLE, source VARCHAR, is_interpolated BOOLEAN);
+INSERT INTO ticket_prices VALUES
+    (1990, 2.0, 'A fictional price', false),
+    (1991, 2.5, 'A fictional price', false),
+    (1995, 4.0, 'A fictional price', false);
+
 CREATE TABLE blank_check (title_id VARCHAR, wiki_title VARCHAR, note VARCHAR, year INTEGER, episode VARCHAR,
                           episode_no INTEGER, feed VARCHAR, series VARCHAR, page VARCHAR, rating VARCHAR,
                           runtime_minutes INTEGER, match_method VARCHAR);

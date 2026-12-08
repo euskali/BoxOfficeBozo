@@ -29,8 +29,29 @@ export function EstimateMark({ estimate }: { estimate: unknown }) {
   )
 }
 
-export function FlagLegend({ baseline, rental, estimate }: { baseline?: boolean; rental?: boolean; estimate?: boolean }) {
-  if (!baseline && !rental && !estimate) return null
+/** h: a holiday weekend's gross counted through the Monday (or Tuesday), not Friday to Sunday. */
+export function HolidayMark({ holiday }: { holiday: unknown }) {
+  if (holiday !== true) return null
+  return (
+    <sup className="flag">
+      <span aria-hidden="true">h</span>
+      <span className="sr-only"> (holiday weekend, more than three days)</span>
+    </sup>
+  )
+}
+
+export function FlagLegend({
+  baseline,
+  rental,
+  estimate,
+  holiday,
+}: {
+  baseline?: boolean
+  rental?: boolean
+  estimate?: boolean
+  holiday?: boolean
+}) {
+  if (!baseline && !rental && !estimate && !holiday) return null
   return (
     <ul className="legend">
       {baseline && (
@@ -49,6 +70,12 @@ export function FlagLegend({ baseline, rental, estimate }: { baseline?: boolean;
         <li>
           <span aria-hidden="true">e</span> Estimate: the archived chart we read still showed the studios&rsquo; Sunday
           estimate, not the final actual figure.
+        </li>
+      )}
+      {holiday && (
+        <li>
+          <span aria-hidden="true">h</span> Holiday weekend: the chart we have for it (1982 to 2016) ran through
+          the holiday Monday or Tuesday, so the figure is for four or five days, not Friday to Sunday.
         </li>
       )}
     </ul>

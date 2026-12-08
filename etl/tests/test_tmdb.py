@@ -77,7 +77,8 @@ def apis(repo, monkeypatch):
     con.execute(FIXTURE.read_text(encoding="utf-8"))
     for tid, qid in QIDS.items():
         con.execute("UPDATE titles SET wikidata_qid = ? WHERE title_id = ?", [qid, tid])
-    for name in ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check"):
+    for name in ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "ticket_prices",
+                 "blank_check"):
         con.execute(f"COPY {name} TO '{(site / f'{name}.parquet').as_posix()}' (FORMAT parquet)")
     pl.DataFrame({"qid": list(TTS), "tt": list(TTS.values())}).write_parquet(build / "wikidata_films.parquet")
     fake = FakeApis()

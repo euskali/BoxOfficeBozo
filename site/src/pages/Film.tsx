@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CompanyLink, companyNote, FilmLink, num, PersonLink, str, StudioLink } from '../components/Cells'
 import ErrorBox from '../components/ErrorBox'
-import { BaselineMark, EstimateMark, FlagLegend } from '../components/Flags'
+import { BaselineMark, EstimateMark, FlagLegend, HolidayMark } from '../components/Flags'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
 import SectionBar from '../components/SectionBar'
@@ -13,7 +13,8 @@ import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { FIRST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmRankTimeline, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day } from '../queries'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmRankTimeline, filmRecords, filmReleases, filmTradeLists, filmWeekends, leaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
@@ -247,6 +248,82 @@ function Slice({ rows, titleId, measure, factor }: { rows: Row[]; titleId: strin
   )
 }
 
+/** The film's places on the record charts on the date (film_records.sql), best rank first. */
+function RecordRanks({
+  rows,
+  titleId,
+  measure,
+  factor,
+  link,
+}: {
+  rows: Row[]
+  titleId: string
+  measure: Measure
+  factor: number | null
+  link: (changes: Record<string, string | number | null>) => string
+}) {
+  return (
+    <TableBox label="Other charts on this date" maxHeight={420}>
+      <table className="grid-table w-full">
+        <caption className="sr-only">The film&rsquo;s rank on each record chart on this date</caption>
+        <thead>
+          <tr>
+            <th scope="col">Chart</th>
+            <th scope="col" className="num">
+              Rank
+            </th>
+            <th scope="col" className="num">
+              Out of
+            </th>
+            <th scope="col" className="num">
+              Its figure
+            </th>
+            <th scope="col">Weekend</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const chart = String(r.chart) as RecordChart
+            const pick = { chart, opt: str(r.opt), split: String(r.split) as Split, splitValue: str(r.split_value) }
+            const rank = num(r.rank) ?? 0
+            const day = str(r.weekend_end)
+            const money = chartDef(chart)?.money === true
+            return (
+              <tr key={`${chart}:${String(r.opt)}:${String(r.split)}:${String(r.split_value)}`}>
+                <th scope="row">
+                  <Link to={`/records${link(chartQuery(pick, { hl: titleId, page: rank > 100 ? Math.ceil(rank / 100) : null }))}`}>
+                    {chartTitle(pick)}
+                  </Link>
+                  {r.is_rerelease === true && str(r.label) && <span className="text-muted"> ({str(r.label)})</span>}
+                </th>
+                <td className="num">
+                  {(num(r.ties) ?? 0) > 0 ? (
+                    <>
+                      <span aria-hidden="true">T{rank}</span>
+                      <span className="sr-only">
+                        tied {ordinal(rank)} with {count(num(r.ties)!)} other{num(r.ties) === 1 ? '' : 's'}
+                      </span>
+                    </>
+                  ) : (
+                    rank
+                  )}
+                </td>
+                <td className="num">{count(num(r.entries) ?? 0)}</td>
+                <td className="num whitespace-nowrap">
+                  {figure(chart, num(r.value), measure, factor)}
+                  {money && <HolidayMark holiday={r.long_weekend} />}
+                  {money && <EstimateMark estimate={r.is_estimate} />}
+                </td>
+                <td className="whitespace-nowrap">{day ? <Link to={`/weekend?date=${day}`}>{shortDay(day)}</Link> : '–'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </TableBox>
+  )
+}
+
 function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
   const multi = new Set(rows.map((r) => r.release_id)).size > 1
   return (
@@ -363,6 +440,7 @@ export default function Film() {
   const weekends = useQuery(f ? filmWeekends({ titleId }) : null)
   const releases = useQuery(f ? filmReleases({ titleId }) : null)
   const lists = useQuery(f ? filmTradeLists(titleId) : null)
+  const recordsQ = useQuery(asOf && f ? filmRecords({ titleId, asOf, measure }) : null)
   const error = filmQ.error ?? latestError ?? mine.error ?? slice.error ?? timeline.error ?? weekends.error ?? releases.error
 
   // boffo_etl/route_pages.py writes the same title into each film's page file.
@@ -464,6 +542,25 @@ export default function Film() {
             </>
           )}
           {(mine.loading || slice.loading || !asOf) && !slice.rows && <LoadingBox what="the rankings" minHeight={620} />}
+          {recordsQ.rows && recordsQ.rows.length > 0 && asOf && (
+            <>
+              <h2 className="sub-bar">
+                Other charts on this date
+                {recordsQ.stale && <span className="font-normal"> (updating…)</span>}
+              </h2>
+              <RecordRanks rows={recordsQ.rows} titleId={titleId} measure={measure} factor={cpi.factor} link={link} />
+              <FlagLegend
+                holiday={recordsQ.rows.some((r) => r.long_weekend === true && chartDef(String(r.chart))?.money === true)}
+                estimate={recordsQ.rows.some((r) => r.is_estimate === true && chartDef(String(r.chart))?.money === true)}
+              />
+              <p className="text-small">
+                Where it stood on the <Link to={`/records${link({ hl: null })}`}>record charts</Link>, worked out from the
+                weekend charts. T means tied (the fastest and slowest charts count whole weekends, so many films
+                tie). Theater charts start in 2017.
+              </p>
+            </>
+          )}
+          {recordsQ.error && <ErrorBox error={recordsQ.error} />}
 
           <SectionBar>Rank over time</SectionBar>
           {timeline.rows ? (
