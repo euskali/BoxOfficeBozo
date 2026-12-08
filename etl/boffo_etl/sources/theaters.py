@@ -13,10 +13,11 @@ charts for ten years at once (``...?p=.htm&wknd=51&yr=199*``: a wildcard on the 
 the URL, whose query keys are sorted), about 200 queries for the 1,800 weekends instead of one
 each. The ``view=`` form of the URL, the one stat695data asked for, is listed the same way for a
 weekend the plain form doesn't finish. A holiday weekend that stat695data has running past Sunday
-(Friday to Monday, say) is the old site's week ``NNa`` (``...&wknd=26a...``), a chart of its own:
-by 2012 the week's own URL redirected to it, and the captures from before that are a three-day
-chart with no films on it. So those weekends also look up the ``a`` week, in both forms, once the
-plain and ``view=`` forms don't finish them. Only captures from before the old site moved
+is a chart of its own on the old site, the week with a letter: ``26a`` for July 1-4, 1983 (Friday to
+Monday), ``51b`` for December 21-25, 1984 (Friday to Tuesday). By 2012 the week's own URL
+redirected to it, and the captures from before that are a three-day chart with no films on it.
+So those weekends also look up the ``a`` and ``b`` weeks, ``view=`` form first, once the plain and
+``view=`` forms of the week don't finish them. Only captures from before the old site moved
 (``OLD_SITE_END``) and from 8 days after the weekend on (actuals, not Sunday estimates) count,
 newest first: they're the nearest to stat695data's own scrape and in the layout the parser knows
 best. Up to ``CAPTURES_TRIED`` captures a form are read, until every missing count of the weekend
@@ -26,7 +27,7 @@ Matching: by the legacy id both carry (a chart links each film to ``/movies/?id=
 stat695data's ``movie_id``); rows left over are matched by gross and title as the 2017 stitching
 does (``bom_weekend.match_weekend``). A count is settled when the chart gives it, or when the
 chart lists the film with no count. The page must be the same weekend (its dates end in the same
-Friday-to-Sunday week; a holiday chart may run to Monday).
+Friday-to-Sunday week; a holiday chart may run to Monday or Tuesday).
 
 Writes ``data/build/stat695_theaters.parquet``: one row per stat695 row without a count that a
 chart settled (``theaters`` null when the chart lists none), with the capture it was read from,
@@ -62,16 +63,20 @@ FILLS = "stat695_theaters.parquet"
 CHARTS = "stat695_charts.parquet"
 
 OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
-# The charts' URL forms as CDX wildcards, with their query keys in the archive's sorted order and the
-# week's suffix: the plain one links on the old site used, the one stat695data asked for, and the
-# same two for a holiday's own chart, week "NNa" (asked only for a weekend running past Sunday).
+# The charts' URL forms as CDX wildcards, with their query keys in the archive's sorted order, and the
+# letter after the week: the plain one links on the old site used, the one stat695data asked for,
+# and the same two for a holiday's own chart, week "NNa" or "NNb" (asked only for a weekend running
+# past Sunday).
+PLAIN = ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}{suffix}&yr={decade}*", {"p", "wknd", "yr"})
+VIEW = ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}{suffix}&yr={decade}*",
+        {"p", "view", "wknd", "yr"})
 FORMS = {
-    "plain": ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}&yr={decade}*", {"p", "wknd", "yr"}, ""),
-    "view": ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}&yr={decade}*", {"p", "view", "wknd", "yr"}, ""),
-    "holiday view": ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}a&yr={decade}*",
-                     {"p", "view", "wknd", "yr"}, "a"),
-    "holiday plain": ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}a&yr={decade}*",
-                      {"p", "wknd", "yr"}, "a"),
+    "plain": (*PLAIN, ""),
+    "view": (*VIEW, ""),
+    "holiday view a": (*VIEW, "a"),
+    "holiday view b": (*VIEW, "b"),
+    "holiday plain a": (*PLAIN, "a"),
+    "holiday plain b": (*PLAIN, "b"),
 }
 ACTUALS_AFTER = timedelta(days=8)  # Sunday + 8 days: the Monday after next, the weekend's actuals long out
 CAPTURES_TRIED = 3  # captures read for one weekend, per URL form
@@ -120,7 +125,7 @@ def label(year: int, week: int) -> str:
 
 def parse_label(original: str, keys: set[str], suffix: str = "") -> tuple[int, int] | None:
     """(yr, wknd) of an archived chart URL whose query has exactly ``keys`` (a sort or a page view
-    is another URL) and whose week number ends in ``suffix`` (a holiday's ``a`` chart), else None."""
+    is another URL) and whose week number ends in ``suffix`` (a holiday's ``a`` or ``b`` chart), else None."""
     query = dict(parse_qsl(urlsplit(original).query, keep_blank_values=True))
     if set(query) != keys or query.get("p") != ".htm" or query.get("view", "") != "":
         return None
@@ -153,7 +158,7 @@ class Reader:
         key = (form, week, decade)
         if key not in self.cdx:
             pattern, keys, suffix = FORMS[form]
-            url = archives.wayback_cdx_url(pattern.format(week=week, decade=decade), to=OLD_SITE_END)
+            url = archives.wayback_cdx_url(pattern.format(week=week, suffix=suffix, decade=decade), to=OLD_SITE_END)
             self.cdx_queries += 0 if self.fetcher.is_cached(url) else 1
             found: dict[tuple[int, int], list[Capture]] = defaultdict(list)
             for c in archives.parse_wayback_cdx(
@@ -264,7 +269,7 @@ def read_weekend(reader: Reader, wk: Weekend) -> None:
             if page.end is None or sunday_of(page.end) != sunday_of(wk.weekend_end):
                 wk.notes.append(f"{c.ts14}: chart covers {page.start} to {page.end}")
                 continue
-            if not page.rows:  # a holiday week's own chart from before its films moved to the "a" chart
+            if not page.rows:  # a holiday week's own chart from before its films moved to the lettered one
                 wk.notes.append(f"{c.ts14}: chart lists no films")
                 continue
             view = archives.wayback_view_url(c)
