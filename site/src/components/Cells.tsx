@@ -50,6 +50,11 @@ export function CompanyLink({ id, name, note }: { id: unknown; name: unknown; no
   )
 }
 
+/** A genre, linked to its page. */
+export function GenreLink({ id, name }: { id: unknown; name: unknown }) {
+  return <Link to={`/genre/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
+}
+
 /** A distributor as charted, linked to the studio it counts toward (plain text without one). */
 export function StudioLink({ id, name }: { id: unknown; name: unknown }) {
   if (name === null || name === undefined) return <>–</>

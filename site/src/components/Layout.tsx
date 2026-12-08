@@ -28,6 +28,7 @@ const BROWSE = [
   { to: '/people?role=actor', label: 'Top actors' },
   { to: '/studios', label: 'Top studios' },
   { to: '/studios?show=production', label: 'Top production companies' },
+  { to: '/genres', label: 'Top genres' },
   { to: '/weekend', label: 'Latest weekend chart' },
   { to: '/showdown', label: 'Showdown: films side by side' },
   { to: '/films', label: 'Films A to Z' },

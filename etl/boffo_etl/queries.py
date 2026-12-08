@@ -19,7 +19,7 @@ import duckdb
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
           "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies",
-          "ticket_prices")
+          "genres", "title_genres", "ticket_prices")
 MEASURES = ("nominal", "cpi", "admissions")
 # The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
 # and for a film with no Starring list, its top FALLBACK_BILLED billed.
@@ -144,6 +144,30 @@ def company_films(con, company_id: str, as_of: date | str, measure: str, limit: 
 
 def film_companies(con, title_id: str) -> list[dict]:
     return run(con, "film_companies", [title_id])
+
+
+def genre_totals(con, as_of: date | str, measure: str, limit: int = 100, offset: int = 0,
+                 genre_id: str | None = None) -> list[dict]:
+    return run(con, "genre_totals", [_day(as_of), measure, limit, offset, genre_id])
+
+
+def genre_rank(con, genre_id: str, as_of: date | str, measure: str) -> dict | None:
+    rows = genre_totals(con, as_of, measure, limit=1, genre_id=genre_id)
+    return rows[0] if rows else None
+
+
+def genre(con, genre_id: str) -> dict | None:
+    rows = run(con, "genre", [genre_id])
+    return rows[0] if rows else None
+
+
+def genre_films(con, genre_id: str, as_of: date | str, measure: str, limit: int = 100,
+                offset: int = 0) -> list[dict]:
+    return run(con, "genre_films", [genre_id, _day(as_of), measure, limit, offset])
+
+
+def film_genres(con, title_id: str) -> list[dict]:
+    return run(con, "film_genres", [title_id])
 
 
 def weekend_chart(con, on_date: date | str) -> list[dict]:

@@ -8,6 +8,8 @@ import Company from './pages/Company'
 import Film from './pages/Film'
 import Films from './pages/Films'
 import Game from './pages/Game'
+import Genre from './pages/Genre'
+import Genres from './pages/Genres'
 import Home from './pages/Home'
 import Leaderboard from './pages/Leaderboard'
 import Lists from './pages/Lists'
@@ -38,6 +40,8 @@ export default function App() {
         <Route path="studios" element={<Studios />} />
         <Route path="studio/:studioId" element={<Studio />} />
         <Route path="company/:companyId" element={<Company />} />
+        <Route path="genres" element={<Genres />} />
+        <Route path="genre/:genreId" element={<Genre />} />
         <Route path="weekend" element={<Weekend />} />
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />

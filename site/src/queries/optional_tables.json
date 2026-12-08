@@ -16,6 +16,8 @@
     "release_cume": "CREATE TABLE release_cume (release_id VARCHAR, as_of DATE, cume_nominal BIGINT, cume_cpi DOUBLE, cume_admissions DOUBLE)",
     "studios": "CREATE TABLE studios (distributor VARCHAR, studio_id VARCHAR, studio VARCHAR, source VARCHAR, source_url VARCHAR)",
     "companies": "CREATE TABLE companies (company_id VARCHAR, name VARCHAR)",
-    "title_companies": "CREATE TABLE title_companies (title_id VARCHAR, company_id VARCHAR)"
+    "title_companies": "CREATE TABLE title_companies (title_id VARCHAR, company_id VARCHAR)",
+    "genres": "CREATE TABLE genres (genre_id VARCHAR, name VARCHAR)",
+    "title_genres": "CREATE TABLE title_genres (title_id VARCHAR, genre_id VARCHAR)"
   }
 }

@@ -28,12 +28,17 @@ import {
   film,
   filmCompanies,
   filmCredits,
+  filmGenres,
   filmography,
   filmRankTimeline,
   filmReleases,
   filmTradeLists,
   filmWeekends,
   game,
+  genre,
+  genreFilms,
+  genreRank,
+  genreTotals,
   latestDate,
   leaderboard,
   MEASURES,
@@ -561,6 +566,44 @@ describe('production companies', () => {
       'C1:true',
       'C3:false',
     ])
+  })
+})
+
+describe('genres', () => {
+  it('adds up each genre’s films on a date, a film for each of its genres', () => {
+    const board = (asOf: string, measure: 'nominal' | 'cpi' | 'admissions' = 'nominal') =>
+      pick(run(genreTotals({ asOf, measure })), 'rank', 'genre_id', 'name', 'value', 'films', 'peers')
+    expect(board('1981-12-31')).toEqual([])
+    expect(board('1991-01-13')).toEqual([
+      [1, 'G1', 'Test Comedy', 700, 2, 2],
+      [2, 'G2', 'Test Drama', 650, 2, 2],
+    ])
+    expect(board('1995-06-04')).toEqual([
+      [1, 'G2', 'Test Drama', 1650, 3, 3],
+      [2, 'G1', 'Test Comedy', 700, 2, 3],
+      [3, 'G3', null, 120, 1, 3],
+    ])
+    expect(board('1995-06-04', 'cpi').map((r) => r[3])).toEqual([1660, 810])
+    expect(pick(run(genreRank({ genreId: 'G1', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'peers')).toEqual([[2, 3]])
+  })
+
+  it('gives a genre, its films on a date, and a film’s genres', () => {
+    expect(pick(run(genre({ genreId: 'G4' })), 'genre_id', 'name', 'films', 'first_year', 'last_year')).toEqual([
+      ['G4', 'Test Western', 1, 1996, 1996],
+    ])
+    expect(run(genre({ genreId: 'G9' }))).toEqual([])
+    expect(
+      pick(run(genreFilms({ genreId: 'G2', asOf: '1995-06-04', measure: 'nominal' })), 'rank', 'title_id', 'value', 'baseline', 'matching'),
+    ).toEqual([
+      [1, 'test_delta', 1000, false, 3],
+      [2, 'test_bravo', 400, false, 3],
+      [3, 'test_echo', 250, true, 3],
+    ])
+    expect(pick(run(filmGenres({ titleId: 'test_bravo' })), 'genre_id', 'name')).toEqual([
+      ['G1', 'Test Comedy'],
+      ['G2', 'Test Drama'],
+    ])
+    expect(run(filmGenres({ titleId: 'test_charlie' }))).toEqual([])
   })
 })
 
