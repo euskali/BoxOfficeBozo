@@ -94,6 +94,9 @@ TITLE_SCHEMA = {
     "title_id": pl.String, "wikidata_qid": pl.String, "title": pl.String, "year": pl.Int32,
     "release_date": pl.Date, "distributor": pl.String, "genres": pl.String, "mpaa": pl.String,
     "pre1982_baseline_gross": pl.Float64, "baseline_is_rental": pl.Boolean, "baseline_source": pl.String,
+    # Where mpaa is from: "bom" (the weekend charts' data, Box Office Mojo's), or "wikidata"
+    # (P1657, filled in by the credits step where Box Office Mojo's data has none).
+    "mpaa_source": pl.String,
 }
 MATCH_SCHEMA = {
     "release_id": pl.String, "title_id": pl.String, "wikidata_qid": pl.String, "match_method": pl.String,
@@ -621,7 +624,8 @@ def build_titles(rels: list[dict], assign: dict[str, Assign], films: FilmIndex,
                 rd = us
                 year = rd.year if rd else (film.years[0] if film and film.years else None)
             row.update(title=title, year=year, release_date=rd, distributor=root.get("distributor"),
-                       genres=root.get("genres"), mpaa=root.get("mpaa"))
+                       genres=root.get("genres"), mpaa=root.get("mpaa"),
+                       mpaa_source="bom" if root.get("mpaa") else None)
         else:
             row.update(title=b["title"], year=b["release_year"])
         if b:

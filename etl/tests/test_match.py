@@ -313,7 +313,8 @@ def test_apply_rewrites_title_ids_and_builds_titles(repo, films):
         "source_key,title_id,wikidata_qid,release_label,source,source_url,notes\n"
         "rl7,tt0000007,Q7,,Wikidata Q7 (test),,\n"
         "rl3,tt9000002,,2019 Director's Cut,Wikidata Q9002 (test),,\n", encoding="utf-8")
-    releases = pl.DataFrame(RELEASES, schema=build.PUBLISHED_RELEASE_SCHEMA)
+    releases = pl.DataFrame(RELEASES, schema=build.PUBLISHED_RELEASE_SCHEMA).with_columns(
+        pl.when(pl.col("release_id") != "legacy:unknown").then(pl.lit("PG-13")).alias("mpaa"))
     snaps = pl.DataFrame([{"weekend_end": r["first_weekend"], "release_id": r["release_id"], "title_id": r["title_id"],
                            "rank": 1, "weekend_gross": 10, "theaters": 1, "total_gross": 1_000_000 * (i + 1),
                            "weeks": 1, "source": "stat695", "capture_url": None, "is_estimate": False}
@@ -337,6 +338,9 @@ def test_apply_rewrites_title_ids_and_builds_titles(repo, films):
     # An original with no release date of its own takes the US date when it's close.
     assert t["tt8200000"]["release_date"] == date(2017, 3, 3)
     assert t["bb_unknown"]["wikidata_qid"] is None and t["bb_unknown"]["year"] == 1999
+    # A rating from the charts' data says so; a title without one has no source.
+    assert (t["tt0120338"]["mpaa"], t["tt0120338"]["mpaa_source"]) == ("PG-13", "bom")
+    assert (t["bb_unknown"]["mpaa"], t["bb_unknown"]["mpaa_source"]) == (None, None)
 
     rep = json.loads((build_dir / "match_report.json").read_text())
     assert rep["films_loaded"] == len(FILMS) and rep["releases"] == len(RELEASES)

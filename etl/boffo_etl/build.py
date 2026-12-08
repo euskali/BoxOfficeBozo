@@ -56,6 +56,16 @@ def _table_entry(path: Path) -> dict:
     }
 
 
+def _put_entry(tables: list[dict], path: Path) -> None:
+    """Add a table's manifest entry, or replace the one a step before wrote for the same file."""
+    entry = _table_entry(path)
+    at = next((i for i, t in enumerate(tables) if t["name"] == entry["name"]), None)
+    if at is None:
+        tables.append(entry)
+    else:
+        tables[at] = entry
+
+
 def assemble_releases(releases: pl.DataFrame, snapshots: pl.DataFrame, links: pl.DataFrame | None,
                       names: pl.DataFrame | None = None) -> pl.DataFrame:
     """Add bom_release_id, spell out the old site's distributor abbreviations (``names``, from the
@@ -174,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     if any(t["name"] == "titles" for t in tables):
         print("step credits: running")
         try:
-            tables += [_table_entry(p) for p in credits.run(deadline=started + _build_minutes() * 60)]
+            for p in credits.run(deadline=started + _build_minutes() * 60):
+                _put_entry(tables, p)  # titles.parquet again, with Wikidata's ratings filled in
         except FetchDisabledError as exc:
             if require:
                 print(f"step credits: FAILED, {REQUIRE_DATA_FLAG}=1 and {exc}", file=sys.stderr)
