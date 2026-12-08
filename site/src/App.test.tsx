@@ -485,14 +485,18 @@ describe('All-time quiz', () => {
     ])
     expect(screen.getByText('Found 0 of 5. 5 wrong guesses left.')).toBeInTheDocument()
 
+    // each guess is pasted in one go, so the box searches for it alone (typed letter by letter, a
+    // slow run could search for part of it first, and Enter waits for the search of the whole)
     const box = screen.getByRole('combobox', { name: 'Your guess' })
-    await user.type(box, 'bravo')
+    await user.click(box)
+    await user.paste('bravo')
     await screen.findByRole('option', { name: /Test Film Bravo/ }, TIMEOUT)
     await user.keyboard('{Enter}')
     expect(await screen.findByText('Test Film Bravo was 2nd.', {}, TIMEOUT)).toBeInTheDocument()
     expect(cells(bodyRows(table)[1]!)).toEqual(['2', 'Test Film Bravo', '1991', '$400'])
 
-    await user.type(box, 'foxtrot')
+    await user.click(box)
+    await user.paste('foxtrot')
     await screen.findByRole('option', { name: /Test Film Foxtrot/ }, TIMEOUT)
     await user.keyboard('{Enter}')
     expect(await screen.findByText("Test Film Foxtrot isn't in the top 5.", {}, TIMEOUT)).toBeInTheDocument()
@@ -500,7 +504,8 @@ describe('All-time quiz', () => {
     expect(screen.getByText('Found 1 of 5. 4 wrong guesses left.')).toBeInTheDocument()
 
     // with several matches and none of them the whole title typed, Enter shows the first before guessing it
-    await user.type(box, 'test film')
+    await user.click(box)
+    await user.paste('test film')
     await screen.findByRole('option', { name: /Test Film Delta/ }, TIMEOUT)
     await waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(1), TIMEOUT)
     await user.keyboard('{Enter}')
@@ -527,11 +532,12 @@ describe('All-time quiz', () => {
 
   it('picks a date at random when the link has none, and takes the measure and size from the link', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
-    renderAt('/quiz?m=admissions&n=10')
+    renderWithAddress('/quiz?m=admissions&n=10')
     expect(screen.getByRole('heading', { level: 1, name: 'Name the all-time top 10' })).toBeInTheDocument()
     // the first Sunday of the charts: only Echo's pre-1982 total counts then
     expect(await screen.findByRole('heading', { level: 2, name: 'Top 10 films by tickets sold as of Sun Jan 3 1982' }, TIMEOUT)).toBeInTheDocument()
     expect(screen.getByText('Only one film has a total on this date.')).toBeInTheDocument()
+    expect(screen.getByTestId('address')).toHaveTextContent('/quiz?date=1982-01-03&m=admissions&n=10')
     expect(screen.getByRole('link', { name: 'Top 5' })).toHaveAttribute('href', '/quiz?date=1982-01-03&m=admissions')
     expect(screen.getByRole('link', { name: 'Nominal $' })).toHaveAttribute('href', '/quiz?date=1982-01-03&n=10')
   })
