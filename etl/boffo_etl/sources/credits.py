@@ -1,5 +1,5 @@
-"""M4: directors, cast and production companies of the matched films, from Wikidata (CC0),
-the cast billed in the order of their Wikipedia articles' Starring lists.
+"""M4: directors, cast, production companies and MPA ratings of the matched films, from Wikidata
+(CC0), the cast billed in the order of their Wikipedia articles' Starring lists.
 
 For every title with a Wikidata item (``titles.parquet``), highest-grossing first:
 
@@ -17,6 +17,13 @@ For every title with a Wikidata item (``titles.parquet``), highest-grossing firs
   production company (P272) statements that aren't deprecated, with the
   company's English label (else ``mul``). They need no order, so they come
   from QLever, not the API.
+* **MPA ratings**, from QLever, 200 films a query: each film's MPA film rating
+  (P1657) statements that aren't deprecated. A film's rating is its preferred
+  statements' if it has any, else its normal ones', when they all name the same
+  rating; films whose statements disagree (a re-rating, an extended cut) are
+  reported and left without one. They fill ``titles.mpaa`` only where the
+  weekend charts' own data (Box Office Mojo's) had no rating, and
+  ``titles.mpaa_source`` says which source each rating came from.
 * **Starring lists**, from the English Wikipedia API (en.wikipedia.org), 50
   articles a request: the ``starring`` field of each article's
   ``{{Infobox film}}``, which lists the stars in the film's billing (poster)
@@ -42,8 +49,8 @@ name that matches no cast member is left out (it has no Wikidata item here).
 Directors have no billing.
 
 Writes ``people.parquet``, ``credits.parquet``, ``companies.parquet`` and
-``title_companies.parquet`` to ``site/public/data/`` and ``credits_report.json`` to
-``data/build/``.
+``title_companies.parquet`` to ``site/public/data/``, fills ratings into ``titles.parquet``
+there, and writes ``credits_report.json`` to ``data/build/``.
 """
 
 from __future__ import annotations
@@ -71,8 +78,12 @@ CLAIMS_BATCH = 50  # wbgetentities' limit without bot rights
 PEOPLE_BATCH = 200  # films a QLever people query: ~8 s and a ~4 kB URL for the 200 biggest (Nov 2026)
 WIKIPEDIA_BATCH = 50  # titles a query without bot rights: ~0.5 MB of lead sections for 50 big films (Dec 2026)
 COMPANIES_BATCH = 200  # films a QLever companies query: a ~4 kB URL, like the people query's
-CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, WIKIPEDIA = "claims", "claims-legacy", "people", "companies", "wikipedia"
-KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, COMPANIES: 2, WIKIPEDIA: 3}  # a batch's claims come first: they name its articles
+RATINGS_BATCH = 200  # films a QLever ratings query, the same
+CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS, WIKIPEDIA = (
+    "claims", "claims-legacy", "people", "companies", "ratings", "wikipedia")
+QLEVER_KINDS = (PEOPLE, COMPANIES, RATINGS)
+# A batch's claims come first: they name its articles.
+KIND_ORDER = {CLAIMS: 0, PEOPLE: 1, COMPANIES: 2, RATINGS: 3, WIKIPEDIA: 4}
 DIRECTOR, ACTOR = "director", "actor"
 PROPS = ("P57", "P161", "P725")
 ORDINAL = "P1545"
@@ -117,6 +128,20 @@ WHERE {{
   OPTIONAL {{ ?company rdfs:label ?mul . FILTER(LANG(?mul) = "mul") }}
 }}
 GROUP BY ?film ?company"""
+
+RATINGS_QUERY = """SELECT ?film ?rating ?rank WHERE {{
+  VALUES ?film {{ {values} }}
+  ?film p:P1657 ?st . ?st ps:P1657 ?rating . ?st wikibase:rank ?rank .
+  FILTER(?rank != wikibase:DeprecatedRank)
+}}"""
+# Wikidata's items for the MPA's ratings (P1657 values, checked on QLever Dec 2026: these nine
+# are on 7,000 films; any other value is ignored). X, GP, M and M/PG are the old ratings.
+MPA_RATINGS = {"Q18665330": "G", "Q18665334": "PG", "Q18665339": "PG-13", "Q18665344": "R", "Q18665349": "NC-17",
+               "Q47274658": "X", "Q29841078": "GP", "Q29841070": "M", "Q50321114": "M/PG"}
+PREFERRED = "http://wikiba.se/ontology#PreferredRank"
+# titles.mpaa values that aren't a rating, so Wikidata's may fill them.
+NO_RATING = ["Unknown", "Not Yet Rated"]
+FROM_CHARTS, FROM_WIKIDATA = "bom", "wikidata"  # titles.mpaa_source
 
 CREDITS_SCHEMA = {"title_id": pl.String, "person_id": pl.String, "role": pl.String, "billing": pl.Int32,
                   "billing_source": pl.String}
@@ -173,6 +198,14 @@ def companies_url(qids: list[str], stamp: str) -> str:
     return wd.query_url(companies_query(qids, stamp))
 
 
+def ratings_query(qids: list[str], stamp: str) -> str:
+    return _film_query(RATINGS, RATINGS_QUERY, qids, stamp)
+
+
+def ratings_url(qids: list[str], stamp: str) -> str:
+    return wd.query_url(ratings_query(qids, stamp))
+
+
 def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
     """(kind, month, film ids) of one of our cached credits requests, else None. A Wikipedia
     request's are article titles, not film ids."""
@@ -191,7 +224,7 @@ def parse_request(url: str) -> tuple[str, str, tuple[str, ...]] | None:
     if url.startswith(wd.ENDPOINT + "?"):
         text = query.get("query", [""])[0]
         m, values = MARKER_RE.match(text), VALUES_RE.search(text)
-        if not m or not values or m["what"] not in (PEOPLE, COMPANIES):
+        if not m or not values or m["what"] not in QLEVER_KINDS:
             return None
         return m["what"], m["stamp"], tuple(re.findall(r"wd:(Q\d+)", values[1]))
     return None
@@ -285,6 +318,27 @@ def parse_companies(rows: list[dict[str, str]]) -> tuple[dict[str, list[str]], d
         if names.get(cid) is None:
             names[cid] = labels[0] if labels else None
     return films, names
+
+
+def parse_ratings(rows: list[dict[str, str]]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """QLever rows -> (film id -> its MPA rating, film id -> the ratings its statements disagree
+    on). Preferred statements outrank normal ones; values that aren't an MPA rating are ignored."""
+    best: dict[str, tuple[bool, set[str]]] = {}
+    for r in rows:
+        film, rating = r.get("film", ""), r.get("rating", "")
+        code = MPA_RATINGS.get(rating.removeprefix(ENTITY)) if rating.startswith(ENTITY) else None
+        fid = film.removeprefix(ENTITY)
+        if not film.startswith(ENTITY) or not QID_RE.match(fid) or code is None:
+            continue
+        preferred = r.get("rank") == PREFERRED
+        had = best.get(fid)
+        if had is None or preferred > had[0]:
+            best[fid] = (preferred, {code})
+        elif preferred == had[0]:
+            had[1].add(code)
+    ratings = {f: next(iter(codes)) for f, (_, codes) in best.items() if len(codes) == 1}
+    conflicts = {f: sorted(codes) for f, (_, codes) in best.items() if len(codes) > 1}
+    return ratings, conflicts
 
 
 def _split(value: str | None) -> list[str]:
@@ -542,7 +596,7 @@ def film_credits(title_id: str, rec: dict, starring: list[tuple[str, str]] | Non
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES or WIKIPEDIA
+    kind: str  # CLAIMS, LEGACY_CLAIMS, PEOPLE, COMPANIES, RATINGS or WIKIPEDIA
     stamp: str
     qids: tuple[str, ...]  # film ids; article titles for WIKIPEDIA
     path: Path
@@ -600,7 +654,7 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
     pages = _covered(entries, WIKIPEDIA, stamp)
     plan = []
     for kind, size in ((CLAIMS, CLAIMS_BATCH), (PEOPLE, PEOPLE_BATCH), (COMPANIES, COMPANIES_BATCH),
-                       (WIKIPEDIA, WIKIPEDIA_BATCH)):
+                       (RATINGS, RATINGS_BATCH), (WIKIPEDIA, WIKIPEDIA_BATCH)):
         if kind == WIKIPEDIA:
             need = _wikipedia_pending(qids, articles, pages)
         else:
@@ -629,6 +683,8 @@ def fetch_month(fetcher: Fetcher, qids: list[str], stamp: str, deadline: float, 
                 fetcher.fetch(people_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
             elif kind == COMPANIES:
                 fetcher.fetch(companies_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
+            elif kind == RATINGS:
+                fetcher.fetch(ratings_url(batch, stamp), suffix=".json", validate=wd.validate_sparql)
             else:
                 fetcher.fetch(wikipedia_url(titles, stamp), suffix=".json", validate=validate_wikipedia,
                               reduce=reduce_wikipedia)
@@ -673,6 +729,7 @@ class Credits:
     credits: pl.DataFrame
     companies: pl.DataFrame
     title_companies: pl.DataFrame
+    ratings: dict[str, str]  # title id -> its MPA rating on Wikidata
     report: dict
 
 
@@ -690,6 +747,8 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     redirects: dict[str, str] = {}
     film_companies: dict[str, list[str]] = {}  # film -> its production companies, from its newest answer
     company_names: dict[str, str | None] = {}
+    film_ratings: dict[str, str | None] = {}  # film -> its MPA rating, from its newest answer
+    rating_conflicts: dict[str, list[str]] = {}
     # Oldest month first, and a month's legacy claims before its own: the newest answer wins.
     for e in sorted(entries, key=lambda e: (e.stamp, e.kind == CLAIMS)):
         if e.kind in (CLAIMS, LEGACY_CLAIMS) and wanted_set.intersection(e.qids):
@@ -703,6 +762,14 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
             for q in e.qids:  # a film the answer has no rows for has no production company
                 film_companies[q] = by_film.get(q, [])
             company_names.update({c: n for c, n in names_here.items() if n is not None or c not in company_names})
+        elif e.kind == RATINGS and wanted_set.intersection(e.qids):
+            rated, conflicts = parse_ratings(wd.parse_sparql_json(e.path.read_bytes()))
+            for q in e.qids:  # a film the answer has no rows for has no rating on Wikidata
+                film_ratings[q] = rated.get(q)
+                if q in conflicts:
+                    rating_conflicts[q] = conflicts[q]
+                else:
+                    rating_conflicts.pop(q, None)
         elif e.kind == WIKIPEDIA:
             doc = load_wikipedia(e.path)
             redirects.update(doc["redirects"])
@@ -710,7 +777,7 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
     if not claims and stats["stopped"] == "fetching disabled":
         raise FetchDisabledError("Wikidata credits are not cached in data/raw/ (they are fetched in CI)")
 
-    current = _covered(entries, CLAIMS, stamp) & _covered(entries, PEOPLE, stamp) & _covered(entries, COMPANIES, stamp)
+    current = set.intersection(*(_covered(entries, k, stamp) for k in (CLAIMS, PEOPLE, COMPANIES, RATINGS)))
     pending = _wikipedia_pending(wanted, month_articles(entries, stamp), _covered(entries, WIKIPEDIA, stamp))
     complete = wanted_set <= current and not pending
     pruned = prune(entries, stamp) if complete else 0
@@ -760,7 +827,44 @@ def ingest(fetcher: Fetcher, films: list[Film], today: date, deadline: float, lo
         "companies_without_name": int(companies_df["name"].is_null().sum()),
         "companies_without_name_examples": companies_df.filter(pl.col("name").is_null())["company_id"].head(20).to_list(),
     }
-    return Credits(people_df, credits, companies_df, title_companies, report)
+    ratings = {f.title_id: r for f in films if (r := film_ratings.get(f.qid))}
+    report["ratings"] = {
+        "films_asked": sum(f.qid in film_ratings for f in films),
+        "films_asked_this_month": sum(f.qid in _covered(entries, RATINGS, stamp) for f in films),
+        "films_rated": len(ratings),
+        "by_rating": {code: sum(r == code for r in ratings.values()) for code in dict.fromkeys(MPA_RATINGS.values())},
+        "films_disagreeing": sum(f.qid in rating_conflicts for f in films),
+        "films_disagreeing_examples": [{**_titles_line(f), "ratings": rating_conflicts[f.qid]}
+                                       for f in films if f.qid in rating_conflicts][:20],
+    }
+    return Credits(people_df, credits, companies_df, title_companies, ratings, report)
+
+
+def fill_ratings(titles: pl.DataFrame, ratings: dict[str, str]) -> tuple[pl.DataFrame, dict]:
+    """Wikidata's MPA ratings into the titles the weekend charts' data gave none (``mpaa`` empty,
+    "Unknown" or "Not Yet Rated"), with ``mpaa_source`` saying where each title's rating is from.
+    A rating filled before is filled afresh from ``ratings`` (the "Unknown" it replaced isn't kept)."""
+    if "mpaa_source" not in titles.columns:
+        titles = titles.with_columns(pl.when(pl.col("mpaa").is_not_null()).then(pl.lit(FROM_CHARTS))
+                                     .otherwise(None).alias("mpaa_source"))
+    charted = (pl.when(pl.col("mpaa_source") == FROM_WIKIDATA).then(None).otherwise(pl.col("mpaa")))
+    source = pl.when(pl.col("mpaa_source") == FROM_WIKIDATA).then(None).otherwise(pl.col("mpaa_source"))
+    wiki = pl.col("title_id").replace_strict(ratings, default=None, return_dtype=pl.String)
+    gap = charted.is_null() | charted.is_in(NO_RATING)
+    out = titles.with_columns(
+        pl.when(gap & wiki.is_not_null()).then(wiki).otherwise(charted).alias("mpaa"),
+        pl.when(gap & wiki.is_not_null()).then(pl.lit(FROM_WIKIDATA)).otherwise(source).alias("mpaa_source"),
+        charted.alias("_charted"), wiki.alias("_wiki"))
+    differ = out.filter(pl.col("_charted").is_not_null() & ~pl.col("_charted").is_in(NO_RATING)
+                        & pl.col("_wiki").is_not_null() & (pl.col("_charted") != pl.col("_wiki")))
+    report = {
+        "titles_filled": int((out["mpaa_source"] == FROM_WIKIDATA).sum()),
+        "titles_still_without": int((out["mpaa"].is_null() | out["mpaa"].is_in(NO_RATING)).sum()),
+        "charts_and_wikidata_differ": differ.height,
+        "differ_examples": [{"title_id": r["title_id"], "title": r["title"], "charts": r["_charted"],
+                             "wikidata": r["_wiki"]} for r in differ.head(20).to_dicts()],
+    }
+    return out.drop("_charted", "_wiki"), report
 
 
 def _companies(films: list[Film], film_companies: dict[str, list[str]], names: dict[str, str | None]
@@ -853,7 +957,7 @@ def _env_minutes() -> float:
 
 def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: float | None = None) -> list[Path]:
     """Build step, after matching: write people.parquet, credits.parquet, companies.parquet and
-    title_companies.parquet. ``deadline``
+    title_companies.parquet, and fill Wikidata's ratings into titles.parquet. ``deadline``
     (time.monotonic()) caps this step's own budget, so the whole build fits its job."""
     fetcher = fetcher or default_fetcher
     today = today or datetime.now(timezone.utc).date()
@@ -870,6 +974,11 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     result.credits.write_parquet(out[1])
     result.companies.write_parquet(out[2])
     result.title_companies.write_parquet(out[3])
+    titles = pl.read_parquet(site_dir / "titles.parquet")
+    if "mpaa" in titles.columns:
+        filled, result.report["ratings"]["titles"] = fill_ratings(titles, result.ratings)
+        filled.write_parquet(site_dir / "titles.parquet")
+        out.append(site_dir / "titles.parquet")
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "credits_report.json").write_text(json.dumps(result.report, indent=2) + "\n", encoding="utf-8")
     r = result.report
@@ -883,5 +992,8 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"member; {r['wikipedia']['films_pending']} films' lists not fetched this month); "
           f"production companies for {r['companies']['films_with_company']} films "
           f"({r['companies']['companies']} companies, {r['companies']['films_asked_this_month']} films asked "
-          f"this month); {r['network_requests']} requests; fetch {r['fetch']}")
+          f"this month); MPA ratings for {r['ratings']['films_rated']} films"
+          + (f", {r['ratings']['titles']['titles_filled']} filling a title's missing rating"
+             if "titles" in r["ratings"] else "")
+          + f"; {r['network_requests']} requests; fetch {r['fetch']}")
     return out

@@ -112,3 +112,14 @@ def test_assemble_releases_recounts_stitched_releases():
     assert out["bom:rl9"]["bom_release_id"] == "rl9"
     assert out["legacy:gone"]["bom_release_id"] is None and out["legacy:gone"]["weekends"] == 1
     assert out["legacy:fresh2017"]["bom_release_id"] is None  # an old-style page's legacy id isn't an rl id
+
+
+def test_a_step_that_rewrites_a_table_replaces_its_manifest_entry(tmp_path):
+    a, b = tmp_path / "titles.parquet", tmp_path / "people.parquet"
+    pl.DataFrame({"x": [1]}).write_parquet(a)
+    pl.DataFrame({"y": [1, 2]}).write_parquet(b)
+    tables = [build._table_entry(a)]
+    build._put_entry(tables, b)
+    pl.DataFrame({"x": [1, 2, 3]}).write_parquet(a)
+    build._put_entry(tables, a)
+    assert [(t["name"], t["rows"]) for t in tables] == [("titles", 3), ("people", 2)]

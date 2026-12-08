@@ -96,7 +96,7 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                                                      ("Sample: Rental Days", 1965, 40_000_000, True)]):
         tid = f"sample_old{n}"
         titles.append({"title_id": tid, "wikidata_qid": None, "title": name, "year": year, "release_date": None,
-                       "distributor": STUDIOS[n], "genres": "Drama", "mpaa": "G",
+                       "distributor": STUDIOS[n], "genres": "Drama", "mpaa": "G", "mpaa_source": "bom",
                        "pre1982_baseline_gross": float(gross), "baseline_is_rental": rental, "baseline_source": NOTE})
         credits.append({"title_id": tid, "person_id": people[n]["person_id"], "role": "director", "billing": None,
                         "billing_source": None})
@@ -109,7 +109,7 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         studio = rng.choice(STUDIOS)
         titles.append({"title_id": tid, "wikidata_qid": None, "title": title, "year": year, "release_date": opened,
                        "distributor": studio, "genres": rng.choice(GENRES), "mpaa": rng.choice(RATINGS),
-                       "pre1982_baseline_gross": None, "baseline_is_rental": None, "baseline_source": None})
+                       "mpaa_source": "bom", "pre1982_baseline_gross": None, "baseline_is_rental": None, "baseline_source": None})
         directors = rng.sample(range(DIRECTORS), 2 if i % 11 == 0 else 1)
         for d in directors:
             credits.append({"title_id": tid, "person_id": people[d]["person_id"], "role": "director", "billing": None,

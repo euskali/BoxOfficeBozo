@@ -465,6 +465,14 @@ def check_titles() -> list[Issue]:
     if no_qid:
         issues.append(Issue("warning", name, 0, f"{len(no_qid)} titles with an IMDb id have no Wikidata item, "
                             + _examples(no_qid, lambda x: x[0])))
+    columns = {c for (c,) in con.execute("SELECT column_name FROM (DESCRIBE t)").fetchall()}
+    if "mpaa_source" in columns:  # titles from before it have none
+        odd = con.execute("""SELECT title_id, mpaa, mpaa_source FROM t
+                             WHERE (mpaa IS NULL) <> (mpaa_source IS NULL) OR mpaa_source NOT IN ('bom', 'wikidata')
+                             ORDER BY 1""").fetchall()
+        if odd:
+            issues.append(Issue("error", name, 0, f"{len(odd)} titles' mpaa_source doesn't fit their rating, "
+                                + _examples(odd, lambda x: f"{x[0]} {x[1]!r} from {x[2]!r}")))
     rels = _site_table("releases")
     if rels is not None:
         _view(con, "r", rels)
@@ -515,6 +523,14 @@ def check_credits_report() -> list[Issue]:
     if co:
         print(f"production companies: {co['links']} for {co['films_with_company']} films, {co['companies']} "
               f"companies; {co['films_asked_this_month']} of {r['films']} films asked this month")
+    ra = r.get("ratings")  # nor from before MPA ratings
+    if ra:
+        filled = ra.get("titles")
+        print(f"MPA ratings on Wikidata: {ra['films_rated']} films ({ra['films_asked_this_month']} of {r['films']} "
+              "asked this month)" + (f"; filled {filled['titles_filled']} titles the charts' data left unrated, "
+                                     f"{filled['titles_still_without']} still without; Box Office Mojo and "
+                                     f"Wikidata differ on {filled['charts_and_wikidata_differ']} (Box Office Mojo's "
+                                     "stand)" if filled else ""))
     issues: list[Issue] = []
     if r["films_without_statements"]:
         issues.append(Issue("warning", name, 0, f"{r['films_without_statements']} films have no Wikidata statements "
@@ -539,6 +555,11 @@ def check_credits_report() -> list[Issue]:
         issues.append(Issue("warning", name, 0, f"{r['people_without_name']} credited people have no English or "
                             "mul label, " + _examples([(p,) for p in r["people_without_name_examples"]],
                                                       lambda x: x[0])))
+    if ra and ra["films_disagreeing"]:
+        issues.append(Issue("warning", name, 0, f"{ra['films_disagreeing']} films' MPA ratings on Wikidata "
+                            "disagree (P1657), so they have none from it, "
+                            + _examples(ra["films_disagreeing_examples"],
+                                        lambda x: f"{x['title_id']} {x['title']!r}: {', '.join(x['ratings'])}")))
     if co and co["companies_without_name"]:
         issues.append(Issue("warning", name, 0, f"{co['companies_without_name']} production companies have no "
                             "English or mul label, " + _examples([(c,) for c in co["companies_without_name_examples"]],

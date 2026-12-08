@@ -330,8 +330,9 @@ export default function Records() {
             pick.split === 'mpaa'
               ? `
 * Ratings come from the archived Box Office
-  Mojo pages. Many films since 2017 don't have
-  one in our data yet.`
+  Mojo pages, or from Wikidata where those
+  have none. Some films still have no rating
+  in our data, small releases most of all.`
               : pick.split === 'season'
                 ? `
 * Seasons split the year as Box Office Mojo

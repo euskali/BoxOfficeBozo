@@ -421,6 +421,29 @@ def test_credit_coverage_warnings(repo, capsys):
     assert "1 credited people have no English or mul label, e.g. Q77" in out
 
 
+def test_ratings_report_and_sources(repo, capsys):
+    ratings = {"films_asked": 2, "films_asked_this_month": 2, "films_rated": 1, "by_rating": {"PG": 1},
+               "films_disagreeing": 1,
+               "films_disagreeing_examples": [{"title_id": "tt0000002", "title": "Two Cuts", "gross": 5,
+                                               "ratings": ["PG-13", "R"]}],
+               "titles": {"titles_filled": 1, "titles_still_without": 3, "charts_and_wikidata_differ": 0,
+                          "differ_examples": []}}
+    write_build_json(repo, "credits_report.json", credits_report(ratings=ratings))
+    (repo / "site" / "public" / "data").mkdir(parents=True, exist_ok=True)
+    write_titles(repo, [{"title_id": "tt0000001", "mpaa": "PG", "mpaa_source": "wikidata"}])
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("MPA ratings on Wikidata: 1 films (2 of 2 asked this month); filled 1 titles the charts' data left "
+            "unrated, 3 still without; Box Office Mojo and Wikidata differ on 0") in out
+    assert "1 films' MPA ratings on Wikidata disagree (P1657), so they have none from it, e.g. tt0000002 "            "'Two Cuts': PG-13, R" in out
+    write_titles(repo, [{"title_id": "tt0000001", "mpaa": "PG", "mpaa_source": None},
+                        {"title_id": "tt0000003", "mpaa": None, "mpaa_source": "bom"},
+                        {"title_id": "tt0000004", "mpaa": "R", "mpaa_source": "imdb"}])
+    code, out = run(capsys)
+    assert code == 1
+    assert "3 titles' mpaa_source doesn't fit their rating" in out
+
+
 def write_companies(repo, links: list[tuple], companies: list[tuple]) -> None:
     from boffo_etl.sources.credits import COMPANIES_SCHEMA, TITLE_COMPANIES_SCHEMA
 
