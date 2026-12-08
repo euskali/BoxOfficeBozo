@@ -531,6 +531,12 @@ def check_credits_report() -> list[Issue]:
                                      f"{filled['titles_still_without']} still without; Box Office Mojo and "
                                      f"Wikidata differ on {filled['charts_and_wikidata_differ']} (Box Office Mojo's "
                                      "stand)" if filled else ""))
+    fr = r.get("franchises")  # nor from before franchises
+    if fr:
+        print(f"franchises: {fr['franchises']} over {fr['films_in_a_franchise']} films ({fr['links']} links; "
+              f"{fr['films_asked_this_month']} of {r['films']} films asked this month); {fr['lists_dropped']} "
+              f"Wikimedia lists and {fr['excluded']} excluded items left out, {fr['folded']} namesakes folded in, "
+              f"{fr['too_few_films']} series with one film here")
     issues: list[Issue] = []
     if r["films_without_statements"]:
         issues.append(Issue("warning", name, 0, f"{r['films_without_statements']} films have no Wikidata statements "
@@ -564,6 +570,14 @@ def check_credits_report() -> list[Issue]:
         issues.append(Issue("warning", name, 0, f"{co['companies_without_name']} production companies have no "
                             "English or mul label, " + _examples([(c,) for c in co["companies_without_name_examples"]],
                                                                  lambda x: x[0])))
+    if fr and fr["franchises_without_name"]:
+        issues.append(Issue("warning", name, 0, f"{fr['franchises_without_name']} franchises have no English or mul "
+                            "label, " + _examples([(c,) for c in fr["franchises_without_name_examples"]],
+                                                  lambda x: x[0])))
+    if fr and fr["exclusions_not_found"] and r["month_complete"]:
+        issues.append(Issue("warning", "franchise_exclusions.csv", 0, f"{len(fr['exclusions_not_found'])} excluded "
+                            "items are no longer above any film, so their rows may go, "
+                            + _examples([(c,) for c in fr["exclusions_not_found"]], lambda x: x[0])))
     return issues
 
 
@@ -715,6 +729,56 @@ def check_genres() -> list[Issue]:
         if bad:
             issues.append(Issue("error", "genres.parquet", 0, f"{len(bad)} genres have no id or name, or repeat, "
                                 + _examples(bad, lambda x: str(x[0]))))
+    con.close()
+    return issues
+
+
+def check_franchises() -> list[Issue]:
+    """Franchises (title_franchises.parquet) point at films and franchises that exist, once each, and
+    every franchise has at least two films."""
+    links, franchises = _site_table("title_franchises"), _site_table("franchises")
+    if links is None:
+        return []
+    name = "title_franchises.parquet"
+    issues: list[Issue] = []
+    con = _connect()
+    _view(con, "tf", links)
+
+    def rows(sql: str) -> list[tuple]:
+        return con.execute(sql).fetchall()
+
+    dup = rows("SELECT title_id, franchise_id FROM tf GROUP BY ALL HAVING count(*) > 1 ORDER BY 1, 2")
+    if dup:
+        issues.append(Issue("error", name, 0, f"{len(dup)} franchises appear more than once on a film, "
+                            + _examples(dup, lambda x: f"{x[0]} {x[1]}")))
+    few = rows("SELECT franchise_id, count(*) FROM tf GROUP BY 1 HAVING count(*) < 2 ORDER BY 1")
+    if few:
+        issues.append(Issue("error", name, 0, f"{len(few)} franchises have fewer than two films, "
+                            + _examples(few, lambda x: x[0])))
+    titles = _site_table("titles")
+    if titles is not None:
+        _view(con, "t", titles)
+        orphan = rows("SELECT DISTINCT title_id FROM tf ANTI JOIN t USING (title_id) ORDER BY 1")
+        if orphan:
+            issues.append(Issue("error", name, 0, f"{len(orphan)} title_ids are not in titles, "
+                                + _examples(orphan, lambda x: x[0])))
+    if franchises is None:
+        issues.append(Issue("error", name, 0, "franchises.parquet is missing"))
+    else:
+        _view(con, "fr", franchises)
+        missing = rows("SELECT DISTINCT franchise_id FROM tf ANTI JOIN fr USING (franchise_id) ORDER BY 1")
+        if missing:
+            issues.append(Issue("error", "franchises.parquet", 0, f"{len(missing)} franchises are missing, "
+                                + _examples(missing, lambda x: x[0])))
+        unused = rows("SELECT franchise_id FROM fr ANTI JOIN tf USING (franchise_id) ORDER BY 1")
+        if unused:
+            issues.append(Issue("error", "franchises.parquet", 0, f"{len(unused)} franchises have no films, "
+                                + _examples(unused, lambda x: x[0])))
+        bad = rows("""SELECT franchise_id FROM fr WHERE NOT regexp_full_match(coalesce(franchise_id, ''), 'Q[0-9]+')
+                      UNION ALL SELECT franchise_id FROM fr GROUP BY 1 HAVING count(*) > 1 ORDER BY 1""")
+        if bad:
+            issues.append(Issue("error", "franchises.parquet", 0, f"{len(bad)} franchise_ids are malformed or "
+                                "repeated, " + _examples(bad, lambda x: str(x[0]))))
     con.close()
     return issues
 
@@ -1078,6 +1142,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_credits,
     check_companies,
     check_genres,
+    check_franchises,
     check_cpi_report,
     check_cpi,
     check_ticket_prices,

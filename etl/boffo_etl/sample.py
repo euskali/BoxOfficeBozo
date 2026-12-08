@@ -25,7 +25,8 @@ from .cume import CUME_SCHEMA, RELEASE_CUME_SCHEMA, TICKET_SCHEMA
 from .match import TITLE_SCHEMA
 from .sources.blank_check import SCHEMA as BLANK_CHECK_SCHEMA
 from .sources.cpi import SCHEMA as CPI_SCHEMA
-from .sources.credits import COMPANIES_SCHEMA, CREDITS_SCHEMA, PEOPLE_SCHEMA, TITLE_COMPANIES_SCHEMA
+from .sources.credits import (COMPANIES_SCHEMA, CREDITS_SCHEMA, FRANCHISES_SCHEMA, PEOPLE_SCHEMA,
+                              TITLE_COMPANIES_SCHEMA, TITLE_FRANCHISES_SCHEMA)
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
@@ -54,6 +55,10 @@ COMPANIES = ["Sample Productions", "Placeholder Entertainment", "Lorem Ipsum Fil
              "Stand-In Studios"]
 # One genre a film in the old site's style, or two in the new site's ("Action · Comedy"), as titles.genres has them.
 GENRES = ["Action", "Comedy", "Drama", "Horror", "Family", "Sci-Fi", "Romantic Comedy", "Action · Sci-Fi"]
+# Franchises and their films: a long one, a trilogy inside a bigger one, and a later namesake of
+# the first (Wikidata has such namesakes; the site tells them apart by their years).
+FRANCHISES = [("The Placeholder Saga", range(3, 130, 18)), ("Lorem Ipsum Trilogy", (40, 47, 55)),
+              ("Mock-Up Universe", (40, 47, 55, 61, 70, 90, 115)), ("The Placeholder Saga", (190, 204, 231))]
 COVERED = 24  # sample films "covered" by a sample podcast feed, for Blank Check mode
 SERIES = ["Sample Miniseries One", "Sample Miniseries Two", "Sample Commentaries"]
 RATINGS = ["G", "PG", "PG-13", "R"]
@@ -277,6 +282,11 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
              for k in sorted({i % len(COMPANIES), *([(i * 3 + 1) % len(COMPANIES)] if i % 4 == 0 else [])})]
             + [{"title_id": f"sample_{i:03d}", "company_id": f"sample_c{len(COMPANIES)}"} for i in range(150, FILMS, 10)],
             schema=TITLE_COMPANIES_SCHEMA),
+        "franchises": pl.DataFrame([{"franchise_id": f"sample_f{k}", "name": n, "also": None}
+                                    for k, (n, _) in enumerate(FRANCHISES)], schema=FRANCHISES_SCHEMA),
+        "title_franchises": pl.DataFrame([{"title_id": f"sample_{i:03d}", "franchise_id": f"sample_f{k}"}
+                                          for k, (_, films) in enumerate(FRANCHISES) for i in films],
+                                         schema=TITLE_FRANCHISES_SCHEMA),
         "cpi": pl.DataFrame([{"month": m, "cpi": v, "is_interpolated": False} for m, v in cpi.items()], schema=CPI_SCHEMA),
         "ticket_prices": pl.DataFrame([{"year": y, "avg_price": p, "source": NOTE, "is_interpolated": False}
                                        for y, p in prices.items()], schema=TICKET_SCHEMA),

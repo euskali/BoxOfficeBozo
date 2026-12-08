@@ -55,6 +55,26 @@ export function GenreLink({ id, name }: { id: unknown; name: unknown }) {
   return <Link to={`/genre/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
 }
 
+/**
+ * What tells a franchise from another with the same name: the years of its films here, or its
+ * Wikidata ID when those match too. Null for a name no other franchise has.
+ */
+export function franchiseNote(r: Row): string | null {
+  if (r.shared_name !== true) return null
+  const years = companyYears(r)
+  return r.same_years === true || !years ? `Wikidata ${String(r.franchise_id)}` : `films ${years}`
+}
+
+/** A franchise, linked to its page (named by its Wikidata ID when it has no name). */
+export function FranchiseLink({ id, name, note }: { id: unknown; name: unknown; note?: string | null }) {
+  return (
+    <>
+      <Link to={`/franchise/${encodeURIComponent(String(id))}`}>{String(name ?? id)}</Link>
+      {note && <span className="text-muted"> ({note})</span>}
+    </>
+  )
+}
+
 /** A distributor as charted, linked to the studio it counts toward (plain text without one). */
 export function StudioLink({ id, name }: { id: unknown; name: unknown }) {
   if (name === null || name === undefined) return <>–</>

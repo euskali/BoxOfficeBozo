@@ -16,6 +16,7 @@ import cpiFactorSql from './cpi_factor.sql?raw'
 import filmCompaniesSql from './film_companies.sql?raw'
 import filmGenresSql from './film_genres.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
+import filmFranchisesSql from './film_franchises.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
 import theaterGapsSql from './theater_gaps.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
@@ -24,6 +25,9 @@ import filmSql from './film.sql?raw'
 import filmTradeListsSql from './film_trade_lists.sql?raw'
 import filmWeekendsSql from './film_weekends.sql?raw'
 import filmographySql from './filmography.sql?raw'
+import franchiseFilmsSql from './franchise_films.sql?raw'
+import franchiseSql from './franchise.sql?raw'
+import franchiseTotalsSql from './franchise_totals.sql?raw'
 import gameSql from './game.sql?raw'
 import genreFilmsSql from './genre_films.sql?raw'
 import genreSql from './genre.sql?raw'
@@ -73,13 +77,15 @@ export const TABLES = [
   'title_companies',
   'genres',
   'title_genres',
+  'franchises',
+  'title_franchises',
   'ticket_prices',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
 /**
- * Tables a build may not have published (the Blank Check wiki, TMDB, the archived worldwide charts or
- * the production companies couldn't be read yet, or the data predates them): when the manifest
+ * Tables a build may not have published (the Blank Check wiki, TMDB, the archived worldwide charts,
+ * the production companies or the franchises couldn't be read yet, or the data predates them): when the manifest
  * doesn't list one, it's created empty with these columns (optional_tables.json).
  */
 export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTables.tables
@@ -311,6 +317,53 @@ export function genreFilms(o: { genreId: string; asOf: Day; measure: Measure; li
   }
 }
 
+/** Franchises ranked by their films' totals on a date, once two have opened (franchise_totals.sql). */
+export function franchiseTotals(o: {
+  asOf: Day
+  measure: Measure
+  limit?: number
+  offset?: number
+  franchiseId?: string | null
+}): Query {
+  return {
+    name: 'franchise_totals',
+    sql: franchiseTotalsSql,
+    params: [o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0, o.franchiseId ?? null],
+    tables: ['title_cume', 'titles', 'title_franchises', 'franchises'],
+  }
+}
+
+/** One franchise's rank and total among all of them (franchise_totals.sql, filtered). */
+export function franchiseRank(o: { franchiseId: string; asOf: Day; measure: Measure }): Query {
+  return franchiseTotals({ ...o, limit: 1, offset: 0 })
+}
+
+/** A franchise and how many films are in it, then its namesakes (franchise.sql). */
+export function franchise(o: { franchiseId: string }): Query {
+  return {
+    name: 'franchise',
+    sql: franchiseSql,
+    params: [o.franchiseId],
+    tables: ['franchises', 'title_franchises', 'titles'],
+  }
+}
+
+/** A franchise's films with their totals on a date, biggest first (franchise_films.sql). */
+export function franchiseFilms(o: {
+  franchiseId: string
+  asOf: Day
+  measure: Measure
+  limit?: number
+  offset?: number
+}): Query {
+  return {
+    name: 'franchise_films',
+    sql: franchiseFilmsSql,
+    params: [o.franchiseId, o.asOf, o.measure, o.limit ?? 100, o.offset ?? 0],
+    tables: ['title_cume', 'titles', 'title_franchises'],
+  }
+}
+
 export function weekendChart(o: { onDate: Day }): Query {
   return {
     name: 'weekend_chart',
@@ -346,6 +399,16 @@ export function filmCompanies(o: { titleId: string }): Query {
 /** A film's genres (film_genres.sql). */
 export function filmGenres(o: { titleId: string }): Query {
   return { name: 'film_genres', sql: filmGenresSql, params: [o.titleId], tables: ['title_genres', 'genres'] }
+}
+
+/** The franchises a film is in, the biggest first (film_franchises.sql). */
+export function filmFranchises(o: { titleId: string }): Query {
+  return {
+    name: 'film_franchises',
+    sql: filmFranchisesSql,
+    params: [o.titleId],
+    tables: ['title_franchises', 'franchises', 'titles'],
+  }
 }
 
 export function filmReleases(o: { titleId: string }): Query {

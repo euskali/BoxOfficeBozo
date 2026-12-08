@@ -52,8 +52,8 @@
       "url": "https://www.wikidata.org/",
       "terms": "CC0",
       "footer_note": "CC0",
-      "gives": "films, release dates, IMDb IDs, directors, cast, production companies and MPA ratings, read through QLever (University of Freiburg) and the Wikidata API.",
-      "notice": "Films, credits, and production companies: Wikidata",
+      "gives": "films, release dates, IMDb IDs, directors, cast, production companies, franchises and MPA ratings, read through QLever (University of Freiburg) and the Wikidata API.",
+      "notice": "Films, credits, production companies, and franchises: Wikidata",
       "hosts": ["www.wikidata.org", "query.wikidata.org", "qlever.dev", "qlever.cs.uni-freiburg.de"],
       "cited_as": ["Wikidata"],
       "citation_hosts": ["www.wikidata.org"]

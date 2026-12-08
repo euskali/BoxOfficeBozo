@@ -513,6 +513,52 @@ def test_genre_integrity_errors_and_warnings(repo, capsys):
         assert message in out, message
 
 
+def write_franchises(repo, links: list[tuple], franchises: list[tuple]) -> None:
+    from boffo_etl.sources.credits import FRANCHISES_SCHEMA, TITLE_FRANCHISES_SCHEMA
+
+    site = repo / "site" / "public" / "data"
+    site.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(links, schema=TITLE_FRANCHISES_SCHEMA, orient="row").write_parquet(site / "title_franchises.parquet")
+    pl.DataFrame(franchises, schema=FRANCHISES_SCHEMA, orient="row").write_parquet(site / "franchises.parquet")
+
+
+def franchises_report(**kw) -> dict:
+    r = {"films_asked": 2, "films_asked_this_month": 2, "films_in_a_franchise": 2, "links": 2, "franchises": 1,
+         "franchises_without_name": 0, "franchises_without_name_examples": [], "lists_dropped": 1,
+         "lists_dropped_examples": ["BBC's 100 Greatest Films (Q26705935)"], "excluded": 2, "exclusions_not_found": [],
+         "too_few_films": 3, "folded": 1, "folded_examples": ["Star Wars (Q22092344) into Star Wars (Q462)"]}
+    return {**r, **kw}
+
+
+def test_clean_franchises_pass(repo, capsys):
+    write_build_json(repo, "credits_report.json", credits_report(franchises=franchises_report()))
+    write_credits(repo, GOOD_CREDITS, GOOD_PEOPLE)
+    write_franchises(repo, [("tt0000001", "Q462"), ("tt0000002", "Q462")], [("Q462", "Star Wars", "Q22092344")])
+    write_titles(repo, [{"title_id": "tt0000001"}, {"title_id": "tt0000002"}])
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("franchises: 1 over 2 films (2 links; 2 of 2 films asked this month); 1 Wikimedia lists and 2 excluded "
+            "items left out, 1 namesakes folded in, 3 series with one film here") in out
+
+
+def test_franchise_integrity_errors_and_warnings(repo, capsys):
+    write_build_json(repo, "credits_report.json", credits_report(franchises=franchises_report(
+        franchises_without_name=1, franchises_without_name_examples=["Q12"], exclusions_not_found=["Q56070713"])))
+    write_franchises(repo, [("tt0000001", "Q10"), ("tt0000001", "Q10"), ("tt0000002", "Q13"), ("tt0000001", "Q14"),
+                            ("tt0000003", "Q14")],
+                     [("Q10", "Saga", None), ("Q10", "Saga", None), ("Q12", None, None), ("Q14", "Trilogy", None)])
+    write_titles(repo, [{"title_id": "tt0000001"}, {"title_id": "tt0000003"}])
+    code, out = run(capsys)
+    assert code == 1
+    for message in ("1 franchises appear more than once on a film, e.g. tt0000001 Q10",
+                    "1 franchises have fewer than two films, e.g. Q13",
+                    "1 title_ids are not in titles, e.g. tt0000002", "1 franchises are missing, e.g. Q13",
+                    "1 franchises have no films, e.g. Q12", "1 franchise_ids are malformed or repeated, e.g. Q10",
+                    "1 franchises have no English or mul label, e.g. Q12",
+                    "1 excluded items are no longer above any film, so their rows may go, e.g. Q56070713"):
+        assert message in out, message
+
+
 # --- M5 ---------------------------------------------------------------------------
 
 def write_m5(repo, *, cpi_rows=None, tickets=None, cume_rows=None, report=None, cpi_report=None) -> None:
