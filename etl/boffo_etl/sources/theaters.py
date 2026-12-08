@@ -12,7 +12,11 @@ Finding captures: one CDX query per week number and decade lists every capture o
 charts for ten years at once (``...?p=.htm&wknd=51&yr=199*``: a wildcard on the archive's form of
 the URL, whose query keys are sorted), about 200 queries for the 1,800 weekends instead of one
 each. The ``view=`` form of the URL, the one stat695data asked for, is listed the same way for a
-weekend the plain form doesn't finish. Only captures from before the old site moved
+weekend the plain form doesn't finish. A holiday weekend that stat695data has running past Sunday
+(Friday to Monday, say) is the old site's week ``NNa`` (``...&wknd=26a...``), a chart of its own:
+by 2012 the week's own URL redirected to it, and the captures from before that are a three-day
+chart with no films on it. So those weekends also look up the ``a`` week, in both forms, once the
+plain and ``view=`` forms don't finish them. Only captures from before the old site moved
 (``OLD_SITE_END``) and from 8 days after the weekend on (actuals, not Sunday estimates) count,
 newest first: they're the nearest to stat695data's own scrape and in the layout the parser knows
 best. Up to ``CAPTURES_TRIED`` captures a form are read, until every missing count of the weekend
@@ -58,11 +62,16 @@ FILLS = "stat695_theaters.parquet"
 CHARTS = "stat695_charts.parquet"
 
 OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
-# The charts' two URL forms as CDX wildcards: the plain one links on the old site used, and the
-# one stat695data asked for. Query keys in the archive's sorted order.
+# The charts' URL forms as CDX wildcards, with their query keys in the archive's sorted order and the
+# week's suffix: the plain one links on the old site used, the one stat695data asked for, and the
+# same two for a holiday's own chart, week "NNa" (asked only for a weekend running past Sunday).
 FORMS = {
-    "plain": ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}&yr={decade}*", {"p", "wknd", "yr"}),
-    "view": ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}&yr={decade}*", {"p", "view", "wknd", "yr"}),
+    "plain": ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}&yr={decade}*", {"p", "wknd", "yr"}, ""),
+    "view": ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}&yr={decade}*", {"p", "view", "wknd", "yr"}, ""),
+    "holiday view": ("boxofficemojo.com/weekend/chart/?p=.htm&view=&wknd={week:02d}a&yr={decade}*",
+                     {"p", "view", "wknd", "yr"}, "a"),
+    "holiday plain": ("boxofficemojo.com/weekend/chart/?p=.htm&wknd={week:02d}a&yr={decade}*",
+                      {"p", "wknd", "yr"}, "a"),
 }
 ACTUALS_AFTER = timedelta(days=8)  # Sunday + 8 days: the Monday after next, the weekend's actuals long out
 CAPTURES_TRIED = 3  # captures read for one weekend, per URL form
@@ -109,14 +118,19 @@ def label(year: int, week: int) -> str:
     return f"{year}-{week:02d}"
 
 
-def parse_label(original: str, keys: set[str]) -> tuple[int, int] | None:
+def parse_label(original: str, keys: set[str], suffix: str = "") -> tuple[int, int] | None:
     """(yr, wknd) of an archived chart URL whose query has exactly ``keys`` (a sort or a page view
-    is another URL), else None."""
+    is another URL) and whose week number ends in ``suffix`` (a holiday's ``a`` chart), else None."""
     query = dict(parse_qsl(urlsplit(original).query, keep_blank_values=True))
     if set(query) != keys or query.get("p") != ".htm" or query.get("view", "") != "":
         return None
+    week = query["wknd"]
+    if suffix:
+        if not week.endswith(suffix):
+            return None
+        week = week[:-len(suffix)]
     try:
-        return int(query["yr"]), int(query["wknd"])
+        return int(query["yr"]), int(week)
     except ValueError:
         return None
 
@@ -138,13 +152,13 @@ class Reader:
         decade = str(year)[:3]
         key = (form, week, decade)
         if key not in self.cdx:
-            pattern, keys = FORMS[form]
+            pattern, keys, suffix = FORMS[form]
             url = archives.wayback_cdx_url(pattern.format(week=week, decade=decade), to=OLD_SITE_END)
             self.cdx_queries += 0 if self.fetcher.is_cached(url) else 1
             found: dict[tuple[int, int], list[Capture]] = defaultdict(list)
             for c in archives.parse_wayback_cdx(
                     self.get(url, suffix=".json", validate=archives.validate_wayback_cdx).read_bytes()):
-                lab = parse_label(c.original, keys)
+                lab = parse_label(c.original, keys, suffix)
                 if lab is not None:
                     found[lab].append(c)
             self.cdx[key] = dict(found)
@@ -228,7 +242,10 @@ def read_weekend(reader: Reader, wk: Weekend) -> None:
         wk.status = NOTHING_MISSING
         return
     any_capture = busy = False
-    for form in FORMS:
+    runs_past_sunday = wk.weekend_end != sunday_of(wk.weekend_end)
+    for form, (_, _, suffix) in FORMS.items():
+        if suffix and not runs_past_sunday:
+            continue
         caps = [c for y, w in wk.labels for c in reader.captures(form, y, w)]
         cands = candidates(caps, wk.weekend_end)
         any_capture = any_capture or bool(cands)
@@ -246,6 +263,9 @@ def read_weekend(reader: Reader, wk: Weekend) -> None:
                 continue
             if page.end is None or sunday_of(page.end) != sunday_of(wk.weekend_end):
                 wk.notes.append(f"{c.ts14}: chart covers {page.start} to {page.end}")
+                continue
+            if not page.rows:  # a holiday week's own chart from before its films moved to the "a" chart
+                wk.notes.append(f"{c.ts14}: chart lists no films")
                 continue
             view = archives.wayback_view_url(c)
             first = wk.captures_read == 0
