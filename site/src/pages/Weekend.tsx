@@ -10,7 +10,7 @@ import { useQuery } from '../db/useQuery'
 import { addYears, FIRST_DAY, parseDay, today } from '../lib/dates'
 import { count, longDay, money, pctChange, shortDay } from '../lib/format'
 import { useBlankCheckMode } from '../lib/blankCheck'
-import { useView } from '../lib/view'
+import { usePinned, useView } from '../lib/view'
 import { weekendChart } from '../queries'
 
 const SOURCES: Record<string, string> = {
@@ -38,6 +38,8 @@ export default function Weekend() {
     ...new Set((rows ?? []).map((r) => str(r.theaters_capture_url)).filter((u): u is string => u !== null)),
   ]
   const title = weekend ? `Weekend box office: ${longDay(weekend)}` : 'Weekend box office charts'
+  // the address names the weekend shown (the latest, when no date was given), so it can be shared
+  usePinned(weekend && !q.stale && weekend !== asked ? { date: weekend } : null)
 
   function go(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()

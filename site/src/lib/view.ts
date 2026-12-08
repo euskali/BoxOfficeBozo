@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '../db/useQuery'
 import { cpiFactor, latestDate, MEASURES, type Day, type Measure } from '../queries'
@@ -8,9 +9,15 @@ export type CpiBasis = 'today' | 'then'
 
 /**
  * The view state every ranking page keeps in its URL, so any view can be shared:
- *   ?date=YYYY-MM-DD   the date to rank on (absent: the latest weekend in the data)
+ *   ?date=YYYY-MM-DD   the date to rank on (absent: the latest weekend in the data, which
+ *                      useAsOf then writes in, so a copied address keeps showing that date)
  *   &m=nominal|cpi|admissions
  *   &cpi=then          CPI-adjusted dollars of the chosen date instead of today's
+ *
+ * Permalinks, for every page: each control is a link or a GET-style form that changes the URL
+ * (link() below), never state held only in the page. Defaults that don't change (m=nominal,
+ * cpi=today, page=1) stay out of the URL. A default that moves on with the data (the latest
+ * weekend, the newest list) is written in with usePinned once the page knows it.
  */
 export function useView() {
   const [params] = useSearchParams()
@@ -35,6 +42,29 @@ export function useView() {
   return { params, date, measure, cpiBasis, link }
 }
 
+/**
+ * Writes what a page settled on into its URL where the URL didn't already say it (the latest
+ * weekend when no date was given, a date out of range brought into it), replacing the history
+ * entry, so copying the address bar gives the same view later. Null does nothing.
+ */
+export function usePinned(changes: Record<string, string> | null): void {
+  const [params, setParams] = useSearchParams()
+  const differs = changes !== null && Object.entries(changes).some(([k, v]) => params.get(k) !== v)
+  const key = differs ? JSON.stringify(changes) : null
+  useEffect(() => {
+    if (key === null) return
+    const pins = JSON.parse(key) as Record<string, string>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(pins)) next.set(k, v)
+        return next
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  }, [key, setParams])
+}
+
 /** The newest date the data covers (latest_date.sql), once loaded. */
 export function useLatestDate(): { latest: Day | undefined; error: Error | undefined } {
   const q = useQuery(latestDate())
@@ -44,13 +74,15 @@ export function useLatestDate(): { latest: Day | undefined; error: Error | undef
 
 /**
  * The date a page ranks on: the URL's (kept within the data's range) or the latest weekend.
- * Undefined until the latest date is known.
+ * Undefined until the latest date is known. Once it is, the date is written into the URL
+ * (usePinned), so a page opened with no date keeps showing this one when the link is shared.
  */
 export function useAsOf(): { asOf: Day | undefined; latest: Day | undefined; error: Error | undefined } {
   const { date } = useView()
   const { latest, error } = useLatestDate()
-  if (!latest) return { asOf: undefined, latest, error }
-  return { asOf: date ? clampDay(date, FIRST_DAY, latest) : latest, latest, error }
+  const asOf = latest ? (date ? clampDay(date, FIRST_DAY, latest) : latest) : undefined
+  usePinned(asOf && asOf !== date ? { date: asOf } : null)
+  return { asOf, latest, error }
 }
 
 export interface CpiDollars {

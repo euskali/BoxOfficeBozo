@@ -288,7 +288,7 @@ function Directory() {
       pic: PICS.camera,
       main: { to: '/lists', label: 'Old all-time lists' },
       sub: ['1955-01-05', '1965-01-06', '1975-01-08'].map((day) => ({
-        to: listHref('Variety', day, false),
+        to: listHref('Variety', day),
         label: day.slice(0, 4),
         more: "(Variety's list that January)",
       })),

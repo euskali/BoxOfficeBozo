@@ -1,5 +1,5 @@
 import type { Row } from '../db/rows'
-import type { Measure } from '../queries'
+import type { Day, Measure } from '../queries'
 
 /** At most this many films in one showdown. */
 export const MAX_FILMS = 5
@@ -27,8 +27,18 @@ export const MILESTONE_WEEKS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 39, 52]
 /** "First year" shows weeks 1 to 52; "every run" shows them all. */
 export const FIRST_YEAR = 52
 
+/** How the films are lined up: by weeks from each one's first chart, or by calendar date. */
+export type LineUp = 'week' | 'date'
+
+/** ?by=date lines the films up by calendar date; anything else, by week. */
+export function parseLineUp(s: string | null): LineUp {
+  return s === 'date' ? 'date' : 'week'
+}
+
 export interface Point {
   week: number
+  /** The date of the chart the total is from (title_cume's as_of). */
+  day: Day
   value: number
 }
 
@@ -70,7 +80,9 @@ export function toRuns(rows: Row[], factor = 1): Run[] {
       }
       runs.set(id, run)
     }
-    if (typeof r.value === 'number' && typeof r.week === 'number') run.points.push({ week: r.week, value: r.value * factor })
+    if (typeof r.value === 'number' && typeof r.week === 'number' && typeof r.as_of === 'string') {
+      run.points.push({ week: r.week, day: r.as_of, value: r.value * factor })
+    }
   }
   return [...runs.values()].filter((run) => run.points.length > 0)
 }
@@ -93,6 +105,26 @@ export function valueAt(points: Point[], week: number): number | null {
 /** The first week the total reached `amount`, or null. */
 export function weekReaching(points: Point[], amount: number): number | null {
   return points.find((p) => p.value >= amount)?.week ?? null
+}
+
+/** The running total on `day` (from the latest chart on or before it), or null before the first. */
+export function valueOn(points: Point[], day: Day): number | null {
+  let v: number | null = null
+  for (const p of points) {
+    if (p.day > day) break
+    v = p.value
+  }
+  return v
+}
+
+/** The date of the first chart on which the total reached `amount`, or null. */
+export function dayReaching(points: Point[], amount: number): Day | null {
+  return points.find((p) => p.value >= amount)?.day ?? null
+}
+
+/** Every date on which any of the films' totals changed, oldest first. */
+export function chartDays(runs: Run[]): Day[] {
+  return [...new Set(runs.flatMap((r) => r.points.map((p) => p.day)))].sort()
 }
 
 /** Round amounts worth asking "how many weeks to reach" about, up to the biggest total. */

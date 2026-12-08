@@ -65,10 +65,11 @@ export default function ViewControls({
     const value = new FormData(e.currentTarget).get('date')
     if (typeof value !== 'string' || !value) return
     const snapped = sundayOnOrBefore(value < FIRST_DAY ? FIRST_DAY : value > latest ? latest : value)
-    navigate(link({ date: snapped >= latest ? null : snapped < FIRST_DAY ? FIRST_DAY : snapped }))
+    navigate(link({ date: at(snapped) }))
   }
 
-  const at = (d: Day) => (d >= latest ? null : d < FIRST_DAY ? FIRST_DAY : d)
+  // Every link names its date, the latest included, so the address bar is always a permalink.
+  const at = (d: Day) => (d >= latest ? latest : d < FIRST_DAY ? FIRST_DAY : d)
   const shown = jumps.filter((j) => j.day >= FIRST_DAY && j.day < latest)
   const steps = [
     { label: '« 1 yr', more: 'earlier', day: addYears(asOf, -1), ok: asOf > FIRST_DAY },
@@ -108,7 +109,7 @@ export default function ViewControls({
             </Fragment>
           ))}
           <span aria-hidden="true"> | </span>
-          <StepLink to={link({ date: null })} enabled={asOf !== latest} more="weekend">
+          <StepLink to={link({ date: latest })} enabled={asOf !== latest} more="weekend">
             Latest
           </StepLink>
         </span>

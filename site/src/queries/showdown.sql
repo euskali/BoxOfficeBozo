@@ -7,7 +7,8 @@
 --
 -- pick is the title's place in $1; ids with no rows are left out. week counts calendar weeks,
 -- so a re-release comes years later. A title whose first row is a pre-1982 baseline
--- (baseline = true) counts its weeks from 1982-01-01. cume_cpi is in 1982-84 dollars
+-- (baseline = true) counts its weeks from 1982-01-01. as_of is the date of the chart the total
+-- is from: the page's "by date" view lines the films up on it. cume_cpi is in 1982-84 dollars
 -- (cpi_factor.sql converts).
 WITH ids AS (
     SELECT string_split(CAST($1 AS VARCHAR), ',') AS ids
