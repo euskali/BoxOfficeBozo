@@ -13,6 +13,7 @@ import Leaderboard from './pages/Leaderboard'
 import Lists from './pages/Lists'
 import NotFound from './pages/NotFound'
 import People from './pages/People'
+import Records from './pages/Records'
 import Person from './pages/Person'
 import Search from './pages/Search'
 import Showdown from './pages/Showdown'
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="film/:titleId" element={<Film />} />
         <Route path="leaderboard" element={<Leaderboard />} />
         <Route path="champions" element={<Champions />} />
+        <Route path="records" element={<Records />} />
         <Route path="people" element={<People />} />
         <Route path="showdown" element={<Showdown />} />
         <Route path="person/:personId" element={<Person />} />

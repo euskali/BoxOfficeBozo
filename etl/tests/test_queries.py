@@ -5,7 +5,7 @@ the same fixture in DuckDB-WASM. Expected values are worked out by hand in the f
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import duckdb
 import pytest
@@ -21,7 +21,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "blank_check_marks", "game", "worldwide_film", "worldwide_years", "worldwide_year",
          "worldwide_alltime", "showdown", "trade_lists", "trade_list", "film_trade_lists",
          "list_champions", "studio_totals", "studio", "studio_releases", "company_totals", "company",
-         "company_films", "film_companies")
+         "company_films", "film_companies", "record_entries", "records", "film_records")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -710,3 +710,151 @@ def test_the_chart_and_film_pages_get_each_distributors_studio(con):
     assert queries.film(con, "test_bravo")["studio_id"] == "imaginary-films"
     assert queries.film(con, "test_echo")["studio_id"] is None
     assert [r["studio_id"] for r in queries.film_releases(con, "test_delta")] == ["imaginary-films"]
+
+
+# --- record charts (testdata/records_fixture.sql; expected values in its header) -------------
+
+@pytest.fixture()
+def rcon():
+    c = duckdb.connect()
+    c.execute((QUERIES / "testdata" / "records_fixture.sql").read_text(encoding="utf-8"))
+    queries.build_record_entries(c)
+    yield c
+    c.close()
+
+
+def chart(rows: list[dict]) -> list[tuple]:
+    return [(r["title_id"], r["rank"], pytest.approx(r["value"], abs=0.01)) for r in rows]
+
+
+def test_records_rank_opening_weekends_on_a_date(rcon):
+    rows = queries.records(rcon, "2019-07-21", "nominal", "opening")
+    assert chart(rows) == [("rec_big", 1, 150e6), ("rec_wide", 2, 40e6), ("rec_old", 3, 20e6)]
+    assert [r["long_weekend"] for r in rows] == [False, False, True]
+    assert {r["matching"] for r in rows} == {3}
+    assert [r["title_id"] for r in queries.records(rcon, "2019-07-10", "nominal", "opening")] == ["rec_big", "rec_old"]
+    assert queries.records(rcon, "1985-05-26", "nominal", "opening") == []
+    assert queries.records(rcon, "2019-07-21", "cpi", "opening", limit=1)[0]["value"] == pytest.approx(60e6)
+    assert queries.records(rcon, "2019-07-21", "admissions", "opening", limit=1)[0]["value"] == pytest.approx(15e6)
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "opening", limit=1, offset=1)) == [("rec_wide", 2, 40e6)]
+
+
+def test_records_split_by_rating_month_and_season(rcon):
+    def ids(**kw):
+        return [r["title_id"] for r in queries.records(rcon, "2019-07-21", "nominal", "opening", **kw)]
+
+    assert ids(mpaa="R") == ["rec_big"]
+    assert ids(month=7) == ["rec_big", "rec_wide"]
+    assert ids(month=5) == ["rec_old"]
+    assert ids(season="summer") == ["rec_big", "rec_wide", "rec_old"]
+    assert ids(season="winter") == []
+    assert queries.records(rcon, "2019-07-21", "nominal", "opening", mpaa="R")[0]["unrated"] == 0
+    rcon.execute("UPDATE titles SET mpaa = NULL WHERE title_id = 'rec_wide'")
+    queries.build_record_entries(rcon)
+    assert [(r["title_id"], r["unrated"]) for r in queries.records(rcon, "2019-07-21", "nominal", "opening", mpaa="R")] \
+        == [("rec_big", 1)]
+
+
+def test_records_seasons_follow_box_office_mojos_dates(rcon):
+    # Box Office Mojo's season pages (Wayback): "Holiday Season 2014 is November 7-January 1, 2015";
+    # spring from the first Friday in March, summer from the first Friday in May through Labor Day
+    # weekend, fall from the day after Labor Day weekend.
+    opened = {"2015-01-02": "winter", "2016-01-01": "holiday", "2016-01-08": "winter", "2014-11-07": "holiday",
+              "2014-10-31": "fall", "2015-03-06": "spring", "2015-02-27": "winter", "2015-05-01": "summer",
+              "2015-09-07": "summer", "2015-09-08": "fall"}
+    for i, day in enumerate(opened):
+        rid = f"rel_s{i}"
+        rcon.execute("INSERT INTO releases VALUES (?, 'rec_old', NULL, ?, 'Test Season', NULL, NULL, NULL, 1, false, "
+                     "'bom_weekend', 'release_page')", [rid, day])
+        rcon.execute("INSERT INTO snapshots VALUES (CAST(? AS DATE) + INTERVAL 2 DAY, ?, 'rec_old', 1, ?, 1000, ?, 1, "
+                     "'wayback', NULL, false)", [day, rid, 1000 + i, 1000 + i])
+    queries.build_record_entries(rcon)
+    got = {}
+    for season in ("winter", "spring", "summer", "fall", "holiday"):
+        for r in queries.records(rcon, "2019-07-21", "nominal", "opening", season=season):
+            if r["release_id"].startswith("rel_s"):
+                got[opened_day(r)] = season
+    assert got == opened
+
+
+def opened_day(r: dict) -> str:
+    return str(r["weekend_end"] - timedelta(days=2))
+
+
+def test_records_nth_weekends(rcon):
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "weekend", "2")) == [
+        ("rec_big", 1, 60e6), ("rec_wide", 2, 30e6), ("rec_old", 3, 10e6)]
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "weekend", "3")) == [("rec_big", 1, 30e6)]
+
+
+def test_records_theater_charts_leave_out_stat695data(rcon):
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "widest_opening")) == [
+        ("rec_wide", 1, 4200), ("rec_big", 2, 4000)]
+    widest = {day: chart(queries.records(rcon, day, "nominal", "widest"))
+              for day in ("2019-07-10", "2019-07-14", "2019-07-21")}
+    assert widest == {
+        "2019-07-10": [("rec_big", 1, 4000)],
+        "2019-07-14": [("rec_wide", 1, 4200), ("rec_big", 2, 4100)],
+        "2019-07-21": [("rec_wide", 1, 4300), ("rec_big", 2, 4100)],
+    }
+    assert queries.records(rcon, "2019-07-21", "nominal", "widest", mpaa="PG") == []
+
+
+def test_records_theater_averages_and_second_weekend_drops(rcon):
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "opening_avg")) == [
+        ("rec_big", 1, 37500), ("rec_wide", 2, 9523.81)]
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "weekend_avg")) == [
+        ("rec_big", 1, 37500), ("rec_big", 2, 14634.15), ("rec_wide", 3, 9523.81), ("rec_big", 4, 7692.31),
+        ("rec_wide", 5, 6976.74)]
+    for scale in ("600", "2500", "3000"):
+        assert chart(queries.records(rcon, "2019-07-21", "nominal", "second_drop", scale)) == [
+            ("rec_wide", 1, -0.25), ("rec_big", 2, -0.6)]
+    assert queries.records(rcon, "2019-07-21", "nominal", "second_drop") == []
+
+
+def test_records_milestones_count_weekends(rcon):
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "fastest", "100")) == [
+        ("rec_big", 1, 1), ("rec_wide", 2, 2)]
+    assert chart(queries.records(rcon, "2019-07-21", "cpi", "slowest", "100")) == [
+        ("rec_wide", 1, 2), ("rec_big", 2, 1)]
+    assert chart(queries.records(rcon, "2019-07-21", "nominal", "fastest", "300")) == [("rec_big", 1, 3)]
+    assert queries.records(rcon, "2019-07-14", "nominal", "fastest", "300") == []
+
+
+def test_film_records_list_each_chart_and_split(rcon):
+    rows = queries.film_records(rcon, "rec_big", "2019-07-21", "nominal")
+    got = {(r["chart"], r["opt"], r["split"], r["split_value"]): (r["rank"], r["entries"]) for r in rows}
+    second = {("widest_opening", None, "all", None), ("widest", None, "all", None), ("slowest", "100", "all", None),
+              ("second_drop", "600", "all", None), ("second_drop", "2500", "all", None),
+              ("second_drop", "3000", "all", None)}
+    assert {k for k, v in got.items() if v[0] == 2} == second
+    assert {k: v for k, v in got.items() if v[0] != 1 or k[0] in ("opening", "weekend_avg")} == {
+        **{k: (2, 2) for k in second},
+        ("opening", None, "all", None): (1, 3), ("opening", None, "mpaa", "R"): (1, 1),
+        ("opening", None, "month", "7"): (1, 2), ("opening", None, "season", "summer"): (1, 3),
+        ("weekend_avg", None, "all", None): (1, 5),
+    }
+    assert len(rows) == 25  # 4 opening, 2 nth weekends, 4 widest, 2 averages, 3 drops, 10 milestones
+    assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows)
+    assert {r["ties"] for r in rows} == {0}
+    rcon.execute("INSERT INTO snapshots VALUES (DATE '2019-07-21', 'rel_wide', 'rec_wide', 2, 30000000, 4300, "
+                 "150000000, 3, 'wayback', NULL, false)")
+    queries.build_record_entries(rcon)
+    tied = queries.film_records(rcon, "rec_big", "2019-07-21", "nominal")
+    assert [(r["opt"], r["rank"], r["ties"]) for r in tied if r["chart"] == "weekend" and r["opt"] == "3"] == [("3", 1, 1)]
+    best_avg = next(r for r in rows if r["chart"] == "weekend_avg")
+    assert (best_avg["weeks"], best_avg["value"]) == (1, 37500)
+    assert queries.film_records(rcon, "rec_wide", "2019-07-10", "nominal") == []
+
+
+def test_film_records_agree_with_records(rcon):
+    for title_id in ("rec_big", "rec_wide", "rec_old"):
+        for day in ("1985-06-02", "2019-07-07", "2019-07-14", "2019-07-21"):
+            for measure in queries.MEASURES:
+                for r in queries.film_records(rcon, title_id, day, measure):
+                    kw = {"mpaa": r["split_value"]} if r["split"] == "mpaa" else \
+                        {"month": int(r["split_value"])} if r["split"] == "month" else \
+                        {"season": r["split_value"]} if r["split"] == "season" else {}
+                    mine = queries.records(rcon, day, measure, r["chart"], r["opt"], title_id=title_id, limit=1, **kw)
+                    assert (mine[0]["rank"], mine[0]["matching"]) == (r["rank"], r["entries"]), (title_id, day, r)
+

@@ -18,7 +18,8 @@ import duckdb
 # The code checkout's queries, not BOFFO_REPO_ROOT's: that may point at a data-only directory.
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
-          "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies")
+          "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies",
+          "ticket_prices")
 MEASURES = ("nominal", "cpi", "admissions")
 # The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
 # and for a film with no Starring list, its top FALLBACK_BILLED billed.
@@ -194,6 +195,24 @@ def build_search_index(con) -> None:
 
 def search(con, text: str, limit: int = 8) -> list[dict]:
     return run(con, "search", [text, limit])
+
+
+# --- record charts (Box Office Mojo's kinds of chart that weekend charts can answer) ----------
+
+def build_record_entries(con) -> None:
+    """CREATE the record_entries table records() and film_records() read (the browser builds it
+    once, the same way)."""
+    con.execute(sql("record_entries"))
+
+
+def records(con, as_of: date | str, measure: str, chart: str, opt: str | None = None,
+            mpaa: str | None = None, month: int | None = None, season: str | None = None,
+            limit: int = 100, offset: int = 0, title_id: str | None = None) -> list[dict]:
+    return run(con, "records", [_day(as_of), measure, chart, opt, mpaa, month, season, limit, offset, title_id])
+
+
+def film_records(con, title_id: str, as_of: date | str, measure: str) -> list[dict]:
+    return run(con, "film_records", [title_id, _day(as_of), measure])
 
 
 # --- the Data checks page (/about/checks) ---------------------------------------------------

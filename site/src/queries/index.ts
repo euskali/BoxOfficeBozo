@@ -15,6 +15,7 @@ import companyTotalsSql from './company_totals.sql?raw'
 import cpiFactorSql from './cpi_factor.sql?raw'
 import filmCompaniesSql from './film_companies.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
+import filmRecordsSql from './film_records.sql?raw'
 import filmRankTimelineSql from './film_rank_timeline.sql?raw'
 import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
@@ -27,6 +28,8 @@ import leaderboardSql from './leaderboard.sql?raw'
 import listChampionsSql from './list_champions.sql?raw'
 import personSql from './person.sql?raw'
 import personTotalsSql from './person_totals.sql?raw'
+import recordEntriesSql from './record_entries.sql?raw'
+import recordsSql from './records.sql?raw'
 import searchIndexSql from './search_index.sql?raw'
 import searchSql from './search.sql?raw'
 import showdownSql from './showdown.sql?raw'
@@ -63,6 +66,7 @@ export const TABLES = [
   'studios',
   'companies',
   'title_companies',
+  'ticket_prices',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
@@ -76,6 +80,7 @@ export const OPTIONAL_TABLES: Partial<Record<TableName, string>> = optionalTable
 /** Tables built in the browser from loaded ones, by running a .sql file once. */
 export const DERIVED = {
   search_index: { sql: searchIndexSql, from: ['titles', 'title_cume', 'people', 'credits'] as TableName[] },
+  record_entries: { sql: recordEntriesSql, from: ['titles', 'releases', 'snapshots', 'cpi', 'ticket_prices'] as TableName[] },
 } as const
 export type DerivedName = keyof typeof DERIVED
 
@@ -439,4 +444,58 @@ export function filmTradeLists(titleId: string): Query {
 /** The #1 of each trade paper all-time list, oldest first, numbered into runs (list_champions.sql). */
 export function listChampions(): Query {
   return { name: 'list_champions', sql: listChampionsSql, params: [], tables: ['trade_lists', 'titles'] }
+}
+
+/** A record chart's key in record_entries.sql. */
+export type RecordChart =
+  | 'opening'
+  | 'weekend'
+  | 'widest_opening'
+  | 'widest'
+  | 'opening_avg'
+  | 'weekend_avg'
+  | 'second_drop'
+  | 'fastest'
+  | 'slowest'
+
+/** One record chart as it stood on a date, ranked (records.sql). */
+export function records(o: {
+  asOf: Day
+  measure: Measure
+  chart: RecordChart
+  opt?: string | null
+  mpaa?: string | null
+  month?: number | null
+  season?: string | null
+  limit?: number
+  offset?: number
+  titleId?: string | null
+}): Query {
+  return {
+    name: 'records',
+    sql: recordsSql,
+    params: [
+      o.asOf,
+      o.measure,
+      o.chart,
+      o.opt ?? null,
+      o.mpaa ?? null,
+      o.month ?? null,
+      o.season ?? null,
+      o.limit ?? 100,
+      o.offset ?? 0,
+      o.titleId ?? null,
+    ],
+    tables: ['record_entries', 'titles', 'releases'],
+  }
+}
+
+/** A film's places on every record chart on a date (film_records.sql). */
+export function filmRecords(o: { titleId: string; asOf: Day; measure: Measure }): Query {
+  return {
+    name: 'film_records',
+    sql: filmRecordsSql,
+    params: [o.titleId, o.asOf, o.measure],
+    tables: ['record_entries', 'releases'],
+  }
 }

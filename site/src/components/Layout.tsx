@@ -20,6 +20,7 @@ export const NAV = [
 const BROWSE = [
   { to: '/leaderboard', label: 'All-time leaderboard' },
   { to: '/champions', label: 'Every all-time #1' },
+  { to: '/records', label: 'Record charts' },
   { to: '/leaderboard?m=cpi', label: 'Adjusted for inflation' },
   { to: '/leaderboard?m=admissions', label: 'By tickets sold' },
   { to: '/worldwide', label: 'Worldwide all time' },
