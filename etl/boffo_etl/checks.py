@@ -1300,7 +1300,8 @@ def check_studios_report() -> list[Issue]:
 def check_trade_lists() -> list[Issue]:
     """The all-time lists' rentals, which rank the films before 1982 (rentals_leaderboard.sql):
     rows matched to no film (keyed by their printed title, so the same film printed two ways
-    counts twice), a film on one list twice, a figure lower than the film's on an earlier list
+    counts twice), a film on one list twice (unless its notes say the paper printed it twice:
+    the site counts its bigger figure there), a figure lower than the film's on an earlier list
     (kept as printed, so its total steps down), and a film whose rentals beat its pre-1982
     baseline gross (rentals are a share of the gross, so one of the two is off)."""
     path = _site_table("trade_lists")
@@ -1330,14 +1331,19 @@ def check_trade_lists() -> list[Issue]:
                             "most lists first, " + _examples(unmatched, lambda x: f"{x[0]} ({x[1]}, {x[2]} lists)",
                                                               limit=20)))
     twice = rows("""SELECT publication, list_date, film_key, string_agg(title, ' / ') FROM l
-                    GROUP BY publication, list_date, list_title, film_key HAVING count(*) > 1 ORDER BY 2""")
+                    GROUP BY publication, list_date, list_title, film_key
+                    HAVING count(*) > 1 AND NOT bool_and(coalesce(notes, '') LIKE 'Printed twice%')
+                    ORDER BY 2""")
     if twice:
         issues.append(Issue("warning", name, 0, f"{len(twice)} films are on one list twice (a match to check), "
                             + _examples(twice, lambda x: f"{x[0]} {x[1]}: {x[3]}")))
     lower = rows("""SELECT title, list_date, before, amount_usd FROM (
                         SELECT title, list_date, amount_usd,
                                lag(amount_usd) OVER (PARTITION BY film_key ORDER BY list_date) AS before
-                        FROM l WHERE is_rental AND amount_usd IS NOT NULL)
+                        FROM (SELECT * FROM l WHERE is_rental AND amount_usd IS NOT NULL
+                              -- a film printed twice on one list counts its bigger figure there
+                              QUALIFY row_number() OVER (PARTITION BY film_key, publication, list_date,
+                                                         list_title ORDER BY amount_usd DESC) = 1))
                     WHERE amount_usd < before ORDER BY list_date, title""")
     if lower:
         issues.append(Issue("warning", name, 0, f"{len(lower)} figures are lower than the film's on the list "

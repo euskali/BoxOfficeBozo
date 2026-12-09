@@ -176,22 +176,29 @@ def _alltime_row(row: Row) -> str | None:
     return None
 
 
+# Notes that begin so mark a figure the paper printed above a smaller one (_alltime_lists).
+OUT_OF_ORDER = "Printed out of order"
+
+
 def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
     """Each list's typed-in top is ranked from 1 with no gaps, biggest figure first (blank figures
     aside), and every row of a list says the same thing about being typed in whole (whole_list) or
     only its top. Rows from further down (no rank) can't have a bigger figure than the top's last.
 
     A rank out of place or a figure bigger than the one above it is almost always a
-    transcription slip, so it is an error: check the scan and fix the row.
+    transcription slip, so it is an error: check the scan and fix the row. Now and then the paper
+    itself printed a figure above a smaller one (Variety's 1980 list has Showboat's $5,533,000
+    under The Heartbreak Kid's $5,530,460): the row stays where it was printed, and its notes
+    begin with OUT_OF_ORDER and say which figure above it is smaller.
     """
-    lists: dict[tuple[str, str, str], list[tuple[int, int | None, int]]] = {}
+    lists: dict[tuple[str, str, str], list[tuple[int, int | None, int, str]]] = {}
     below: dict[tuple[str, str, str], list[tuple[int, int, str]]] = {}
     whole: dict[tuple[str, str, str], set[str]] = {}
     for line, row in rows:
         key = (row["publication"].strip(), row["list_date"].strip(), row["list_title"].strip())
         amount = int(row["amount_usd"]) if row["amount_usd"].strip() else None
         if row["rank"].strip():
-            lists.setdefault(key, []).append((int(row["rank"]), amount, line))
+            lists.setdefault(key, []).append((int(row["rank"]), amount, line, row["notes"].strip()))
         elif amount is not None:
             below.setdefault(key, []).append((amount, line, row["title"].strip()))
         whole.setdefault(key, set()).add(row["whole_list"].strip())
@@ -200,21 +207,21 @@ def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
         out.append((below[key][0][1], f"{key[0]} {key[1]} {key[2]!r}: rows from below the top of a list "
                                       "with no ranked rows"))
     for (pub, listed, title), entries in lists.items():
-        entries.sort()
+        entries.sort(key=lambda e: (e[0], e[2]))
         if len(whole[(pub, listed, title)]) > 1:
             out.append((entries[0][2], f"{pub} {listed} {title!r}: whole_list must be the same "
                                        "on every row of a list"))
-        for want, (rank, _, line) in enumerate(entries, start=1):
+        for want, (rank, _, line, _) in enumerate(entries, start=1):
             if rank != want:
                 out.append((line, f"{pub} {listed} {title!r}: rank {rank} where rank {want} should be"))
                 break
-        figures = [(rank, amount, line) for rank, amount, line in entries if amount is not None]
-        for (_, above, _), (rank, amount, line) in zip(figures, figures[1:]):
-            if amount > above:
+        figures = [entry for entry in entries if entry[1] is not None]
+        for (_, above, _, _), (rank, amount, line, notes) in zip(figures, figures[1:]):
+            if amount > above and not notes.startswith(OUT_OF_ORDER):
                 out.append((line, f"{pub} {listed} {title!r}: rank {rank}'s amount_usd {amount} "
                                   f"is bigger than the figure above it ({above})"))
         if figures:
-            last_rank, last, _ = figures[-1]
+            last_rank, last = figures[-1][:2]
             for amount, line, film in below.get((pub, listed, title), []):
                 if amount > last:
                     out.append((line, f"{pub} {listed} {title!r}: {film!r}, from below the top, has "

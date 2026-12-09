@@ -24,6 +24,10 @@ WITH listed AS (
     SELECT film_key, list_date, amount_usd, title, year, title_id, rank, publication, list_title
     FROM trade_lists
     WHERE is_rental AND amount_usd IS NOT NULL AND film_key IS NOT NULL
+    -- A film printed twice on one list (Variety's 1980 list has Annie Hall at $18,093,000 and
+    -- again at $12,000,000) counts once there, with the bigger figure.
+    QUALIFY row_number() OVER (PARTITION BY film_key, publication, list_date, list_title
+                               ORDER BY amount_usd DESC, rank NULLS LAST) = 1
 ),
 latest AS (
     SELECT film_key, max(list_date) AS list_date,

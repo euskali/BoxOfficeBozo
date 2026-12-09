@@ -702,6 +702,34 @@ def test_film_rental_steps_one_row_per_new_figure(con):
     assert queries.film_rental_steps(con, "test_alpha") == []
 
 
+def test_rental_queries_count_a_film_printed_twice_on_a_list_once():
+    # Variety's 1980 list prints Annie Hall at $18,093,000 and again further down at $12,000,000
+    c = duckdb.connect()
+    c.execute("CREATE TABLE titles (title_id VARCHAR, title VARCHAR, year INTEGER)")
+    c.execute("INSERT INTO titles VALUES ('test_a', 'Test Film A', 1970), ('test_b', 'Test Film B', 1971), "
+              "('test_c', 'Test Film C', 1972)")
+    c.execute("CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, "
+              "title VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, title_id VARCHAR, "
+              "film_key VARCHAR)")
+    c.execute("INSERT INTO trade_lists VALUES "
+              "('Test Weekly', DATE '1979-01-03', 'Champs', 1, 'Test Film B', 1971, 50, true, 'test_b', 'test_b'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 4, 'Film B', 1971, 60, true, 'test_b', 'test_b'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 1, 'Test Film A', 1970, 100, true, 'test_a', 'test_a'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 2, 'Test Film B', 1971, 90, true, 'test_b', 'test_b'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 3, 'Test Film C', 1972, 80, true, 'test_c', 'test_c')")
+    board = queries.rentals_leaderboard(c, "1980-06-01", compare_to="1979-06-01")
+    assert [(r["rank"], r["film_key"], r["amount_usd"], r["list_rank"], r["prev_rank"], r["matching"])
+            for r in board] == [(1, "test_a", 100, 1, None, 3), (2, "test_b", 90, 2, 1, 3),
+                                (3, "test_c", 80, 3, None, 3)]
+    steps = queries.film_rental_steps(c, "test_b")
+    assert [(str(r["list_date"]), r["list_rank"], r["amount_usd"], r["change"]) for r in steps] == [
+        ("1979-01-03", 1, 50, None), ("1980-01-09", 2, 90, 40)]
+    timeline = queries.film_rental_timeline(c, "test_b")
+    assert [(str(r["as_of"]), r["rank"], r["value"]) for r in timeline] == [
+        ("1979-01-03", 1, 50), ("1980-01-09", 2, 90)]
+    c.close()
+
+
 # --- studios -----------------------------------------------------------------------------------
 
 def test_studio_totals_add_up_each_studios_releases_on_a_date(con):
