@@ -13,9 +13,11 @@ import companyFilmsSql from './company_films.sql?raw'
 import companySql from './company.sql?raw'
 import companyTotalsSql from './company_totals.sql?raw'
 import cpiFactorSql from './cpi_factor.sql?raw'
+import dayChartSql from './day_chart.sql?raw'
 import filmCompaniesSql from './film_companies.sql?raw'
 import filmGenresSql from './film_genres.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
+import filmDaysSql from './film_days.sql?raw'
 import filmFranchisesSql from './film_franchises.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
 import theaterGapsSql from './theater_gaps.sql?raw'
@@ -375,6 +377,24 @@ export function weekendChart(o: { onDate: Day }): Query {
     params: [o.onDate],
     tables: ['snapshots', 'releases', 'titles', 'studios'],
   }
+}
+
+/**
+ * One day's chart from the daily grosses, biggest first (day_chart.sql): a day with no figures snaps
+ * back to the latest one before it, a date before the first forward to the first.
+ */
+export function dayChart(o: { onDate: Day }): Query {
+  return {
+    name: 'day_chart',
+    sql: dayChartSql,
+    params: [o.onDate],
+    tables: ['daily', 'releases', 'titles', 'studios'],
+  }
+}
+
+/** A film's daily grosses, every release that has them, oldest first (film_days.sql). */
+export function filmDays(o: { titleId: string }): Query {
+  return { name: 'film_days', sql: filmDaysSql, params: [o.titleId], tables: ['daily', 'releases'] }
 }
 
 /** Multiply a cume_cpi value (1982-84 dollars) by the result's factor for dollars of onDate's month. */

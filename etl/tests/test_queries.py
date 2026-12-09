@@ -24,7 +24,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "company_films", "film_companies", "genre_totals", "genre", "genre_films", "film_genres",
          "franchise_totals", "franchise", "franchise_films", "film_franchises",
          "record_entries", "records", "film_records", "theater_gaps",
-         "rentals_leaderboard", "film_rental_timeline", "film_rental_steps")
+         "rentals_leaderboard", "film_rental_timeline", "film_rental_steps", "day_chart", "film_days")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -1130,3 +1130,71 @@ def test_film_records_agree_with_records(rcon):
                     mine = queries.records(rcon, day, measure, r["chart"], r["opt"], title_id=title_id, limit=1, **kw)
                     assert (mine[0]["rank"], mine[0]["matching"]) == (r["rank"], r["entries"]), (title_id, day, r)
 
+
+
+# --- a day's chart and a film's day-by-day run (testdata/daily_fixture.sql; expected values in its header)
+
+@pytest.fixture()
+def dcon():
+    c = duckdb.connect()
+    c.execute((QUERIES / "testdata" / "daily_fixture.sql").read_text(encoding="utf-8"))
+    yield c
+    c.close()
+
+
+def day_rows(rows: list[dict]) -> list[tuple]:
+    return [(r["rank"], r["title_id"], r["gross"], r["last_rank"], r["yd_gross"], r["lw_gross"]) for r in rows]
+
+
+def test_day_chart_ranks_a_days_grosses_with_the_day_before_and_a_week_before(dcon):
+    rows = queries.day_chart(dcon, "2003-05-02")
+    assert day_rows(rows) == [
+        (1, "day_alpha", 20_000_000, None, None, None),
+        (2, "day_bravo", 5_000_000, 1, 1_500_000, 10_000_000),
+        (2, "day_charlie", 5_000_000, None, None, None)]
+    assert {(r["day"], r["prev_day"], r["next_day"], r["first_day"], r["last_day"]) for r in rows} == {
+        (date(2003, 5, 2), date(2003, 5, 1), date(2003, 5, 3), date(2003, 4, 25), date(2010, 8, 28))}
+    alpha, bravo, _ = rows
+    assert (alpha["day_num"], alpha["theaters"], alpha["to_date"], alpha["distributor"], alpha["studio_id"]) == (
+        1, 3500, 20_000_000, "Fictional Pictures", "fictional-pictures")
+    assert (bravo["day_num"], bravo["studio_id"], bravo["source"]) == (8, None, "old_daily")
+    # charlie's Saturday is listed with no figure: it isn't on the chart, and isn't its Sunday's day before
+    assert day_rows(queries.day_chart(dcon, "2003-05-03")) == [
+        (1, "day_alpha", 25_000_000, 1, 20_000_000, None), (2, "day_bravo", 6_000_000, 2, 5_000_000, 12_000_000)]
+    sunday = queries.day_chart(dcon, "2003-05-04")
+    assert day_rows(sunday) == [(1, "day_alpha", 15_000_000, 1, 25_000_000, None), (2, "day_charlie", 1_000_000, None, None, None)]
+    assert [(r["is_estimate"], r["holiday"]) for r in sunday] == [(True, "Test Day Off"), (None, "Test Day Off")]
+    assert queries.day_chart(dcon, "2003-05-02")[0]["holiday"] is None
+
+
+def test_day_chart_snaps_to_a_day_with_figures(dcon):
+    later = queries.day_chart(dcon, "2003-05-10")
+    assert {(r["day"], r["next_day"]) for r in later} == {(date(2003, 5, 4), date(2010, 8, 27))}
+    first = queries.day_chart(dcon, "1999-01-01")
+    assert [(r["day"], r["title_id"], r["prev_day"]) for r in first] == [(date(2003, 4, 25), "day_bravo", None)]
+    [last] = queries.day_chart(dcon, "2026-01-01")
+    assert (last["day"], last["title"], last["charted_title"], last["label"], last["yd_gross"], last["next_day"]) == (
+        date(2010, 8, 28), "Test Day Charlie", "Test Day Charlie Again", "2010 Re-release", 500_000, None)
+
+
+def test_day_chart_is_empty_without_daily_grosses(con):
+    assert queries.day_chart(con, "2003-05-02") == []
+
+
+def test_film_days_list_every_release_s_days_with_the_day_before_and_a_week_before(dcon, con):
+    rows = queries.film_days(dcon, "day_charlie")
+    assert [(r["day"], r["label"], r["day_num"], r["gross"], r["yd_gross"], r["lw_gross"], r["to_date"]) for r in rows] == [
+        (date(2003, 5, 2), None, 1, 5_000_000, None, None, 5_000_000),
+        (date(2003, 5, 4), None, 3, 1_000_000, None, None, 7_000_000),
+        (date(2010, 8, 27), "2010 Re-release", 1, 500_000, None, None, 500_000),
+        (date(2010, 8, 28), "2010 Re-release", 2, 600_000, 500_000, None, 1_100_000)]
+    assert {r["release_id"] for r in rows} == {"rel_day_charlie", "rel_day_charlie2"}
+    bravo = queries.film_days(dcon, "day_bravo")
+    assert len(bravo) == 9
+    friday = next(r for r in bravo if r["day"] == date(2003, 5, 2))
+    assert (friday["yd_gross"], friday["lw_gross"], friday["theaters"], friday["capture_url"]) == (
+        1_500_000, 10_000_000, 3100, "https://web.archive.org/web/1/example.invalid/bravo")
+    [*_, sunday] = queries.film_days(dcon, "day_alpha")
+    assert (sunday["is_estimate"], sunday["holiday"]) == (True, "Test Day Off")
+    assert queries.film_days(dcon, "no_such_film") == []
+    assert queries.film_days(con, "test_alpha") == []

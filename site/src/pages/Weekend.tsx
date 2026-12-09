@@ -7,8 +7,8 @@ import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
 import TableBox from '../components/TableBox'
 import { useQuery } from '../db/useQuery'
-import { addYears, FIRST_DAY, parseDay, today } from '../lib/dates'
-import { count, longDay, money, pctChange, shortDay } from '../lib/format'
+import { addYears, FIRST_DAILY_DAY, FIRST_DAY, parseDay, today, weekendDays } from '../lib/dates'
+import { count, dayLabel, longDay, money, pctChange, shortDay } from '../lib/format'
 import { useBlankCheckMode } from '../lib/blankCheck'
 import { usePinned, useView } from '../lib/view'
 import { weekendChart } from '../queries'
@@ -90,6 +90,17 @@ export default function Weekend() {
             </span>
           )}
         </form>
+        {weekend && weekend >= FIRST_DAILY_DAY && (
+          <p className="mt-2 mb-0">
+            <span className="font-bold">Days:</span>{' '}
+            {weekendDays(weekend).map((d, i) => (
+              <span key={d}>
+                {i > 0 && <span aria-hidden="true"> | </span>}
+                <Link to={`/day?date=${d}`}>{dayLabel(d)}</Link>
+              </span>
+            ))}
+          </p>
+        )}
       </div>
 
       {q.error && <ErrorBox error={q.error} />}

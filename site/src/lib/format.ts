@@ -29,6 +29,19 @@ export function shortDay(day: string): string {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} ${d.getUTCFullYear()}`
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+/** "Fri": a day's weekday. */
+export function weekday(day: string): string {
+  return WEEKDAYS[dayToDate(day).getUTCDay()]!
+}
+
+/** "Fri May 3": a day without its year. */
+export function dayLabel(day: string): string {
+  const d = dayToDate(day)
+  return `${WEEKDAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+}
+
 /** "Oct 2026" for a month's first day. */
 export function monthLabel(day: string): string {
   const d = dayToDate(day)

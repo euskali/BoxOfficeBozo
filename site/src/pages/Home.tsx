@@ -264,6 +264,7 @@ function Directory() {
         { to: '/weekend', label: 'Latest' },
         { to: `/weekend?date=${ago(10)}`, label: '10 years ago' },
         { to: `/weekend?date=${ago(30)}`, label: '30 years ago' },
+        { to: '/day', label: 'Latest day' },
       ],
     },
     {

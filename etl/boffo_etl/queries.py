@@ -198,6 +198,16 @@ def weekend_chart(con, on_date: date | str) -> list[dict]:
     return run(con, "weekend_chart", [_day(on_date)])
 
 
+def day_chart(con, on_date: date | str) -> list[dict]:
+    """One day's chart from the daily grosses, biggest first (day_chart.sql)."""
+    return run(con, "day_chart", [_day(on_date)])
+
+
+def film_days(con, title_id: str) -> list[dict]:
+    """A film's daily grosses, every release that has them, oldest first (film_days.sql)."""
+    return run(con, "film_days", [title_id])
+
+
 def cpi_factor(con, on_date: date | str) -> dict | None:
     rows = run(con, "cpi_factor", [_day(on_date)])
     return rows[0] if rows else None

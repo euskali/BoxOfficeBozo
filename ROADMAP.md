@@ -58,7 +58,7 @@ Detailed task list: `docs/MVP_PLAN.md`.
   - Live (Dec 2026): `/worldwide` reads Box Office Mojo's worldwide charts from the Wayback Machine (yearly from 1989, lifetime top 400). The old site's rows match our releases by Box Office Mojo's film id, the new site's by title, year and domestic gross, the lifetime chart's by IMDb id. All time uses the lifetime figure where there is one, else the sum of the yearly charts. Film pages show a Worldwide row.
 - International timelines where data exists (mostly 2000s+).
 - Daily granularity for the modern era (opening day, single-day and opening-week records, fastest to $X in days, as of a date).
-  - Live (Dec 2026): the record charts (`/records`) have the daily kinds beside the weekend ones, from daily grosses for the films from 2002 on that grossed $1M or more (Box Office Mojo's daily figures are complete from 2002). Not yet: a page for one day's chart, or a film's day-by-day run on its page.
+  - Live (Dec 2026): the record charts (`/records`) have the daily kinds beside the weekend ones, from daily grosses for the films from 2002 on that grossed $1M or more (Box Office Mojo's daily figures are complete from 2002). A day's chart (`/day?date=`, `day_chart.sql`) ranks every film with a gross that day, with the day before and the same day a week before; the weekend charts from 2002 link to their days, and the daily record charts' dates to the day. Film pages have a "Day by day" table of each release's run (`film_days.sql`).
 
 ## Phase 5 — Fun stuff
 - "Showdowns": overlay any films' cumulative curves, by days in release or by calendar date.
