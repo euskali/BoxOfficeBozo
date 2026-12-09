@@ -195,7 +195,7 @@ A: * Films released before 1982 without a baseline
    * Daily grosses start in 2002 and cover films that
      grossed $1 million or more. A film whose Box
      Office Mojo page the Wayback Machine never saved
-     is left off the daily record charts, and one saved
+     is left off the daily charts, and one saved
      before its run ended has only the days up to then.
    * Box Office Mojo's own running totals sometimes go
      down from one weekend to the next. We keep them

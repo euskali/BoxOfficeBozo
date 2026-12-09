@@ -82,6 +82,20 @@ def test_spider_man_sets_the_opening_day_mark_and_is_fastest_to_100m(con, status
     assert (fastest["value"], fastest["weekend_end"]) == (3, date(2002, 5, 5))
 
 
+def test_spider_man_tops_its_opening_days_chart_and_its_run_reaches_114_8m_by_sunday(con, statuses):
+    """The day chart (day_chart.sql) and the film's day-by-day run (film_days.sql): Spider-Man's
+    record $39.4 million opening day on Friday 3 May 2002, and $114.8 million by Sunday 5 May
+    (HISTORY.com, cited above)."""
+    release_id = first_run(con, statuses, SPIDER_MAN)
+    best = queries.day_chart(con, date(2002, 5, 3))[0]
+    assert (best["title_id"], best["release_id"], best["day"], best["rank"], best["day_num"], millions(best["gross"])) == (
+        SPIDER_MAN, release_id, date(2002, 5, 3), 1, 1, 39.4)
+    run = {r["day"]: r for r in queries.film_days(con, SPIDER_MAN) if r["release_id"] == release_id}
+    friday, sunday = run[date(2002, 5, 3)], run[date(2002, 5, 5)]
+    assert (friday["day_num"], millions(friday["gross"]), friday["yd_gross"]) == (1, 39.4, None)
+    assert (sunday["day_num"], millions(sunday["to_date"])) == (3, 114.8)
+
+
 def test_the_force_awakens_has_the_biggest_friday_opening_and_single_day_of_2015(con, statuses):
     first_run(con, statuses, TFA)
     for chart, opt in (("opening_day", None), ("single_day", None), ("day_of_week", "fri")):

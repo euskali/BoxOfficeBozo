@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, str, StudioLink } from '../components/Cells'
+import DayRun from '../components/DayRun'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
 import RentalsTable, { ListLink } from '../components/RentalsTable'
@@ -13,9 +14,9 @@ import type { Row } from '../db/rows'
 import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
-import { FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
-import { chartDef, chartQuery, chartTitle, figure, weekendOf, type Split } from '../lib/records'
+import { FIRST_DAILY_DAY, FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmDays, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
@@ -328,7 +329,7 @@ function RecordRanks({
                   {money && <EstimateMark estimate={r.is_estimate} />}
                 </td>
                 <td className="whitespace-nowrap">
-                  {day ? <Link to={`/weekend?date=${def?.daily ? weekendOf(day) : day}`}>{shortDay(day)}</Link> : '–'}
+                  {day ? <Link to={`/${def?.daily ? 'day' : 'weekend'}?date=${day}`}>{shortDay(day)}</Link> : '–'}
                 </td>
               </tr>
             )
@@ -557,10 +558,15 @@ export default function Film() {
   const weekends = useQuery(f ? filmWeekends({ titleId }) : null)
   const releases = useQuery(f ? filmReleases({ titleId }) : null)
   const lists = useQuery(f ? filmTradeLists(titleId) : null)
+  // The daily grosses are of releases from 2002 on that grossed $1 million or more (film_days.sql).
+  const dailyRuns = releases.rows?.filter(
+    (r) => (str(r.last_weekend) ?? '') >= FIRST_DAILY_DAY && (num(r.total_gross) ?? 0) >= 1_000_000,
+  ).length
+  const days = useQuery(f && dailyRuns ? filmDays({ titleId }) : null)
   const recordsQ = useQuery(asOf && f && !early ? filmRecords({ titleId, asOf, measure }) : null)
   const error =
     filmQ.error ?? latestError ?? mine.error ?? slice.error ?? rentMine.error ?? rentSlice.error ?? rentSteps.error ??
-    rentTimeline.error ?? timeline.error ?? weekends.error ?? releases.error
+    rentTimeline.error ?? timeline.error ?? weekends.error ?? releases.error ?? days.error
 
   // boffo_etl/route_pages.py writes the same title into each film's page file.
   const title = f ? (f.year == null ? String(f.title) : `${String(f.title)} (${String(f.year)})`) : null
@@ -581,6 +587,15 @@ export default function Film() {
     }
     return best
   }, [asOf, weekends.rows])
+  const highlightDay = useMemo(() => {
+    if (!asOf || !days.rows) return null
+    let best: Day | null = null
+    for (const r of days.rows) {
+      const d = str(r.day)
+      if (d && d <= asOf && (best === null || d > best)) best = d
+    }
+    return best
+  }, [asOf, days.rows])
 
   const notFound = filmQ.rows !== undefined && !f
   const firstDay = str(f?.first_as_of)
@@ -609,8 +624,8 @@ export default function Film() {
         docTitlePending={!f && !notFound && !error}
       >
         <p>
-          Pick a date to see where this film stood on the all-time list on that day. The graph and the table
-          below go weekend by weekend, from the weekend charts.
+          Pick a date to see where this film stood on the all-time list on that day. The graph and the tables
+          below go weekend by weekend, from the weekend charts, and for films from 2002 on, day by day.
         </p>
       </PageHead>
 
@@ -828,6 +843,21 @@ export default function Film() {
           ) : (
             !error && <LoadingBox what="the weekend charts" minHeight={500} />
           )}
+
+          {dailyRuns ? (
+            <>
+              <SectionBar>Day by day</SectionBar>
+              {days.rows ? (
+                days.rows.length ? (
+                  <DayRun rows={days.rows} highlight={highlightDay} />
+                ) : (
+                  <p>We have no daily grosses for this film. No archived copy of its Box Office Mojo page has them.</p>
+                )
+              ) : (
+                !error && <LoadingBox what="the daily grosses" minHeight={500} />
+              )}
+            </>
+          ) : null}
 
           {releases.rows && releases.rows.length > 0 && (
             <>

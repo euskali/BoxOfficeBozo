@@ -403,6 +403,45 @@ describe('Weekend chart', () => {
   })
 })
 
+describe('Day chart', () => {
+  // The day chart reads src/queries/testdata/daily_fixture.sql (test/fixtureDb.ts).
+  it('ranks the day, with yesterday, last week and the days either side', async () => {
+    renderAt('/day?date=2003-05-02')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Daily box office: Fri May 2 2003' }, TIMEOUT)).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: /Daily box office chart/ })
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['1', 'NEW!', 'Test Day Alpha', 'Fictional Pictures', '$20,000,000', '–', '–', '3,500', '$20,000,000', '1'],
+      ['2', '1', 'Test Day Bravo', 'Nowhere Films', '$5,000,000', '+233.3%', '-50.0%', '3,100', '$43,000,000', '8'],
+      ['2', 'NEW!', 'Test Day Charlie', 'Fictional Pictures', '$5,000,000', '–', '–', '1,000', '$5,000,000', '1'],
+    ])
+    expect(within(table).getByRole('link', { name: 'Test Day Bravo' })).toHaveAttribute('href', '/film/day_bravo')
+    expect(screen.getByRole('link', { name: '‹ Previous day' })).toHaveAttribute('href', '/day?date=2003-05-01')
+    expect(screen.getByRole('link', { name: 'Next day ›' })).toHaveAttribute('href', '/day?date=2003-05-03')
+    expect(screen.getByRole('link', { name: 'A week earlier' })).toHaveAttribute('href', '/day?date=2003-04-25')
+    expect(screen.getByRole('link', { name: 'The weekend' })).toHaveAttribute('href', '/weekend?date=2003-05-04')
+    expect(screen.getByText(/the Daily tab of its page on the old Box Office Mojo site/)).toBeInTheDocument()
+  })
+
+  it('snaps to the day before that has figures, in the address too, and names its holiday', async () => {
+    renderWithAddress('/day?date=2003-05-10')
+    expect((await addressWhen((_p, q) => q.get('date') === '2003-05-04')).path).toBe('/day')
+    expect(await screen.findByRole('heading', { level: 2, name: /^Sun May 4 2003 ?\(Test Day Off\)$/ }, TIMEOUT)).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: /Daily box office chart/ })
+    expect(bodyRows(table).map((r) => cells(r).slice(0, 5))).toEqual([
+      ['1', '1', 'Test Day Alpha', 'Fictional Pictures', '$15,000,000e (estimate)'],
+      ['2', '–', 'Test Day Charlie', 'Fictional Pictures', '$1,000,000'],
+    ])
+    expect(screen.getByText(/still marked the day’s figure as an estimate/)).toBeInTheDocument()
+  })
+
+  it('leaves the days off a weekend chart from before 2002', async () => {
+    const old = renderAt('/weekend?date=1991-01-13')
+    await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)
+    expect(screen.queryByText('Days:')).toBeNull()
+    old.unmount()
+  })
+})
+
 describe('Blank Check mode', () => {
   it('lists the covered films by feed, newest first, with no game column', async () => {
     renderAt('/blankcheck')

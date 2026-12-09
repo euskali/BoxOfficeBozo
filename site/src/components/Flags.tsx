@@ -66,6 +66,7 @@ export function FlagLegend({
   rental,
   listed,
   estimate,
+  dayEstimate,
   holiday,
 }: {
   baseline?: boolean
@@ -73,9 +74,11 @@ export function FlagLegend({
   /** RentalMark: rentals from Variety's all-time lists. */
   listed?: boolean
   estimate?: boolean
+  /** EstimateMark on a daily gross. */
+  dayEstimate?: boolean
   holiday?: boolean
 }) {
-  if (!baseline && !rental && !listed && !estimate && !holiday) return null
+  if (!baseline && !rental && !listed && !estimate && !dayEstimate && !holiday) return null
   return (
     <ul className="legend">
       {baseline && (
@@ -100,6 +103,12 @@ export function FlagLegend({
         <li>
           <span aria-hidden="true">e</span> Estimate: the archived chart we read still showed the studios&rsquo; Sunday
           estimate, not the final actual figure.
+        </li>
+      )}
+      {dayEstimate && (
+        <li>
+          <span aria-hidden="true">e</span> Estimate: the archived Box Office Mojo page we read still marked the
+          day&rsquo;s figure as an estimate.
         </li>
       )}
       {holiday && (

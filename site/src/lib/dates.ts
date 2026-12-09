@@ -9,6 +9,12 @@ export const FIRST_DAY: Day = '1982-01-01'
  */
 export const FIRST_LIST_DAY: Day = '1949-01-05'
 
+/**
+ * The first day the daily grosses can cover: they are of releases that opened in 2002 or later
+ * (boffo_etl.sources.daily.DAILY_FROM).
+ */
+export const FIRST_DAILY_DAY: Day = '2002-01-01'
+
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** A valid 'YYYY-MM-DD' string, or null. */
@@ -44,6 +50,15 @@ export function addYears(day: Day, n: number): Day {
 export function sundayOnOrBefore(day: Day): Day {
   const d = new Date(`${day}T00:00:00Z`)
   return addDays(day, -d.getUTCDay())
+}
+
+/**
+ * The days a weekend chart counts: from the Friday on or before its last day (a Sunday, or the
+ * Monday of a holiday weekend) through that day.
+ */
+export function weekendDays(end: Day): Day[] {
+  const back = (new Date(`${end}T00:00:00Z`).getUTCDay() + 2) % 7
+  return Array.from({ length: back + 1 }, (_, i) => addDays(end, i - back))
 }
 
 export function clampDay(day: Day, min: Day, max: Day): Day {

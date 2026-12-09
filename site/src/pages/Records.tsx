@@ -23,7 +23,6 @@ import {
   RATINGS,
   seasonName,
   SEASONS,
-  weekendOf,
   WIDE,
   type ChartPick,
   type Split,
@@ -255,7 +254,7 @@ export default function Records() {
                             {note && <span className="text-muted"> {note}</span>}
                           </td>
                           <td className="whitespace-nowrap">
-                            {day && <Link to={`/weekend?date=${def.daily ? weekendOf(day) : day}`}>{shortDay(day)}</Link>}
+                            {day && <Link to={`/${def.daily ? 'day' : 'weekend'}?date=${day}`}>{shortDay(day)}</Link>}
                             {num(r.weeks) !== null && !def.daily && pick.chart !== 'opening' && pick.chart !== 'opening_avg' && (
                               <span className="text-muted"> (wk {num(r.weeks)})</span>
                             )}
@@ -286,7 +285,11 @@ export default function Records() {
                 </table>
               </TableBox>
               <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(p) => link({ page: p === 1 ? null : p })} />
-              <FlagLegend holiday={def.money && rows.some((r) => r.long_weekend === true)} estimate={rows.some((r) => r.is_estimate === true)} />
+              <FlagLegend
+                holiday={def.money && rows.some((r) => r.long_weekend === true)}
+                estimate={!def.daily && rows.some((r) => r.is_estimate === true)}
+                dayEstimate={def.daily && rows.some((r) => r.is_estimate === true)}
+              />
             </>
           )}
           <pre className="notes">{`DATA NOTES
