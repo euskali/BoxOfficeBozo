@@ -28,7 +28,9 @@ function hitLabel(hit: Row): string {
 /**
  * Keyboard-first search over films and people (search.sql): type, arrow through the matches, Enter
  * to open one, or Enter with none picked for the full results page. Press "/" anywhere to jump here.
- * With `onPick` it's a film picker instead: films only, and Enter hands the match to `onPick`.
+ * With `onPick` it's a film picker instead: films only, and Enter hands the match to `onPick`. An
+ * Enter typed before the matches to the whole text are in waits for them, so a quick typist never
+ * gets the top match to what they'd typed a moment before.
  */
 export default function SearchBox({
   size = 'small',
@@ -54,6 +56,8 @@ export default function SearchBox({
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  /** The text an Enter was pressed on before its matches came in: pick its top match when they do. */
+  const [pending, setPending] = useState<string | null>(null)
   const navigate = useNavigate()
   const inputId = useId()
   const listId = useId()
@@ -67,6 +71,8 @@ export default function SearchBox({
   const q = useQuery(typed ? search({ text: typed, limit: 6 }) : null)
   const hits = typed && q.rows ? (onPick ? q.rows.filter((h) => h.kind === 'film') : q.rows) : []
   const showList = open && typed !== ''
+  // the matches shown are for exactly what's typed now
+  const fresh = typed === text.trim() && !q.loading && !q.stale
 
   useEffect(() => setActive(-1), [typed])
 
@@ -77,14 +83,25 @@ export default function SearchBox({
     else navigate(hitHref(hit))
   }
 
+  useEffect(() => {
+    if (pending === null) return
+    if (pending !== text.trim()) setPending(null) // typed on: the Enter was for older text
+    else if (fresh) {
+      setPending(null)
+      if (hits[0]) pick(hits[0])
+    }
+  })
+
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (onPick && active < 0 && !fresh) {
+      // only matches for what's typed now: wait for them (the quiz then highlights the top one)
+      setOpen(true)
+      if (!carefulPick && text.trim()) setPending(text.trim())
+      return
+    }
     if (onPick && carefulPick && active < 0) {
-      // only matches for what's typed now, and straight away only a film whose whole title it is
-      if (typed !== text.trim() || q.loading || q.stale) {
-        setOpen(true)
-        return
-      }
+      // straight away only a film whose whole title was typed
       const whole = hits.filter((h) => h.match === 0)
       if (hits.length > 1 && !(whole.length === 1 && whole[0] === hits[0])) {
         setOpen(true)
