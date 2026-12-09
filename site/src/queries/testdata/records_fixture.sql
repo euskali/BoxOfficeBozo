@@ -41,7 +41,8 @@
 --   single_day     big 60, 50, 40, 22, 20, 18, wide 16, big 14 and wide 14 (tied 8th), big 11,
 --                  wide 10, big 8, big 7, wide 5.1: 14 days (wide's 0.9 is under $1M)
 --   day_of_week    fri: big 60 (07-05), big 20 (07-12), wide 16; mon: big 14 alone
---   fastest_days   $100M big day 2, $150M day 3, $200M day 8, $250M day 10; wide reaches none
+--   fastest_days   $100M big day 2, $150M day 3, $200M day 8, $250M day 10; wide reaches none, and
+--                  old's one day in 2019 (day 12,469, $101M to date) says nothing of when it got there
 -- On 2019-07-10 only big's first weekend counts beside old's: its opening, widest opening and
 -- widest (4,000), its averages, and $100M and $150M in 1 weekend. Of the daily charts: big's opening
 -- day, its days to 07-10 and $100M and $150M in 2 and 3 days; no opening week yet.
@@ -109,4 +110,5 @@ INSERT INTO daily VALUES
     ('rel_wide', DATE '2019-07-13', 2, 14000000, 4200, 30000000, 2, false, NULL, 'release_page', NULL),
     ('rel_wide', DATE '2019-07-14', 3, 10000000, 4200, 40000000, 2, false, NULL, 'release_page', NULL),
     ('rel_wide', DATE '2019-07-15', 4, 900000, 4200, 40900000, 2, false, NULL, 'release_page', NULL),
-    ('rel_wide', DATE '2019-07-16', 5, 5100000, 4200, 46000000, 2, false, NULL, 'release_page', NULL);
+    ('rel_wide', DATE '2019-07-16', 5, 5100000, 4200, 46000000, 2, false, NULL, 'release_page', NULL),
+    ('rel_old', DATE '2019-07-13', 12469, 500000, 50, 101000000, 30, false, NULL, 'release_page', NULL);
