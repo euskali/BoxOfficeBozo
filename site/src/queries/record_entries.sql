@@ -29,7 +29,9 @@
 --     'single_day'      any day's gross, days of $1 million or more (a release has a row for each)
 --     'day_of_week'     the same days, by weekday: opt 'fri', 'sat', 'sun', 'mon', 'tue', 'wed', 'thu'
 --     'fastest_days'    the day number (day_num) of the first day the release's gross to date
---                       had reached opt million dollars, as 'fastest' counts weekends
+--                       had reached opt million dollars, as 'fastest' counts weekends: only when
+--                       that's day 1 or the day before is there and short of it (a run whose days
+--                       start partway, already past the amount, doesn't say when it got there)
 --   day, until   the entry counts on a date d when day <= d < until (until 9999-12-31: for good).
 --                day is the chart's weekend_end, the day the figure is from (a daily figure's
 --                own day; an opening week's seventh day).
@@ -203,12 +205,14 @@ reached AS (
 days AS (
     SELECT d.release_id, r.title_id, d.day, d.day_num, d.gross, d.theaters, d.to_date,
            coalesce(d.is_estimate, false) AS is_estimate,
-           CAST(d.gross AS DOUBLE) AS g_nominal, d.gross * 100.0 / c.cpi AS g_cpi, d.gross / tp.avg_price AS g_admissions
+           CAST(d.gross AS DOUBLE) AS g_nominal, d.gross * 100.0 / c.cpi AS g_cpi, d.gross / tp.avg_price AS g_admissions,
+           lag(d.day) OVER w AS prev_day, lag(d.to_date) OVER w AS prev_to_date
     FROM daily AS d
     JOIN releases AS r USING (release_id)
     ASOF LEFT JOIN cpi AS c ON CAST(date_trunc('month', d.day) AS DATE) >= c.month
     LEFT JOIN ticket_prices AS tp ON tp.year = year(d.day)
     WHERE d.gross IS NOT NULL AND r.title_id IS NOT NULL
+    WINDOW w AS (PARTITION BY d.release_id ORDER BY d.day)
 ),
 -- Opening weeks: days 1 to 7, all there and in a row.
 first_weeks AS (
@@ -222,11 +226,13 @@ first_weeks AS (
     HAVING count(DISTINCT day_num) = 7 AND date_diff('day', min(day), max(day)) = 6
 ),
 day_reached AS (
-    SELECT m.amount, d.*
-    FROM days AS d
-    JOIN milestones AS m ON d.to_date >= m.amount
-    WHERE d.day_num IS NOT NULL
-    QUALIFY row_number() OVER (PARTITION BY m.amount, d.release_id ORDER BY d.day) = 1
+    SELECT * FROM (
+        SELECT m.amount, d.*
+        FROM days AS d
+        JOIN milestones AS m ON d.to_date >= m.amount
+        WHERE d.day_num IS NOT NULL
+        QUALIFY row_number() OVER (PARTITION BY m.amount, d.release_id ORDER BY d.day) = 1)
+    WHERE day_num = 1 OR (date_diff('day', prev_day, day) = 1 AND prev_to_date < amount)
 ),
 daily_entries AS (
     SELECT 'opening_day' AS chart, CAST(NULL AS VARCHAR) AS opt, release_id, title_id, day,

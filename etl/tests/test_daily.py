@@ -91,6 +91,18 @@ def test_cleaning_keeps_one_row_a_day_with_a_gross():
     assert [(x.day, x.gross) for x in rows] == [(date(2004, 5, 1), 2), (date(2004, 5, 2), 3)]
 
 
+def test_own_run_keeps_the_runs_that_overlap_the_releases_weekend_charts():
+    r = daily.DayRow
+    first = [r(date(2001, 5, 16) + timedelta(days=i), 1) for i in range(200)]  # to Dec 1 2001
+    encore = [r(date(2024, 12, 27), 1), r(date(2024, 12, 28), 1), r(date(2024, 12, 29), 1)]
+    kept = daily.own_run(first + encore, date(2024, 12, 29), date(2024, 12, 29))
+    assert kept == encore
+    # A run starting a week before its first weekend chart (and gaps under RUN_GAP) is one run.
+    run = [r(date(2005, 3, 1), 1), r(date(2005, 4, 15), 1), r(date(2005, 6, 1), 1)]
+    assert daily.own_run(run, date(2005, 3, 6), date(2005, 3, 13)) == run
+    assert daily.own_run(first, date(2015, 10, 25), date(2015, 11, 1)) == []
+
+
 def test_old_daily_keys():
     k = daily.old_daily_key
     assert k("http://www.boxofficemojo.com:80/movies/?page=daily&id=testspider.htm") == "testspider"
@@ -300,6 +312,71 @@ def test_reads_each_releases_daily_run(setup, monkeypatch):
     daily.run(fetcher_for(fa), today=TODAY, log=lambda *a: None)
     assert len(fa.requests) == before
     assert pl.read_parquet(paths.site_data() / daily.TABLE).equals(table)
+
+
+def test_a_page_listing_another_run_keeps_only_the_releases_own(setup, capsys):
+    """Test Encore's original 2001 release charted again in Dec 2024 (a release from 2002 on, to the
+    weekend charts): its release page lists the whole run from 2001. Test Reissue is a 2015 re-release
+    whose old Daily tab lists only the original 1989 run."""
+    fa, fetcher = setup
+    site = paths.site_data()
+    rels = RELEASES + [release("bom:rl005", "Test Encore", "rl005", "bom_weekend", "rl005"),
+                       release("legacy:testreissue", "Test Reissue", "testreissue", "stat695")]
+    snaps = (SNAPS + weekends("bom:rl005", date(2024, 12, 29), [268_000_000])
+             + weekends("legacy:testreissue", date(2015, 10, 25), [1_100_000]))
+    pl.DataFrame(rels).write_parquet(site / "releases.parquet")
+    pl.DataFrame(snaps, schema={"release_id": pl.String, "weekend_end": pl.Date, "total_gross": pl.Int64}) \
+        .write_parquet(site / "snapshots.parquet")
+    first = run_of(date(2001, 5, 18), [40_000_000] + [1_000_000] * 199)  # to Dec 3 2001
+    encore = run_of(date(2024, 12, 27), [200_000, 250_000, 230_000], start_total=first[-1]["to_date"])
+    for i, d in enumerate(encore):
+        d["num"] = 8_625 + i
+    fa.add_wayback(REL.format(rl="rl005"), "20250201000000", release_daily_page("Test Encore", first + encore))
+    fa.add_wayback(OLD.format(key="testreissue"), "20160101000000", old_daily_calendar_page(
+        "testreissue", "Test Reissue", run_of(date(1989, 11, 22), [7_000_000, 6_000_000])))
+    capture_after_the_run(fa, fetcher)
+    daily.run(fetcher, today=TODAY, log=lambda *a: None)
+
+    table = pl.read_parquet(site / daily.TABLE)
+    got = table.filter(pl.col("release_id") == "bom:rl005").sort("day")
+    assert got["day"].to_list() == [date(2024, 12, 27), date(2024, 12, 28), date(2024, 12, 29)]
+    assert table.filter(pl.col("release_id") == "legacy:testreissue").height == 0
+    assert table["day"].min() == date(2002, 5, 3)
+    rel = releases_csv()
+    assert (rel["bom:rl005"]["status"], rel["bom:rl005"]["complete"]) == ("ok", "true")
+    assert "200 days of another run left out, 2001-05-18 to 2001-12-03" in rel["bom:rl005"]["notes"]
+    assert rel["legacy:testreissue"]["status"] == "other_run"
+    assert "only another run's days, 1989-11-22 to 1989-11-23" in rel["legacy:testreissue"]["notes"]
+
+    report = json.loads((paths.data_build() / daily.REPORT).read_text(encoding="utf-8"))
+    assert report["statuses"]["other_run"] == 1 and report["trimmed"] == 1
+    text = "\n".join(str(i) for i in checks.check_daily_report())
+    assert "{'no_capture': 3, 'no_data': 1, 'no_page': 1, 'other_run': 1}" in text
+    assert ("1 releases' pages also list the days of another run of the film, left out (each release keeps the "
+            "run that overlaps its weekend charts), e.g. Test Encore: 200 days from 2001-05-18 to 2001-12-03, "
+            "kept from 2024-12-27") in text
+
+
+def test_checks_flag_runs_that_start_early_and_days_under_two_releases(repo, capsys):
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    rows = [{"release_id": rid, "day": d, "day_num": n, "gross": 1_000_000, "theaters": 100,
+             "to_date": n * 1_000_000, "rank": 1, "is_estimate": None, "label": None, "source": "release_page",
+             "capture_url": None}
+            for rid, d, n in [("bom:a", date(2016, 12, 16), 1), ("bom:a", date(2016, 12, 17), 2),
+                              ("legacy:a", date(2016, 12, 16), 1), ("legacy:a", date(2016, 12, 17), 2)]]
+    pl.DataFrame(rows, schema=daily.SCHEMA).write_parquet(site / "daily.parquet")
+    pl.DataFrame({"release_id": ["bom:a", "legacy:a"], "title_id": ["tt0000001", "tt0000001"]}) \
+        .write_parquet(site / "releases.parquet")
+    pl.DataFrame({"release_id": ["bom:a", "legacy:a"], "weekend_end": [date(2017, 1, 8), date(2016, 12, 18)],
+                  "weekend_gross": [None, None], "total_gross": [2_000_000, 2_000_000]},
+                 schema={"release_id": pl.String, "weekend_end": pl.Date, "weekend_gross": pl.Int64,
+                         "total_gross": pl.Int64}).write_parquet(site / "snapshots.parquet")
+    text = "\n".join(str(i) for i in checks.check_daily())
+    assert ("1 releases' daily runs start more than 14 days before their first weekend chart (another run's "
+            "days?), e.g. bom:a from 2016-12-16, first weekend 2017-01-08") in text
+    assert ("1 films have days under two releases or more (2 days: one run read twice?), "
+            "e.g. tt0000001 2016-12-16: bom:a legacy:a") in text
 
 
 def test_a_page_captured_mid_run_is_kept_and_flagged(setup):

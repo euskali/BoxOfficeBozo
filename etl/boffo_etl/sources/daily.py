@@ -18,6 +18,12 @@ release with its whole daily run:
   weekend on our charts was captured mid-run: the archive is asked again for captures since then,
   once a month (``REASK_PER_RUN`` a build at most).
 
+A page lists the days of the whole Box Office Mojo release, which can be more than the release
+read: an old film's original release that charted again (Shrek's, on a weekend chart in December
+2024) has a release page listing its days from 2001 on. So the days are split into runs at gaps of
+``RUN_GAP`` or more, and only the runs that overlap the release's own weekend charts are kept; a
+page with no such run is ``other_run``.
+
 Box Office Mojo itself is never fetched. Old captures don't change, so each CDX answer and page is
 fetched once. Releases are read biggest first under this step's own time budget (``OWN_MINUTES``);
 what's left waits for the next pass (``fetch_status``).
@@ -61,6 +67,8 @@ OLD_DAILY_URL = "http://www.boxofficemojo.com/movies/?page=daily&id={key}.htm"
 RELEASE_URL = "https://www.boxofficemojo.com/release/{rl}/"  # as bom_weekend.RELEASE_URL: one cache entry
 CAPTURES_TRIED = 2  # captures read for one release, newest first, until one is a daily page
 AFTER_RUN = timedelta(days=8)  # a capture this long after the release's last weekend has its whole run
+RUN_GAP = timedelta(days=60)  # days this far apart are two runs of a film (a page can list both)
+RUN_SLACK = timedelta(days=10)  # a run this close to the release's weekend charts is the release's own
 REASK_PER_RUN = 150  # CDX lookups a build for newer captures of releases captured mid-run
 OWN_MINUTES = 240  # this step's own time budget a build (the first full read is about 3,000 requests)
 LOG_EVERY = 250
@@ -87,6 +95,7 @@ OK = "ok"  # read: its days are in the table
 NO_DATA = "no_data"  # its Daily tab is archived but lists no days
 NO_CAPTURE = "no_capture"  # never archived (before the old site moved, for an old page)
 NO_PAGE = "no_page"  # archived, but no capture is a readable daily page
+OTHER_RUN = "other_run"  # its page lists only the days of another run of the film, none of this one's
 NOT_FETCHED = "not_fetched"  # out of time: the next pass reads it
 ERROR = "error"  # the archive failed (busy or down): the next pass tries again
 NOT_CACHED = "not_cached"  # offline and not in data/raw
@@ -290,6 +299,20 @@ def clean(rows: list[DayRow]) -> list[DayRow]:
     return out
 
 
+def own_run(rows: list[DayRow], first_weekend: date, last_weekend: date) -> list[DayRow]:
+    """The days of the release's own run, from rows in date order: the page's days split into runs
+    at gaps of RUN_GAP or more, keeping the runs that overlap the release's weekend charts (its first
+    to its last, give or take RUN_SLACK)."""
+    runs: list[list[DayRow]] = []
+    for r in rows:
+        if runs and r.day - runs[-1][-1].day < RUN_GAP:
+            runs[-1].append(r)
+        else:
+            runs.append([r])
+    lo, hi = first_weekend - RUN_SLACK, last_weekend + RUN_SLACK
+    return [r for run in runs if run[-1].day >= lo and run[0].day <= hi for r in run]
+
+
 # --- what to read ----------------------------------------------------------------------------------
 
 @dataclass
@@ -305,6 +328,7 @@ class Target:
     rows: list[DayRow] = field(default_factory=list)
     capture_url: str | None = None
     notes: list[str] = field(default_factory=list)
+    left_out: list[date] = field(default_factory=list)  # days of the film's other runs on its page
 
     @property
     def complete(self) -> bool:
@@ -438,7 +462,7 @@ def read_release(reader: Reader, t: Target) -> None:
         t.status = NO_CAPTURE
         return
     parse = parse_release_daily if t.page == "release_page" else parse_old_daily
-    busy = empty = False
+    busy = empty = other = False
     for c in cands[:CAPTURES_TRIED]:
         try:
             rows = clean(parse(reader.page(c)))
@@ -455,11 +479,21 @@ def read_release(reader: Reader, t: Target) -> None:
             empty = True
             t.notes.append(f"{c.ts14}: no days listed")
             continue
-        t.rows, t.capture_url, t.status = rows, archives.wayback_view_url(c), OK
+        own = own_run(rows, t.first_weekend, t.last_weekend)
+        if not own:
+            other = True
+            t.notes.append(f"{c.ts14}: only another run's days, {rows[0].day} to {rows[-1].day}")
+            continue
+        t.rows, t.capture_url, t.status = own, archives.wayback_view_url(c), OK
+        kept = {r.day for r in own}
+        t.left_out = [r.day for r in rows if r.day not in kept]
+        if t.left_out:
+            t.notes.append(f"{c.ts14}: {len(t.left_out)} days of another run left out, "
+                           f"{t.left_out[0]} to {t.left_out[-1]}")
         if not t.complete:
             t.notes.append(f"{c.ts14}: captured before the run ended (last day {rows[-1].day})")
         return
-    t.status = ERROR if busy else NO_DATA if empty else NO_PAGE
+    t.status = ERROR if busy else OTHER_RUN if other else NO_DATA if empty else NO_PAGE
 
 
 # --- the step --------------------------------------------------------------------------------------
@@ -535,8 +569,9 @@ def make_report(todo: list[Target], table: pl.DataFrame, *, stopped: str | None,
     by_year: dict[int, Counter] = defaultdict(Counter)
     for t in todo:
         by_year[t.first_weekend.year][t.status] += 1
-    missing = [t for t in todo if t.status in (NO_CAPTURE, NO_PAGE, NO_DATA)]
+    missing = [t for t in todo if t.status in (NO_CAPTURE, NO_PAGE, NO_DATA, OTHER_RUN)]
     incomplete = [t for t in todo if t.status == OK and not t.complete]
+    trimmed = [t for t in todo if t.status == OK and t.left_out]
     return {
         "releases": len(todo),
         "read": statuses.get(OK, 0),
@@ -546,6 +581,10 @@ def make_report(todo: list[Target], table: pl.DataFrame, *, stopped: str | None,
         "incomplete_examples": [{"release_id": t.release_id, "title": t.title, "last_day": t.rows[-1].day,
                                  "last_weekend": t.last_weekend, "capture_url": t.capture_url}
                                 for t in incomplete[:EXAMPLES]],
+        "trimmed": len(trimmed),
+        "trimmed_examples": [{"release_id": t.release_id, "title": t.title, "days": len(t.left_out),
+                              "first_left_out": t.left_out[0], "last_left_out": t.left_out[-1],
+                              "first_day": t.rows[0].day} for t in trimmed[:EXAMPLES]],
         "missing_examples": [{"release_id": t.release_id, "title": t.title, "status": t.status,
                               "total_gross": t.total_gross} for t in missing[:EXAMPLES]],
         "by_year": {str(y): dict(c) for y, c in sorted(by_year.items())},
