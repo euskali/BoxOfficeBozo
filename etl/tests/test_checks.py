@@ -322,6 +322,40 @@ def test_match_report_errors(repo, capsys, kw, message):
     assert code == 1 and message in out
 
 
+def test_archived_final_totals_are_summed_up_and_those_below_the_charts_warn(repo, capsys):
+    archived = {"read": 4, "applied": 1, "over_charted": 18_845_035, "same": 1, "below": 1, "mid_run": 0, "cited": 1,
+                "ambiguous": 0, "no_charted_total": 0, "no_release": 0,
+                "below_examples": [{"release_id": "legacy:x", "title": "X", "final": 40, "charted": 50,
+                                    "source": "Box Office Mojo, 1998 domestic grosses (yearly chart)"}]}
+    write_build_json(repo, "match_report.json",
+                     match_report(final_totals={"applied": 0, "unapplied": [], "archived": archived}))
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("match: final totals read from archived pages (the finals step): 4 read, 1 applied, $18,845,035 over "
+            "those releases' highest charted totals; 1 the same as the charts, 1 below them") in out
+    assert ("1 final totals read from archived pages are below the release's highest charted total, so they aren't "
+            "used, e.g. legacy:x 'X' $40 against $50 charted (Box Office Mojo, 1998 domestic grosses (yearly chart))"
+            ) in out
+
+
+def test_the_finals_report_is_summed_up_and_unread_pages_warn(repo, capsys):
+    write_build_json(repo, "finals_report.json", {
+        "yearly_pages": 3, "page_status": {"ok": 1, "unreadable": 1, "not_fetched": 1}, "yearly_rows": 100,
+        "release_pages": 10, "release_pages_read": 9, "requests": 4, "minutes": 0.5, "stopped": "time budget",
+        "first_unfetched": "1983 p1",
+        "pages": [{"page": "1982 p1", "status": "ok"}, {"page": "1982 p2", "status": "unreadable",
+                                                       "error": "20190921000000: not the chart"},
+                  {"page": "1983 p1", "status": "not_fetched"}]})
+    code, out = run(capsys)
+    assert code == 0, out
+    for message in ("finals: 3 yearly chart pages {'ok': 1, 'unreadable': 1, 'not_fetched': 1}, 100 films; 9 of 10 "
+                    "release pages (2017 on) read from the daily step's cache",
+                    "1 yearly chart pages are archived but no capture tried is the chart, so their films keep their "
+                    "last charted totals, e.g. 1982 p2 (20190921000000: not the chart)",
+                    "1 yearly chart pages not read yet for final totals, first 1983 p1 (time budget)"):
+        assert message in out, message
+
+
 def test_match_and_wikidata_notes_warn(repo, capsys):
     write_build_json(repo, "match_report.json", match_report(
         notes={"group_conflicts": {"count": 1, "examples": ["group bb_x: a -> tt1, b -> tt2"]}}))
@@ -671,10 +705,9 @@ def test_cited_final_totals_are_listed_and_one_the_charts_reach_warns(repo, caps
          "last_total": 50, "problem": "its last charted total is the same"}]})
     code, out = run(capsys)
     assert code == 1, out
-    for message in ("final totals past the last chart (release_final_totals.csv): $6,291,117 over 1 releases, "
-                    "e.g. legacy:et 'E.T.' $6,291,117 on 1983-06-12",
-                    "the final total for legacy:x 'X' (release_final_totals.csv, $50) adds nothing: its last "
-                    "charted total is the same",
+    for message in ("final totals past the last chart (cited, and read from archived pages): $6,291,117 over 1 "
+                    "releases, biggest first, e.g. legacy:et 'E.T.' $6,291,117 on 1983-06-12",
+                    "the final total for legacy:x 'X' ($50) adds nothing: its last charted total is the same",
                     "final totals add up to $280, not the releases' latest (or cited final) totals plus baselines "
                     "less what late runs repeat ($6,291,397)"):
         assert message in out, message

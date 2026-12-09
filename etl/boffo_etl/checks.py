@@ -445,6 +445,18 @@ def check_match_report() -> list[Issue]:
     for f in r.get("final_totals", {}).get("unapplied", []):
         issues.append(Issue("error", name, 0, f"the final total for {f['source_key']} {f['title']!r} "
                             f"(release_final_totals.csv) isn't applied: {f['problem']}"))
+    ar = r.get("final_totals", {}).get("archived") or {}
+    if ar.get("read"):
+        print(f"match: final totals read from archived pages (the finals step): {ar['read']} read, {ar['applied']} "
+              f"applied, ${ar['over_charted']:,} over those releases' highest charted totals; {ar['same']} the same "
+              f"as the charts, {ar['below']} below them, {ar['mid_run']} captured too soon after the last chart, "
+              f"{ar['cited']} with a cited final total instead, {ar['ambiguous']} keys on several releases, "
+              f"{ar['no_charted_total']} releases with no charted total, {ar['no_release']} films not on our charts")
+    if ar.get("below"):
+        issues.append(Issue("warning", name, 0, f"{ar['below']} final totals read from archived pages are below the "
+                            "release's highest charted total, so they aren't used, "
+                            + _examples(ar["below_examples"], lambda b: f"{b['release_id']} {b['title']!r} "
+                                        f"${b['final']:,} against ${b['charted']:,} charted ({b['source']})")))
     return issues
 
 
@@ -925,15 +937,15 @@ def check_cume_report() -> list[Issue]:
             issues.append(Issue("warning", name, 0, f"{r[key]} titles have no {what}, "
                                 + _examples([(t,) for t in r[key + "_examples"]], lambda x: x[0])))
     after = r.get("after_chart", [])
-    added = [a for a in after if "added" in a]
+    added = sorted((a for a in after if "added" in a), key=lambda a: -a["added"])
     if added:
-        print(f"  final totals past the last chart (release_final_totals.csv): ${r['after_chart_total']:,} over "
-              f"{len(added)} releases, " + _examples(added, lambda a: f"{a['release_id']} {a['title']!r} "
-                                                     f"${a['added']:,} on {a['added_on']}", limit=GAPS_LISTED))
+        print(f"  final totals past the last chart (cited, and read from archived pages): ${r['after_chart_total']:,} "
+              f"over {len(added)} releases, biggest first, " + _examples(added, lambda a: f"{a['release_id']} {a['title']!r} "
+                                                                    f"${a['added']:,} on {a['added_on']}", limit=GAPS_LISTED))
     for a in after:
         if a.get("problem"):
             issues.append(Issue("warning", name, 0, f"the final total for {a['release_id']} {a['title']!r} "
-                                f"(release_final_totals.csv, ${a['final']:,}) adds nothing: {a['problem']}"))
+                                f"(${a['final']:,}) adds nothing: {a['problem']}"))
     estimates = r.get("admissions_estimates", [])
     for e in estimates:
         if e.get("problem"):
@@ -1140,6 +1152,32 @@ def check_daily_report() -> list[Issue]:
     if left:
         issues.append(Issue("warning", DAILY_REPORT, 0, f"{sum(left.values())} releases not read yet for daily "
                             f"grosses {left}, first {r.get('first_unfetched')} ({r.get('stopped') or 'fetch errors'}); "
+                            "the next pass reads them"))
+    return issues
+
+
+FINALS_REPORT = "finals_report.json"
+
+
+def check_finals_report() -> list[Issue]:
+    """The finals step: the old yearly charts read for final totals, pages never readable (their films
+    keep their last charted totals), pages not read yet."""
+    r = _report(FINALS_REPORT)
+    if r is None:
+        return []
+    print(f"finals: {r['yearly_pages']} yearly chart pages {r['page_status']}, {r['yearly_rows']} films; "
+          f"{r['release_pages_read']} of {r['release_pages']} release pages (2017 on) read from the daily step's "
+          f"cache; {r['requests']} requests in {r['minutes']} min")
+    issues: list[Issue] = []
+    bad = [p for p in r["pages"] if p["status"] == "unreadable"]
+    if bad:
+        issues.append(Issue("warning", FINALS_REPORT, 0, f"{len(bad)} yearly chart pages are archived but no capture "
+                            "tried is the chart, so their films keep their last charted totals, "
+                            + _examples(bad, lambda p: f"{p['page']} ({p.get('error')})")))
+    left = [p for p in r["pages"] if p["status"] in ("not_fetched", "error", "not_cached")]
+    if left:
+        issues.append(Issue("warning", FINALS_REPORT, 0, f"{len(left)} yearly chart pages not read yet for final "
+                            f"totals, first {r.get('first_unfetched')} ({r.get('stopped') or 'fetch errors'}); "
                             "the next pass reads them"))
     return issues
 
@@ -1401,6 +1439,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_theaters_report,
     check_daily_report,
     check_daily,
+    check_finals_report,
     check_studios_report,
     check_trade_lists,
 ]

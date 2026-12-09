@@ -48,7 +48,8 @@ Months after the latest published CPI use the latest index, and years after the 
 ticket price use that price; ``cume_report.json`` counts both, and the ticket price table flags
 every year that isn't a sourced figure (``is_interpolated``).
 
-Final totals (``data/manual/release_final_totals.csv``, on the release as ``final_gross``): where
+Final totals (``data/manual/release_final_totals.csv``, or the finals step's archived Box Office Mojo
+pages; on the release as ``final_gross``): where
 the weekend charts stop before a run's end, Box Office Mojo's release summary still counts what it
 earned after its last chart (E.T.'s 1982 run charts to $352,905,920 in June 1983; its final total is
 $359,197,037). No source says when that money came in, so the difference counts on the weekend after
@@ -142,7 +143,7 @@ def _baselines(titles: pl.DataFrame) -> dict[str, tuple[int, bool, int | None]]:
 
 
 def final_totals(releases: pl.DataFrame | None) -> dict[str, int]:
-    """release_id -> its cited final total (``final_gross``, from release_final_totals.csv)."""
+    """release_id -> its final total (``final_gross``: release_final_totals.csv, or the finals step's)."""
     if releases is None or "final_gross" not in releases.columns:
         return {}
     f = releases.filter(pl.col("final_gross").is_not_null())

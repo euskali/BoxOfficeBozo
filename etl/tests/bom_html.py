@@ -226,6 +226,61 @@ def old_worldwide_page(year: int, rows: list[dict]) -> str:
             f"{head}{body}</table></td></tr></table></body></html>")
 
 
+def old_yearly_page(year: int, rows: list[dict], *, page: int = 1, pages: int = 1, close: bool = False) -> str:
+    """One page of the old site's yearly domestic chart, laid out like the real one: the pager (this
+    page in big type, the others linked), the previous and next years and the "Data as of" form in a
+    layout table, then the chart, whose Studio header holds a drop-down table and whose Total Gross /
+    Theaters and Opening / Theaters headers span two columns each. Row keys: rank, id, title, studio,
+    gross, theaters, opening, open_theaters, open ("6/11"), close."""
+    def pager():
+        links = []
+        for n in range(1, pages + 1):
+            label = f"#{(n - 1) * 100 + 1}&#150;{n * 100}"
+            links.append(f'<font face="Verdana" size="5">{label}</font>' if n == page else
+                         f'<a href="/yearly/chart/?page={n}&view=releasedate&view2=domestic&yr={year}&p=.htm">{label}</a>')
+        return f'<center><font face="Verdana" size="4"><b>{" - ".join(links)}</b></font></center>'
+    sort = f"/yearly/chart/?view=releasedate&view2=domestic&yr={year}&sort={{}}&order=ASC&p=.htm"
+    years = ('<table border="0" cellspacing="0" cellpadding="0"><tr><td valign="bottom"><font size="1"><b>'
+             f'<a href="/yearly/chart/?yr={year - 1}&view=releasedate&view2=domestic&sort=gross&order=DESC&&p=.htm">'
+             '&lt; Previous Year</a></b></font></td><td align="center"><table border="0" cellspacing="0" cellpadding="0">'
+             '<form method="POST" action="yearly.asof.php" name="asofjump"><tr><td><font size="1"><br>Data as of:'
+             '<select size="1" name="asof"><option selected value="today">Today</option></select></font></td></tr>'
+             '</form></table></td><td valign="bottom" align="right"><font size="1"><b>'
+             f'<a href="/yearly/chart/?yr={year + 1}&view=releasedate&view2=domestic&sort=gross&order=DESC&&p=.htm">'
+             'Next Year &gt;</a></b></font></td></tr><tr><td colspan="3">')
+    head = ('<tr bgcolor="#dcdcdc">'
+            f'<td align="center"><font size="2"><a href="{sort.format("rank")}"><b>Rank</b></a></font></td>'
+            f'<td align="center"><font size="2"><a href="{sort.format("title")}">Movie Title (click to view)</a></font></td>'
+            f'<td align="center"><font size="2"><a href="{sort.format("studio")}">Studio</a><br>'
+            '<table border="0" cellspacing="0" cellpadding="0"><form name="MojoDropDown1"><tr><td>'
+            '<select name="studio"><option>All</option><option>Uni.</option></select></td></tr></form></table>'
+            '</font></td>'
+            f'<td align="center" colspan="2"><font size="2"><a href="{sort.format("gross")}">Total Gross</a> / '
+            f'<a href="{sort.format("theaters")}">Theaters</a></font></td>'
+            f'<td align="center" colspan="2"><font size="2"><a href="{sort.format("opengross")}">Opening</a> / '
+            f'<a href="{sort.format("opentheaters")}">Theaters</a></font></td>'
+            f'<td align="center"><font size="2"><a href="{sort.format("open")}">Open</a></font></td>'
+            + (f'<td align="center"><font size="2"><a href="{sort.format("close")}">Close</a></font></td>' if close else "")
+            + "</tr>")
+    body = "".join(
+        f'<tr bgcolor="{"#ffffff" if i % 2 else "#f4f4ff"}"><td align="center"><font size="2">{r["rank"]}</font></td>'
+        f'<td><b><font size="2"><a href="/movies/?id={r["id"]}.htm">{r["title"]}</a></font></b></td>'
+        f'<td><font size="2"><a href="/studio/chart/?studio=test.htm">{r.get("studio", "Uni.")}</a></font></td>'
+        f'<td align="right"><font size="2"><b>{money(r["gross"])}</b></font></td>'
+        f'<td align="right"><font size="2">{num(r.get("theaters", 1000))}</font></td>'
+        f'<td align="right"><font size="2">{money(r.get("opening", 1_000_000))}</font></td>'
+        f'<td align="right"><font size="2">{num(r.get("open_theaters", 900))}</font></td>'
+        f'<td align="right"><font size="2"><a href="/schedule/?view=bydate&release=theatrical&date={year}-06-11&p=.htm">'
+        f'{r.get("open", "6/11")}</a></font></td>'
+        + (f'<td align="right"><font size="2">{r.get("close", "12/2")}</font></td>' if close else "")
+        + "</tr>"
+        for i, r in enumerate(rows, 1))
+    return (f"<html><head><title>{year} DOMESTIC GROSSES - Box Office Mojo</title></head><body>"
+            f'<h1>{year} DOMESTIC GROSSES</h1><p>Total Grosses of all Movies Released in {year}</h1></b></FONT></p>'
+            f'{pager()}{years}<table border="0" cellspacing="1" cellpadding="5" bgcolor="#ffffff">{head}{body}</table>'
+            f'</td></tr></table>{pager()}</body></html>')
+
+
 def _mojo_table(head: list[str], body: list[str]) -> str:
     ths = "".join(f'<th class="a-text-right mojo-sortable-column"><a title="{h}" href="?sort=x">'
                   f'<span>{h}</span></a></th>' for h in head)
@@ -292,10 +347,37 @@ def old_film_page(title: str, distributor: str | None, *, studio_key: str = "stu
 _DOW = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
-def release_daily_page(title: str, days: list[dict]) -> str:
-    """A new-site release page: the summary, then its daily run in a mojo-body-table whose headers
-    carry title attributes, the date and weekday linking to that day's chart, a holiday as a grey
-    sub-label and a hidden Estimated column."""
+def _date_link(d: date) -> str:
+    return f'<a class="a-link-normal" href="/date/{d.isoformat()}/?ref_=bo_rl_rl">{d.strftime("%b")} {d.day}, {d.year}</a>'
+
+
+def release_grosses(domestic: int | None, intl: int | None, start: date, end: date | None) -> str:
+    """A new-site release page's Grosses box (Domestic, International, Worldwide, each a share and a
+    figure; "–" where there's none) and its summary's Release Date: the run's first day and, once Box
+    Office Mojo counts it as over, its last."""
+    def box(label, value, link=False):
+        name = f'<a class="a-link-normal" href="/releasegroup/gr1/?ref_=bo_rl_su">{label} (<span class="percent">50%</span>)</a>' \
+            if link else f'{label} (<span class="percent">50%</span>)'
+        fig = "–" if value is None else f'<span class="money">${value:,}</span>'
+        return (f'<div class="a-section a-spacing-none"><span class="a-size-small">\n\n{name}\n\n</span>\n<br/>\n'
+                f'<span class="a-size-medium a-text-bold">\n\n{fig}\n\n</span>\n</div>')
+    run = _date_link(start) + (f"\n-\n{_date_link(end)}" if end else "")
+    return ('<div class="a-section a-spacing-none mojo-gutter mojo-summary-table">'
+            '<div class="a-section a-spacing-none mojo-performance-summary">'
+            '<div class="a-section a-spacing-none mojo-performance-summary-table">'
+            '<h2 class="a-size-large a-text-bold">\nGrosses\n</h2>'
+            + box("Domestic", domestic) + box("International", intl, link=True)
+            + box("Worldwide", (domestic or 0) + (intl or 0) or None) + "</div></div>"
+            '<div class="a-section a-spacing-none mojo-summary-values mojo-hidden-from-mobile">'
+            '<div class="a-section a-spacing-none"><span>Distributor</span><span>Testing Pictures</span></div>'
+            f'<div class="a-section a-spacing-none"><span>Release Date</span><span>{run}</span></div>'
+            '<div class="a-section a-spacing-none"><span>MPAA</span><span>PG</span></div></div></div>')
+
+
+def release_daily_page(title: str, days: list[dict], *, grosses: str = "") -> str:
+    """A new-site release page: the summary (``grosses``, from release_grosses, or a bare one), then
+    its daily run in a mojo-body-table whose headers carry title attributes, the date and weekday
+    linking to that day's chart, a holiday as a grey sub-label and a hidden Estimated column."""
     head = (
         '<tr><th class="a-text-left mojo-sort-column"><a class="a-link-normal" title="Date" href="?sort=date">'
         '<span class="a-color-state">Date</span></a></th>'
@@ -331,8 +413,9 @@ def release_daily_page(title: str, days: list[dict]) -> str:
     return (
         f"<html><head><title>{title} - Box Office Mojo</title></head><body>"
         f'<h1 class="a-size-extra-large">{title}</h1>'
-        '<div class="a-section mojo-summary-values"><div><span>Distributor</span><span>Testing Pictures</span></div></div>'
-        '<table class="a-bordered a-horizontal-stripes mojo-body-table">' + head + "".join(body) + "</table></body></html>"
+        + (grosses or '<div class="a-section mojo-summary-values"><div><span>Distributor</span>'
+                      '<span>Testing Pictures</span></div></div>')
+        + '<table class="a-bordered a-horizontal-stripes mojo-body-table">' + head + "".join(body) + "</table></body></html>"
     )
 
 

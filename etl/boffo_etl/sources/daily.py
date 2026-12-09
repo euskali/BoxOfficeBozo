@@ -378,6 +378,13 @@ def old_daily_key(original: str) -> str | None:
     return film.removesuffix(".htm") or None if film.endswith(".htm") else None
 
 
+def reask_cdx_url(rl: str, last_weekend: date, month: date) -> str:
+    """The CDX query asking again, in ``month``, for a release page's captures since its last weekend
+    (once a month for a release captured mid-run; the finals step reads the answers cached)."""
+    start = (last_weekend + timedelta(days=1)).strftime("%Y%m%d")
+    return archives.wayback_cdx_url(RELEASE_URL.format(rl=rl), start=start, to=month.strftime("%Y%m"))
+
+
 def _ts(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
 
@@ -432,8 +439,7 @@ class Reader:
         caps = self.cdx(archives.wayback_cdx_url(target))
         done = _ts(t.last_weekend + AFTER_RUN)
         if (not caps or max(c.timestamp for c in caps) < done) and _ts(self.today) > done:
-            url = archives.wayback_cdx_url(target, start=(t.last_weekend + timedelta(days=1)).strftime("%Y%m%d"),
-                                           to=self.today.strftime("%Y%m"))
+            url = reask_cdx_url(t.source_key, t.last_weekend, self.today)
             if self.fetcher.is_cached(url) or self.reasks < REASK_PER_RUN:
                 self.reasks += 0 if self.fetcher.is_cached(url) else 1
                 caps = caps + self.cdx(url)
