@@ -182,6 +182,12 @@ def test_alltime_list_runs_from_rank_1_biggest_first(repo):
     write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9500000))
     es = errors(validate_manual_dir(path))
     assert len(es) == 1 and es[0].line == 3 and "bigger than the figure above it (9000000)" in es[0].message
+    # The paper's own slip stays where it was printed when the notes say so.
+    out_of_order = alltime(2, 9500000) + "Printed out of order: Film 1 above it has a smaller figure."
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), out_of_order, alltime(3, 8000000))
+    assert validate_manual_dir(path) == []
+    write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 9500000) + "Out of order?")
+    assert errors(validate_manual_dir(path))
     # Two lists in one file are checked apart.
     other = alltime(1, 2000000).replace("1955-01-05", "1956-01-04")
     write(repo, "trade_alltime_lists.csv", alltime(1, 9000000), alltime(2, 8000000), other)

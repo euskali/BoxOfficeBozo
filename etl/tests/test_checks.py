@@ -756,23 +756,28 @@ def test_daily_runs_that_start_weeks_before_the_release_opened_are_flagged(repo,
 def test_trade_lists_flags(repo, capsys):
     from boffo_etl.trade_lists import SCHEMA
 
-    def row(day, rank, title, amount, title_id=None, key=None):
+    def row(day, rank, title, amount, title_id=None, key=None, notes=None):
         return {"publication": "Variety", "list_date": date.fromisoformat(day), "list_title": "Champs",
                 "rank": rank, "title": title, "company": "M-G", "year": 1939, "amount_usd": amount,
-                "is_rental": True, "whole_list": False, "source": "Cite", "source_url": None, "notes": None,
+                "is_rental": True, "whole_list": False, "source": "Cite", "source_url": None, "notes": notes,
                 "title_id": title_id, "wikidata_qid": None, "match_method": "title_year" if title_id else "unmatched",
                 "film_key": key or title_id or title.lower()}
     big = "tt0000001"
     rows = [row("1960-01-06", 1, "Big Film", 50_000_000, big), row("1961-01-04", 1, "Big Film", 45_000_000, big),
             row("1961-01-04", 2, "Old Picture", 9_000_000), row("1962-01-10", 1, "Big Film", 45_000_000, big),
             row("1962-01-10", None, "Big Film Again", 45_000_000, big)]
+    # the paper's own slip, noted: neither on one list twice nor lower than the list before
+    two = "tt0000002"
+    rows += [row("1961-01-04", 3, "Two Film", 25_000_000, two),
+             row("1962-01-10", 2, "Two Film", 30_000_000, two, notes="Printed twice on this list: also at $20,000,000."),
+             row("1962-01-10", 3, "Two Film", 20_000_000, two, notes="Printed twice on this list: also at $30,000,000.")]
     (repo / "site" / "public" / "data").mkdir(parents=True, exist_ok=True)
     pl.DataFrame(rows, schema=SCHEMA).write_parquet(repo / "site" / "public" / "data" / "trade_lists.parquet")
     write_titles(repo, [{"title_id": big, "wikidata_qid": "Q1", "title": "Big Film",
                          "pre1982_baseline_gross": 40_000_000.0, "baseline_is_rental": False}])
     code, out = run(capsys)
     assert code == 0, out
-    for message in ("trade_lists: 5 rows on 3 lists (1 from below the typed-in top), 2 films; 1 films' rentals "
+    for message in ("trade_lists: 8 rows on 3 lists (1 from below the typed-in top), 3 films; 2 films' rentals "
                     "change from list to list",
                     "1 printed titles match no film", "Old Picture (1939, 1 lists)",
                     "1 films are on one list twice (a match to check), e.g. Variety 1962-01-10: Big Film",

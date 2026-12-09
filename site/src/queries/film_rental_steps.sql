@@ -11,6 +11,10 @@ WITH mine AS (
     SELECT publication, list_date, list_title, rank, amount_usd
     FROM trade_lists
     WHERE title_id = CAST($1 AS VARCHAR) AND is_rental AND amount_usd IS NOT NULL
+    -- A film printed twice on one list (Variety's 1980 list has Annie Hall at $18,093,000 and
+    -- again at $12,000,000) counts once there, with the bigger figure.
+    QUALIFY row_number() OVER (PARTITION BY publication, list_date, list_title
+                               ORDER BY amount_usd DESC, rank NULLS LAST) = 1
 ),
 marked AS (
     SELECT *, lag(amount_usd) OVER (ORDER BY list_date) AS before
