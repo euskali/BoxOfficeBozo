@@ -49,7 +49,7 @@ Before 1982 the all-time list is film rentals, from Variety's January all-time l
   $34,200,000; after its 1961 re-issue it is 1st again on 10 Jan 1962 (p. 13), with $41,200,000.
   9 Jan 1974 (p. 23) prints $77,900,000 and 8 Jan 1975 (p. 26) a lower $70,179,000.
 - Snow White and the Seven Dwarfs: $7,650,000 on 10 Jan 1962 (p. 13), $10,300,000 on 9 Jan 1963
-  (p. 13), $26,500,000 on 5 Jan 1977 (p. 16).
+  (p. 13, where it is 23rd), $26,500,000 on 5 Jan 1977 (p. 16).
 - Bambi: $8,800,000 on 8 Jan 1975 (p. 28), $16,800,000 on 7 Jan 1976 (p. 20).
 """
 
@@ -190,10 +190,10 @@ def test_gone_with_the_winds_rentals_step_up_on_the_lists_dates(con):
     assert (lower["amount_usd"], lower["change"]) == (70_179_000, 70_179_000 - 77_900_000)
 
 
-def test_the_disney_classics_step_up_from_below_the_top(con):
+def test_the_disney_classics_step_up_on_their_re_releases(con):
     snow = {r["list_date"]: r for r in queries.film_rental_steps(con, SNOW_WHITE)}
     assert snow[date(1963, 1, 9)]["amount_usd"] == 10_300_000
-    assert snow[date(1963, 1, 9)]["list_rank"] is None and snow[date(1963, 1, 9)]["change"] == 10_300_000 - 7_650_000
+    assert snow[date(1963, 1, 9)]["list_rank"] == 23 and snow[date(1963, 1, 9)]["change"] == 10_300_000 - 7_650_000
     assert snow[date(1977, 1, 5)]["amount_usd"] == 26_500_000
     assert rentals_on(con, date(1976, 12, 31), BAMBI)[1] == 16_800_000
     assert rentals_on(con, date(1975, 12, 31), BAMBI)[1] == 8_800_000
