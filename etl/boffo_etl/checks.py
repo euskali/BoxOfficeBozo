@@ -1235,8 +1235,10 @@ def check_daily() -> list[Issue]:
                                 f"weekend chart's gross (within {DAILY_WEEKEND_TOLERANCE:.0%}), "
                                 + _examples(off, lambda r: f"{r[0]} {r[1]}: days {r[3]:,}, chart {r[2]:,}")))
         # The Friday of the release's first chart's weekend, less a week for each week before it.
+        numbered = "weeks" in [c[0] for c in con.execute("DESCRIBE s").fetchall()]
         early = rows(f"""
-            WITH f AS (SELECT release_id, min(weekend_end) AS first, arg_min(weeks, weekend_end) AS weeks
+            WITH f AS (SELECT release_id, min(weekend_end) AS first,
+                              {"arg_min(weeks, weekend_end)" if numbered else "CAST(NULL AS INTEGER)"} AS weeks
                        FROM s WHERE release_id IS NOT NULL GROUP BY release_id),
             o AS (SELECT f.*, {"r.release_date" if dated else "CAST(NULL AS DATE)"} AS release_date,
                          CAST(f.first - CAST((dayofweek(f.first) + 2) % 7 AS INTEGER)
@@ -1251,8 +1253,9 @@ def check_daily() -> list[Issue]:
         if early:
             issues.append(Issue("warning", name, 0, f"{len(early)} releases' daily runs start more than "
                                 f"{DAILY_EARLY_DAYS} days before the release opened (another run's days?), "
-                                + _examples(early, lambda r: f"{r[0]} from {r[1]}, first weekend {r[2]} "
-                                            f"(week {r[3]}), released {r[4] or '?'}")))
+                                + _examples(early, lambda r: f"{r[0]} from {r[1]}, first weekend {r[2]}"
+                                            + (f" (week {r[3]})" if r[3] is not None else "")
+                                            + (f", released {r[4]}" if r[4] else ""))))
     if rels is not None:
         twice = rows("""
             SELECT r.title_id, d.day, string_agg(DISTINCT d.release_id, ' ' ORDER BY d.release_id)

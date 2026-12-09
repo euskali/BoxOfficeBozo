@@ -749,7 +749,7 @@ def test_daily_runs_that_start_weeks_before_the_release_opened_are_flagged(repo,
     code, out = run(capsys)
     assert code == 0, out
     assert ("1 releases' daily runs start more than 14 days before the release opened (another run's days?), "
-            "e.g. legacy:e from 2002-05-03, first weekend 2002-06-02 (week 1), released ?") in out
+            "e.g. legacy:e from 2002-05-03, first weekend 2002-06-02 (week 1)") in out
     assert "legacy:f from" not in out
 
 
