@@ -2,7 +2,7 @@
 
 ``data/manual/trade_alltime_lists.csv`` holds the lists as printed: Variety's January all-time
 lists from 1949 to 1980, typed in from scans (the Media History Digital Library's and World
-Radio History's). The 1953 to 1980 lists are typed in whole; the 1949 to 1952 ones only their top
+Radio History's). The 1952 to 1980 lists are typed in whole; the 1949 to 1951 ones only their top
 ten and any tied with the tenth (``whole_list`` false), enough to follow the all-time #1. This step publishes them
 as ``site/public/data/trade_lists.parquet``, one row per film per list, with the Wikidata film
 each row is matched to, so the site can show a list and link the films it has, and rank films
