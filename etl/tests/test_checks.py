@@ -808,6 +808,10 @@ def test_trade_lists_flags(repo, capsys):
     pl.DataFrame(rows, schema=SCHEMA).write_parquet(repo / "site" / "public" / "data" / "trade_lists.parquet")
     write_titles(repo, [{"title_id": big, "wikidata_qid": "Q1", "title": "Big Film",
                          "pre1982_baseline_gross": 40_000_000.0, "baseline_is_rental": False}])
+    (repo / "data" / "build").mkdir(parents=True, exist_ok=True)
+    (repo / "data" / "build" / "trade_lists_report.json").write_text(
+        json.dumps({"link_conflicts": ["Big Film Again (1939) -> tt0000001", "Old Picture (1939) -> tt0000009"]}),
+        encoding="utf-8")
     code, out = run(capsys)
     assert code == 0, out
     for message in ("trade_lists: 8 rows on 3 lists (1 from below the typed-in top), 3 films; 2 films' rentals "
@@ -816,5 +820,7 @@ def test_trade_lists_flags(repo, capsys):
                     "1 films are on one list twice (a match to check), e.g. Variety 1962-01-10: Big Film",
                     "1 figures are lower than the film's on the list before",
                     "1 films' rentals on a list are bigger than their pre-1982 baseline gross",
-                    "Big Film: $50,000,000 rentals, $40,000,000 gross"):
+                    "Big Film: $50,000,000 rentals, $40,000,000 gross",
+                    "2 titles linked in trade_list_titles.csv are matched to two films, so they still count apart: "
+                    "Big Film Again (1939) -> tt0000001; Old Picture (1939) -> tt0000009"):
         assert message in out, message

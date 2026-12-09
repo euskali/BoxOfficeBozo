@@ -260,6 +260,24 @@ def test_committed_alltime_lists_are_complete():
         "https://lantern.mediahist.org/catalog/variety197-1955-01-05_0062"}
 
 
+def test_trade_list_title_links(repo):
+    path = repo / "data" / "manual"
+    good = 'Variety,Paleface,1945,The Paleface,1948,"Variety, 5 Jan 1972, p. 46",https://example.org/46,Printed as 1945.'
+    write(repo, "trade_list_titles.csv", good)
+    assert validate_manual_dir(path) == []
+    [r] = load_manual("trade_list_titles.csv", path)
+    assert (r["title"], r["year"], r["same_as_title"], r["same_as_year"]) == ("Paleface", 1945, "The Paleface", 1948)
+    for bad in ('Variety,Paleface,1945,Paleface,1945,"Variety, 5 Jan 1972, p. 46",https://example.org/46,Itself.',
+                'Variety,Paleface,19x5,The Paleface,1948,"Variety, 5 Jan 1972, p. 46",https://example.org/46,Year.',
+                'Variety,Paleface,1945,The Paleface,1948,"Variety, 5 Jan 1972, p. 46",https://example.org/46,'):
+        write(repo, "trade_list_titles.csv", bad)
+        assert errors(validate_manual_dir(path)), bad
+    # a link points straight at the way the film is printed, never at another link
+    chain = 'Variety,The Paleface,1948,Paleface,1950,"Variety, 5 Jan 1972, p. 46",https://example.org/46,Chain.'
+    write(repo, "trade_list_titles.csv", good, chain)
+    assert any("itself linked" in e.message for e in errors(validate_manual_dir(path)))
+
+
 def test_unknown_csv_is_warning(repo):
     (repo / "data" / "manual" / "extra.csv").write_text("a,b\n", encoding="utf-8")
     issues = validate_manual_dir(repo / "data" / "manual")

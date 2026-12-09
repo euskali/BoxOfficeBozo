@@ -229,6 +229,30 @@ def _alltime_lists(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
     return out
 
 
+def _title_link_row(row: Row) -> str | None:
+    for col in ("year", "same_as_year"):
+        if row[col].strip():
+            err = _int_in(row, col, 1890, None)
+            if err:
+                return err
+    if (row["title"].strip(), row["year"].strip()) == (row["same_as_title"].strip(), row["same_as_year"].strip()):
+        return "title and year are the same as same_as_title and same_as_year: a title can't stand for itself"
+    return None
+
+
+def _title_links(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
+    """A title is the same film as a title the lists print, never as another linked title: every
+    row points straight at the form its film is known by, as distributor_groups.csv does."""
+    linked = {(row["publication"].strip(), row["title"].strip(), row["year"].strip()): line for line, row in rows}
+    out = []
+    for line, row in rows:
+        target = (row["publication"].strip(), row["same_as_title"].strip(), row["same_as_year"].strip())
+        if target in linked:
+            out.append((line, f"{target[1]!r} ({target[2] or 'no year'}) is itself linked to another title "
+                              f"(line {linked[target]}): point this row at that title"))
+    return out
+
+
 def _group_row(row: Row) -> str | None:
     if row["name"].strip() == row["studio"].strip():
         return "name and studio are the same: a name counts toward its own studio without a row"
@@ -335,6 +359,23 @@ SCHEMAS: dict[str, Schema] = {
             "(publication, list_date, list_title, rank), or the title for a row with no rank",
             (_alltime_row, _check_source, _check_source_url),
             (_alltime_lists,),
+        ),
+        Schema(
+            # A title as an all-time list prints it (a misprint, a short form, a wrong year) that
+            # is the same film as a title other lists print (publication, title and year exactly
+            # as each is printed in trade_alltime_lists.csv). trade_lists.py counts the rows
+            # printed one way as the film the rows printed the other way are matched to, so the
+            # film isn't ranked twice before 1982. source is a list that prints the film the other
+            # way; notes say what each list prints.
+            "trade_list_titles.csv",
+            ("publication", "title", "year", "same_as_title", "same_as_year", "source", "source_url", "notes"),
+            ("publication", "title", "same_as_title", "source", "source_url", "notes"),
+            {"publication": "str", "title": "str", "year": "int", "same_as_title": "str", "same_as_year": "int",
+             "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["publication"].strip(), r["title"].strip(), r["year"].strip()),
+            "(publication, title, year)",
+            (_title_link_row, _check_source, _check_source_url),
+            (_title_links,),
         ),
         Schema(
             # Distributor names that count toward another studio's total (boffo_etl/studios.py):

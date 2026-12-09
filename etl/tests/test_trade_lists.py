@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections import defaultdict
 from datetime import date
 
 import polars as pl
@@ -155,10 +156,85 @@ def test_a_title_turned_around_takes_the_film_of_the_same_words():
     assert trade_lists.word_key("Picture 2") != trade_lists.word_key("Picture 3")
 
 
+def link(title, year, same_as_title, same_as_year):
+    return {"publication": "Variety", "title": title, "year": year, "same_as_title": same_as_title,
+            "same_as_year": same_as_year, "source": "Cite", "source_url": "https://example.org", "notes": "As printed."}
+
+
+def linked(rows, links):
+    out = trade_lists.match_rows(rows, wikidata_films(), TITLES, links)
+    return [(r["title"], r["title_id"], r["match_method"], r["film_key"]) for r in out]
+
+
+def test_a_title_linked_to_another_printing_takes_that_printings_film():
+    # Variety printed The Paleface as 1945 on its 1951-71 lists and as 1948 on its 1950 and
+    # 1972-80 ones (Variety, 5 Jan 1972, p. 46, scan in data/manual): too far from 1948 to match
+    # by year, so trade_list_titles.csv links the two
+    assert linked([row("Paleface", 1945), row("The Paleface", 1948), row("Paleface", 1945)],
+                  [link("Paleface", 1945, "The Paleface", 1948)]) == [
+        ("Paleface", "tt0000007", "same_as", "Q7"),
+        ("The Paleface", "tt0000007", "title_year", "Q7"),
+        ("Paleface", "tt0000007", "same_as", "Q7"),
+    ]
+
+
+def test_a_linked_title_moves_to_the_film_of_the_other_printing():
+    # a printing matched to another film (Variety's 1980 "Airport (1979)" is Airport 1975, not
+    # Airport) takes the film of the printing it's linked to
+    assert linked([row("Bambi", 1942), row("Adventure", 1945)], [link("Adventure", 1945, "Bambi", 1942)]) == [
+        ("Bambi", "tt0000014", "title_year", "Q14"),
+        ("Adventure", "tt0000014", "same_as", "Q14"),
+    ]
+
+
+def test_linked_titles_are_one_film_when_only_one_way_is_matched_or_neither():
+    assert linked([row("Nothing Like It", 1950), row("Seven Brides for 7 Bros.", 1954)],
+                  [link("Seven Brides for 7 Bros.", 1954, "Nothing Like It", 1950)]) == [
+        ("Nothing Like It", "tt0000001", "same_as", "Q1"),
+        ("Seven Brides for 7 Bros.", "tt0000001", "title_year", "Q1"),
+    ]
+    assert linked([row("Nothin Like This", 1951), row("Nothing Like It", 1950)],
+                  [link("Nothin Like This", 1951, "Nothing Like It", 1950)]) == [
+        ("Nothin Like This", None, "unmatched", "it like nothing"),
+        ("Nothing Like It", None, "unmatched", "it like nothing"),
+    ]
+
+
+def test_linked_titles_matched_to_two_films_are_left_apart_and_reported():
+    rows = [row("Nothing Like It", 1950), row("Bambi", 1942), row("Adventure", 1945)]
+    links = [link("Bambi", 1942, "Nothing Like It", 1950), link("Adventure", 1945, "Nothing Like It", 1950)]
+    out = trade_lists.match_rows(rows, wikidata_films(), TITLES, links)
+    assert [(r["title_id"], r["film_key"]) for r in out] == [
+        (None, "it like nothing"), ("tt0000014", "Q14"), ("tt0000008", "Q8")]
+    report = trade_lists._report(out, TITLES, 0)
+    assert report["link_conflicts"] == ["Adventure (1945) -> tt0000008", "Bambi (1942) -> tt0000014",
+                                        "Nothing Like It (1950) -> None"]
+
+
+def test_a_link_must_name_titles_the_lists_print():
+    rows = [row("Paleface", 1945), row("The Paleface", 1948)]
+    assert trade_lists.missing_links(rows, [link("Paleface", 1945, "The Paleface", 1948)]) == []
+    assert trade_lists.missing_links(rows, [link("Paleface", 1946, "The Paleface", 1949)]) == [
+        "Variety Paleface (1946)", "Variety The Paleface (1949)"]
+
+
+def test_the_real_links_name_titles_the_lists_print():
+    manual = REAL_REPO_ROOT / "data" / "manual"
+    rows, links = load_manual(trade_lists.CSV, manual), load_manual(trade_lists.LINKS, manual)
+    assert links and trade_lists.missing_links(rows, links) == []
+    # every printing of a linked film counts as one film, whatever Wikidata matches
+    out = trade_lists.match_rows(rows, None, TITLES, links)
+    keys = defaultdict(set)
+    for r in out:
+        if r.get("key_title"):
+            keys[r["key_title"]].add(r["film_key"])
+    assert keys and all(len(k) == 1 for k in keys.values())
+
+
 def test_every_method_is_described():
     out = trade_lists.match_rows([row("Snow White", 1937), row("Snows of Kilmanjaro", 1952), row("x", 1950),
-                                  row("Duel in the Sun", 1947), row("Duel in the Sun", 1980)],
-                                 wikidata_films(), TITLES)
+                                  row("Duel in the Sun", 1947), row("Duel in the Sun", 1980), row("Snowy", 1937)],
+                                 wikidata_films(), TITLES, [link("Snowy", 1937, "Snow White", 1937)])
     assert {r["match_method"] for r in out} == set(trade_lists.METHODS)
 
 
