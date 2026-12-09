@@ -336,11 +336,14 @@ export default function Records() {
               ? `
 * Counted in days: the first day whose gross
   to date had reached the mark. Day 1 is the
-  opening day.`
+  opening day. A run whose days here start
+  past the mark is left out.`
               : milestone
                 ? `
 * Counted in weekends: the first weekend chart
-  whose running total had reached the mark.
+  whose running total had reached the mark. A
+  release whose charts here start past the mark
+  (an old film back for one weekend) is left out.
   Fastest to (days) counts days, as Box Office
   Mojo does, for films from 2002 on.`
                 : ''

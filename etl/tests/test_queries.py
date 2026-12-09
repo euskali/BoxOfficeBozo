@@ -1039,6 +1039,7 @@ def test_theater_gaps_count_stat695data_weekends_left_out(rcon, con):
 def test_records_milestones_count_weekends(rcon):
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "fastest", "100")) == [
         ("rec_big", 1, 1), ("rec_wide", 2, 2)]
+    # rel_back's one chart (weekend 1,773) starts past $100M: it doesn't say when it got there
     assert chart(queries.records(rcon, "2019-07-21", "cpi", "slowest", "100")) == [
         ("rec_wide", 1, 2), ("rec_big", 2, 1)]
     assert chart(queries.records(rcon, "2019-07-21", "nominal", "fastest", "300")) == [("rec_big", 1, 3)]

@@ -22,7 +22,11 @@
 --                       counted over four days (see long_weekend): those figures don't compare.
 --     'fastest', 'slowest'  the weekend number (weeks) of the first chart where the release's
 --                       running total had reached opt million dollars ('100' to '900' in steps
---                       of 50); fastest ranks the fewest first
+--                       of 50); fastest ranks the fewest first. Only when that's the release's
+--                       first weekend or an earlier chart of it gives a total (short of the
+--                       amount): a release whose charts start partway, already past it (an old
+--                       film's original release back for one weekend, or a 1981 film's first
+--                       chart in January 1982), doesn't say when it got there
 --   From the daily grosses:
 --     'opening_day'     a release's first day's gross (day_num 1)
 --     'opening_week'    its first seven days' gross, when the daily run has all seven
@@ -76,7 +80,9 @@ snaps AS (
            s.weeks, coalesce(s.is_estimate, false) AS is_estimate,
            CAST(s.weekend_end - CAST(dayofweek(s.weekend_end) AS INTEGER) AS DATE) AS sunday,
            dayofweek(s.weekend_end) <> 0 AS long_weekend,
-           coalesce(s.source, '') <> 'stat695' OR coalesce(tw.settled, false) AS full_theaters
+           coalesce(s.source, '') <> 'stat695' OR coalesce(tw.settled, false) AS full_theaters,
+           coalesce(count(s.total_gross) OVER (PARTITION BY s.release_id ORDER BY s.weekend_end
+                                               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) > 0 AS total_before
     FROM snapshots AS s
     LEFT JOIN theater_weekends AS tw ON tw.weekend_end = s.weekend_end
     WHERE s.release_id IS NOT NULL AND s.title_id IS NOT NULL
@@ -190,16 +196,19 @@ drops AS (
 scales AS (
     SELECT unnest([600, 2500, 3000]) AS least_theaters
 ),
--- The first chart where each release's running total reached each milestone.
+-- The first chart where each release's running total reached each milestone, when that's its
+-- first weekend or an earlier chart shows it short of the amount.
 milestones AS (
     SELECT CAST(unnest(generate_series(100000000, 900000000, 50000000)) AS BIGINT) AS amount
 ),
 reached AS (
-    SELECT m.amount, p.*
-    FROM priced AS p
-    JOIN milestones AS m ON p.total_gross >= m.amount
-    WHERE p.weeks IS NOT NULL
-    QUALIFY row_number() OVER (PARTITION BY m.amount, p.release_id ORDER BY p.weekend_end) = 1
+    SELECT * FROM (
+        SELECT m.amount, p.*
+        FROM priced AS p
+        JOIN milestones AS m ON p.total_gross >= m.amount
+        WHERE p.weeks IS NOT NULL
+        QUALIFY row_number() OVER (PARTITION BY m.amount, p.release_id ORDER BY p.weekend_end) = 1)
+    WHERE weeks = 1 OR total_before
 ),
 -- The daily grosses, each day priced as a weekend is: by its month's CPI-U and its year's ticket price.
 days AS (
