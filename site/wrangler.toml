@@ -32,6 +32,7 @@ run_worker_first = true
 DISCORD_CLIENT_ID = "1577836955042062436"
 SESSION_DAYS = "7"
 
-# No request logs: the site keeps nothing about who visits.
+# No Worker logs: the site itself keeps nothing about who visits. (Cloudflare's own traffic
+# analytics still show about a week of requests; the login page says so.)
 [observability]
 enabled = false

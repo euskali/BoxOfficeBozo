@@ -1,8 +1,9 @@
 /**
  * The members-only gate (docs/ACCESS_PLAN.md). Cloudflare runs this (through ./index.ts) before every request
  * (`run_worker_first`); it serves the built site from the static assets only to visitors who
- * have shown, through Discord, that they're in one server. Nothing about anyone is stored: the
- * session cookie holds only its expiry time and a signature.
+ * have shown, through Discord, that they're in one server. The Worker stores nothing about anyone:
+ * the session cookie holds only its expiry time and a signature. (Cloudflare keeps its usual traffic
+ * records, about a week of which its dashboard shows; the login page says so.)
  *
  *   /auth/login      the "members only" page, with a Log in with Discord link
  *   /auth/start      sets a short-lived login cookie (state, PKCE verifier, where to go next)
@@ -194,8 +195,9 @@ function loginPage(url: URL): Response {
     `<p>BoxOfficeBozo is open to the members of our Discord server.</p>
 <p><a class="button" href="/auth/start?next=${enc(next)}">[ Log in with Discord ]</a></p>
 <p class="small">The site asks Discord one thing: whether you're in the server. It doesn't get your
-email or your other servers, and it keeps nothing about you. Your login lasts a few days, then
-Discord is asked again.</p>`,
+email or your other servers, and the site keeps nothing about you. Cloudflare, which hosts it, keeps
+its usual traffic records: your IP address, your browser, and which pages you load when. The site's
+owner can see about a week of them. Your login lasts a few days, then Discord is asked again.</p>`,
   )
 }
 
