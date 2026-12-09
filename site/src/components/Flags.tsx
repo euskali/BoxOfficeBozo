@@ -50,7 +50,7 @@ export function HolidayMark({ holiday }: { holiday: unknown }) {
   )
 }
 
-/** f: a release's last charted total, short of the cited final total the run went on to. */
+/** f: a release's last charted total, short of the final total the run went on to. */
 export function FinalMark({ short }: { short: boolean }) {
   if (!short) return null
   return (

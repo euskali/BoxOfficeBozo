@@ -16,8 +16,8 @@ import polars as pl
 from . import cume, genres, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, stat695, theaters, tmdb,
-                      wikidata, worldwide)
+from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, stat695, theaters,
+                      tmdb, wikidata, worldwide)
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -46,8 +46,9 @@ PUBLISHED_RELEASE_SCHEMA = {**stat695.RELEASE_SCHEMA, "bom_release_id": pl.Strin
 # snapshots.parquet as shipped: the per-source columns plus, for stat695data's rows, the archived
 # chart their theater count was read from (the theaters step).
 PUBLISHED_SNAPSHOT_SCHEMA = {**stat695.SNAPSHOT_SCHEMA, "theaters_capture_url": pl.String}
-# ...plus how M3 matched each release to its title (match.METHODS), and a cited final total where
-# the weekend charts stop short of it (data/manual/release_final_totals.csv; null elsewhere).
+# ...plus how M3 matched each release to its title (match.METHODS), and a final total where the
+# weekend charts stop short of it (data/manual/release_final_totals.csv, or the finals step's archived
+# pages; null elsewhere).
 RELEASES_OUT_SCHEMA = {**PUBLISHED_RELEASE_SCHEMA, "match_method": pl.String, **match.FINAL_SCHEMA}
 
 
@@ -196,6 +197,16 @@ def main(argv: list[str] | None = None) -> int:
         theaters.run(deadline=started + _build_minutes() * 60)
     except FetchDisabledError as exc:
         print(f"step theaters: skipped, {exc}")
+
+    # Final totals of runs that went on after their last weekend chart, from the old site's archived
+    # yearly charts and the release pages the daily step cached: before publishing, which puts them
+    # on the releases. Optional: without them a release's total is its last charted one (or a cited
+    # final total from data/manual).
+    print("step finals: running")
+    try:
+        finals.run(deadline=started + _build_minutes() * 60)
+    except FetchDisabledError as exc:
+        print(f"step finals: skipped, {exc}")
 
     tables = publish_tables()
     # M4 runs on the matched titles, so after publishing them.

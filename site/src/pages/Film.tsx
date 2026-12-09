@@ -398,7 +398,7 @@ function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
   )
 }
 
-/** What a release's cited final total adds after its last chart (null when it has none). */
+/** What a release's final total adds after its last chart (null when it has none). */
 const afterChart = (r: Row) => {
   const final = num(r.final_gross)
   const charted = num(r.total_gross)

@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from boffo_etl import build, match
+from boffo_etl.sources import finals as archived_finals
 from boffo_etl.sources import wikidata as wd
 from boffo_etl.sources.stat695 import SNAPSHOT_SCHEMA
 
@@ -300,6 +301,40 @@ def test_late_run_originals_are_dated_by_their_opening(repo):
     assert (t[tid["bom:rl50"]]["year"], t[tid["bom:rl50"]]["release_date"]) == (2014, None)
 
 
+def test_archived_final_totals_fill_in_where_no_cited_one_does(repo):
+    build_dir = repo / "data" / "build"
+    build_dir.mkdir(parents=True)
+    wd.merge_items([{**f, "dates": list(f["dates"])} for f in JAWS]).write_parquet(build_dir / "wikidata_films.parquet")
+    releases = pl.DataFrame([rel("bom:rl30", "Jaws", date(2024, 12, 29)), rel("legacy:testsmall", "Small", date(1990, 3, 4)),
+                             rel("legacy:et", "E.T.", date(1982, 6, 13))], schema=build.PUBLISHED_RELEASE_SCHEMA)
+    snaps = pl.DataFrame([{"weekend_end": r["first_weekend"], "release_id": r["release_id"], "title_id": r["title_id"],
+                           "rank": 13, "weekend_gross": 10, "theaters": None, "total_gross": 1_000_000, "weeks": 1,
+                           "source": r["source"], "capture_url": None, "is_estimate": False}
+                          for r in releases.to_dicts()], schema=SNAPSHOT_SCHEMA)
+    url = "https://web.archive.org/web/20190921000000/http://www.boxofficemojo.com/yearly/chart/?yr=1990&p=.htm"
+    pl.DataFrame([
+        {"source_key": "rl30", "page": "release_page", "final_gross": 1_250_000, "run_end": date(2025, 1, 20),
+         "captured": date(2025, 3, 1), "capture_url": "https://web.archive.org/web/20250301000000/x"},
+        {"source_key": "TestSmall", "page": "yearly_chart", "title": "Small", "final_gross": 1_100_000,
+         "captured": date(2019, 9, 21), "capture_url": url, "chart_year": 1990, "chart_page": 1},
+        {"source_key": "et", "page": "yearly_chart", "title": "E.T.", "final_gross": 1_200_000,
+         "captured": date(2019, 9, 21), "capture_url": url, "chart_year": 1982, "chart_page": 1},
+    ], schema=archived_finals.SCHEMA).write_parquet(build_dir / archived_finals.TABLE)
+    manual = repo / "data" / "manual"
+    (manual / "release_final_totals.csv").write_text(
+        "source_key,title_id,title,final_gross_usd,source,source_url,notes\n"
+        "et,bb_et,E.T.,1300000,Box Office Mojo (test),https://example.org/et,\n", encoding="utf-8")
+    out = match.apply(releases, snaps, build_dir, manual, log=lambda *a: None)
+    r = {x["release_id"]: (x["final_gross"], x["final_source"]) for x in out.releases.to_dicts()}
+    assert r["bom:rl30"] == (1_250_000, "Box Office Mojo, release page rl30, Wayback Machine capture of 1 Mar 2025 "
+                                        "(https://web.archive.org/web/20250301000000/x)")
+    assert r["legacy:testsmall"] == (1_100_000, "Box Office Mojo, 1990 domestic grosses (yearly chart), Wayback "
+                                                f"Machine capture of 21 Sep 2019 ({url})")
+    assert r["legacy:et"] == (1_300_000, "Box Office Mojo (test) (https://example.org/et)")  # the cited row wins
+    archived = json.loads((build_dir / "match_report.json").read_text())["final_totals"]["archived"]
+    assert (archived["read"], archived["applied"], archived["cited"], archived["over_charted"]) == (3, 2, 1, 350_000)
+
+
 # --- apply: the published tables ----------------------------------------------------------
 
 def test_apply_rewrites_title_ids_and_builds_titles(repo, films):
@@ -406,13 +441,14 @@ def test_a_final_total_goes_on_its_release_by_source_key():
     assert out.schema["final_gross"] == pl.Int64
 
 
-def test_the_committed_final_totals_are_e_t_s_three_runs_before_2022():
+def test_the_committed_final_totals_are_e_t_s_four_runs():
     """Box Office Mojo's release summary for E.T. (Wayback capture of 13 Aug 2018) lists the three runs
-    with a lifetime gross of $435,110,554."""
+    before 2022 with a lifetime gross of $435,110,554; its release page for the 2022 re-release (Wayback
+    capture of 12 Sep 2025) gives $2,234,590."""
     from boffo_etl.manual import load_manual
     from conftest import REAL_REPO_ROOT
 
     rows = load_manual("release_final_totals.csv", REAL_REPO_ROOT / "data" / "manual")
     et = {r["source_key"]: r["final_gross_usd"] for r in rows if r["title_id"] == "tt0083866"}
-    assert et == {"et": 359_197_037, "et85": 40_607_502, "et20th": 35_306_015}
-    assert sum(et.values()) == 435_110_554
+    assert et == {"et": 359_197_037, "et85": 40_607_502, "et20th": 35_306_015, "rl2882765569": 2_234_590}
+    assert sum(et.values()) - et["rl2882765569"] == 435_110_554

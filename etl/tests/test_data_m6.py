@@ -30,6 +30,16 @@ and runs them before every deploy. Each expected fact cites where it comes from 
   (https://web.archive.org/web/20180813005344/https://www.boxofficemojo.com/movies/?page=releases&id=et.htm;
   data/manual/release_final_totals.csv). The weekend charts stop short of each run's end, so the
   rest counts on the weekend after each run's last chart (12 Jun 1983, 25 Aug 1985, 19 May 2002).
+  Its 2022 re-release ended at $2,234,590: Box Office Mojo's release page, Wayback capture of 12 Sep
+  2025, Release Date Aug 12, 2022 - Sep 1, 2022
+  (https://web.archive.org/web/20250912222200/https://www.boxofficemojo.com/release/rl2882765569/;
+  data/manual/release_final_totals.csv). So every run through 2022 adds up to $437,345,144.
+- Runs that went on after their last weekend chart end at the old site's yearly domestic charts'
+  totals, which the build reads itself (sources/finals.py): Aladdin at $217,350,219 on the 1992
+  chart, Wayback capture of 21 Sep 2019
+  (https://web.archive.org/web/20190921074720/https://www.boxofficemojo.com/yearly/chart/?yr=1992&p=.htm),
+  and Home Alone at $285,761,243 on the 1990 chart, Wayback capture of 24 Sep 2019
+  (https://web.archive.org/web/20190924020614/https://www.boxofficemojo.com/yearly/chart/?yr=1990&p=.htm).
 
 Before 1982 the all-time list is film rentals, from Variety's January all-time lists
 (data/manual/trade_alltime_lists.csv, each row linked to its scan; read Dec 2026):
@@ -54,6 +64,7 @@ from boffo_etl import paths, queries
 from test_data_m3 import _require
 
 STAR_WARS, ET, GWTW = "tt0076759", "tt0083866", "tt0031381"
+ALADDIN, HOME_ALONE = "tt0103639", "tt0099785"
 SNOW_WHITE, BAMBI = "tt0029583", "tt0034492"
 TITANIC, AVATAR, TFA = "tt0120338", "tt0499549", "tt2488496"
 ESTIMATES = {GWTW: 202_044_600, STAR_WARS: 178_119_600}  # Box Office Mojo, 22 Dec 2018
@@ -138,6 +149,23 @@ def test_e_t_s_total_before_its_2002_re_release_is_box_office_mojos(con):
     assert total_on(con, date(2022, 8, 11), ET) == 435_110_554  # every run through 2002
     finals = {r["release_date"]: r["final_gross"] for r in queries.film_releases(con, ET)}
     assert finals[date(1982, 6, 11)] == 359_197_037 and finals[date(1985, 7, 19)] == 40_607_502
+
+
+def test_e_t_s_2022_run_ends_at_box_office_mojos_final_total(con):
+    finals = {r["release_id"]: r["final_gross"] for r in queries.film_releases(con, ET)}
+    assert finals["bom:rl2882765569"] == 2_234_590
+    assert total_on(con, date(2022, 12, 31), ET) == 435_110_554 + 2_234_590 == 437_345_144
+
+
+@pytest.mark.parametrize("title_id, release_id, year, final", [
+    (ALADDIN, "legacy:aladdin", 1992, 217_350_219),
+    (HOME_ALONE, "legacy:homealone", 1990, 285_761_243),
+])
+def test_runs_past_their_last_chart_end_at_the_yearly_charts_totals(con, title_id, release_id, year, final):
+    [r] = [r for r in queries.film_releases(con, title_id) if r["release_id"].lower() == release_id]
+    assert r["final_gross"] == final and r["total_gross"] < final
+    assert r["final_source"].startswith(f"Box Office Mojo, {year} domestic grosses (yearly chart), Wayback Machine "
+                                        "capture of ")
 
 
 # --- before 1982: film rentals on Variety's all-time lists ------------------------------------

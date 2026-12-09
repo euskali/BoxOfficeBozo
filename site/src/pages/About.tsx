@@ -154,13 +154,12 @@ A: Re-issues, anniversary runs and special editions
    first list that has it.
 
 Q: Why is a film's total more than its last chart?
-A: Some runs kept playing after they left the
-   weekend chart. Where Box Office Mojo's release
-   summary gives a run's final total, we add the
-   rest on the weekend after its last chart, since
-   no source says when it came in. E.T.'s 1982 and
-   1985 runs are two. The film page says so under
-   its releases.
+A: Most runs kept playing after they left the
+   weekend chart. Box Office Mojo's yearly charts
+   and release pages give a run's final total, and
+   we add the rest on the weekend after its last
+   chart, since no source says when it came in.
+   The film page says so under its releases.
 
 Q: How are career totals worked out?
 A: A director's total adds up every film they

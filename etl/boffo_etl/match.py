@@ -56,6 +56,7 @@ from rapidfuzz import fuzz, process
 
 from . import paths
 from .manual import TT_RE, load_manual
+from .sources import finals as archived_finals
 from .sources.stat695 import split_title
 from .sources.wikidata import norm_bom_id
 
@@ -761,6 +762,10 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
         .alias("match_method"),
     )
     out_releases, unapplied = apply_final_totals(out_releases, finals)
+    # Then the final totals read from archived pages (the finals step), where no cited row gives one.
+    charted = snapshots.group_by("release_id").agg(pl.col("total_gross").max().alias("gross"),
+                                                   pl.col("weekend_end").max().alias("last"))
+    out_releases, archived = archived_finals.apply(out_releases, archived_finals.table(build_dir), charted)
     out_snapshots = snapshots.with_columns(
         pl.col("release_id").replace_strict({k: v.title_id for k, v in a.items()}, default=None,
                                             return_dtype=pl.String).alias("title_id"))
@@ -770,7 +775,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     titles = build_titles(final, a, films, baseline)
 
     report = _report(rels, result, len(films), wd_report)
-    report["final_totals"] = {"applied": len(finals) - len(unapplied), "unapplied": unapplied}
+    report["final_totals"] = {"applied": len(finals) - len(unapplied), "unapplied": unapplied, "archived": archived}
     build_dir.mkdir(parents=True, exist_ok=True)
     pl.DataFrame([{"release_id": k, "title_id": v.title_id, "wikidata_qid": v.qid, "match_method": v.method,
                    "score": v.score, "detail": v.detail} for k, v in sorted(a.items())],

@@ -44,6 +44,8 @@ def done(repo):
                                            "statuses": {"complete": 3, "partial": 1, "no_capture": 1}})
     _write(build, "daily_report.json", {"complete": True, "stopped": None, "first_unfetched": None,
                                         "statuses": {"ok": 3, "no_capture": 1, "no_data": 1}})
+    _write(build, "finals_report.json", {"complete": True, "stopped": None, "first_unfetched": None, "pages": [
+        {"page": "1982 p1", "status": "ok"}, {"page": "1980 p1", "status": "no_capture"}]})
     return build
 
 
@@ -138,3 +140,12 @@ def test_unread_daily_pages_are_unfinished(done):
     assert fetch_status.unfinished() == [
         "daily: 1202 releases not read yet for daily grosses {'not_fetched': 1200, 'error': 2}, first legacy:big "
         "(time budget)"]
+
+
+def test_unread_yearly_charts_are_unfinished(done):
+    _write(done, "finals_report.json", {"complete": False, "stopped": "time budget", "first_unfetched": "1990 p3",
+                                        "pages": [{"page": "1990 p2", "status": "ok"},
+                                                  {"page": "1990 p3", "status": "not_fetched"},
+                                                  {"page": "1991 p1", "status": "error"}]})
+    assert fetch_status.unfinished() == [
+        "finals: 2 yearly chart pages not read yet for final totals, first 1990 p3 (time budget)"]
