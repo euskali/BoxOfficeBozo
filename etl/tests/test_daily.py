@@ -373,7 +373,7 @@ def test_checks_flag_runs_that_start_early_and_days_under_two_releases(repo, cap
                  schema={"release_id": pl.String, "weekend_end": pl.Date, "weekend_gross": pl.Int64,
                          "total_gross": pl.Int64}).write_parquet(site / "snapshots.parquet")
     text = "\n".join(str(i) for i in checks.check_daily())
-    assert ("1 releases' daily runs start more than 14 days before their first weekend chart (another run's "
+    assert ("1 releases' daily runs start more than 14 days before the release opened (another run's "
             "days?), e.g. bom:a from 2016-12-16, first weekend 2017-01-08") in text
     assert ("1 films have days under two releases or more (2 days: one run read twice?), "
             "e.g. tt0000001 2016-12-16: bom:a legacy:a") in text

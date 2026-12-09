@@ -739,6 +739,20 @@ def test_daily_anomalies_are_flagged(repo, capsys):
     assert code == 1 and "1 (release_id, day) pairs appear more than once, e.g. legacy:a on 2002-05-03 x2" in out
 
 
+def test_daily_runs_that_start_weeks_before_the_release_opened_are_flagged(repo, capsys):
+    """A run's days may start weeks before its first weekend chart when that chart's week number says
+    it opened then (a limited or event opening); not when the chart is its first week."""
+    end = FRI + timedelta(days=30)  # Sunday 2 June 2002, four weeks after FRI's weekend
+    write_tables(repo, [snap(0, "e", 1, 100, weekend=10, end=end),  # week 1: it opened that weekend
+                        snap(4, "f", 2, 90, weekend=10, end=end)])  # week 5: back to FRI's weekend
+    write_daily(repo, [day_row("e", 0, 1, 10, 10), day_row("f", 0, 1, 10, 10)])
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("1 releases' daily runs start more than 14 days before the release opened (another run's days?), "
+            "e.g. legacy:e from 2002-05-03, first weekend 2002-06-02 (week 1)") in out
+    assert "legacy:f from" not in out
+
+
 def test_trade_lists_flags(repo, capsys):
     from boffo_etl.trade_lists import SCHEMA
 

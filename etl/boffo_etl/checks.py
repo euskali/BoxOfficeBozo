@@ -1105,7 +1105,7 @@ DAILY_REPORT = "daily_report.json"
 DAILY_COLUMNS = ("release_id", "day", "day_num", "gross", "theaters", "to_date", "rank", "is_estimate", "label",
                  "source", "capture_url")
 DAILY_WEEKEND_TOLERANCE = 0.03  # a weekend's days and its chart may differ this much (estimates, late actuals)
-DAILY_EARLY_DAYS = 14  # a run starting longer than this before its first weekend chart is flagged
+DAILY_EARLY_DAYS = 14  # a run starting longer than this before its release's opening is flagged
 
 
 def check_daily_report() -> list[Issue]:
@@ -1149,7 +1149,9 @@ def check_daily() -> list[Issue]:
     missing, day numbers that skip, runs that don't start on day 1 (the opening-day charts leave
     them out), grosses to date that go down, weekends whose days don't add up to the weekend
     chart's gross (Friday to the chart's last day, a holiday Monday included), runs that start
-    weeks before the release's first weekend chart, and a film's days under two releases."""
+    weeks before the release opened, and a film's days under two releases. A release opened on its
+    release date or on the weekend its first chart's week number counts back to (a limited or event
+    opening can chart weeks later, at week 3 or 7), whichever is earlier."""
     path = _site_table("daily")
     if path is None:
         return []
@@ -1205,6 +1207,10 @@ def check_daily() -> list[Issue]:
                             + _examples(down, lambda r: f"{r[0]} {r[1]}: {r[2]:,} -> {r[3]:,}")))
 
     checked = differ = 0
+    rels = _site_table("releases")
+    if rels is not None:
+        _view(con, "r", rels)
+    dated = rels is not None and "release_date" in [c[0] for c in con.execute("DESCRIBE r").fetchall()]
     snaps = _site_table("snapshots")
     if snaps is not None:
         _view(con, "s", snaps)
@@ -1228,18 +1234,29 @@ def check_daily() -> list[Issue]:
             issues.append(Issue("warning", name, 0, f"{differ} of {checked} weekends' days don't add up to the "
                                 f"weekend chart's gross (within {DAILY_WEEKEND_TOLERANCE:.0%}), "
                                 + _examples(off, lambda r: f"{r[0]} {r[1]}: days {r[3]:,}, chart {r[2]:,}")))
+        # The Friday of the release's first chart's weekend, less a week for each week before it.
+        numbered = "weeks" in [c[0] for c in con.execute("DESCRIBE s").fetchall()]
         early = rows(f"""
-            WITH f AS (SELECT release_id, min(weekend_end) AS first FROM s GROUP BY release_id)
-            SELECT d.release_id, min(d.day), any_value(f.first) FROM d JOIN f USING (release_id)
-            GROUP BY d.release_id HAVING min(d.day) < any_value(f.first) - INTERVAL {DAILY_EARLY_DAYS} DAY
+            WITH f AS (SELECT release_id, min(weekend_end) AS first,
+                              {"arg_min(weeks, weekend_end)" if numbered else "CAST(NULL AS INTEGER)"} AS weeks
+                       FROM s WHERE release_id IS NOT NULL GROUP BY release_id),
+            o AS (SELECT f.*, {"r.release_date" if dated else "CAST(NULL AS DATE)"} AS release_date,
+                         CAST(f.first - CAST((dayofweek(f.first) + 2) % 7 AS INTEGER)
+                              - 7 * greatest(coalesce(f.weeks, 1) - 1, 0) AS DATE) AS counted
+                  FROM f {"LEFT JOIN r USING (release_id)" if dated else ""})
+            SELECT d.release_id, min(d.day), any_value(o.first), any_value(o.weeks), any_value(o.release_date)
+            FROM d JOIN o USING (release_id)
+            GROUP BY d.release_id
+            HAVING min(d.day) < least(coalesce(any_value(o.release_date), any_value(o.counted)), any_value(o.counted))
+                                - INTERVAL {DAILY_EARLY_DAYS} DAY
             ORDER BY 1""")
         if early:
             issues.append(Issue("warning", name, 0, f"{len(early)} releases' daily runs start more than "
-                                f"{DAILY_EARLY_DAYS} days before their first weekend chart (another run's days?), "
-                                + _examples(early, lambda r: f"{r[0]} from {r[1]}, first weekend {r[2]}")))
-    rels = _site_table("releases")
+                                f"{DAILY_EARLY_DAYS} days before the release opened (another run's days?), "
+                                + _examples(early, lambda r: f"{r[0]} from {r[1]}, first weekend {r[2]}"
+                                            + (f" (week {r[3]})" if r[3] is not None else "")
+                                            + (f", released {r[4]}" if r[4] else ""))))
     if rels is not None:
-        _view(con, "r", rels)
         twice = rows("""
             SELECT r.title_id, d.day, string_agg(DISTINCT d.release_id, ' ' ORDER BY d.release_id)
             FROM d JOIN r USING (release_id) WHERE r.title_id IS NOT NULL
