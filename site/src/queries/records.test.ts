@@ -83,6 +83,7 @@ describe('record charts', () => {
       ['rec_wide', 1, -0.25],
       ['rec_big', 2, -0.6],
     ])
+    // rel_back's one chart (weekend 1,773) starts past $100M: it doesn't say when it got there
     expect(chart(run(records({ asOf: '2019-07-21', measure: 'nominal', chart: 'slowest', opt: '100' })))).toEqual([
       ['rec_wide', 1, 2],
       ['rec_big', 2, 1],

@@ -2,7 +2,7 @@
 -- film_records.sql): fictional films and numbers, never deployed. etl/tests/test_queries.py
 -- (duckdb) and src/queries/records.test.ts (DuckDB-WASM) both load it.
 --
--- Three releases:
+-- Four releases:
 --   big   "Test Record Big", R, opened Fri 2019-07-05 (archived charts):
 --           2019-07-07 wk 1  $150M in 4,000 theaters, total $150M
 --           2019-07-14 wk 2   $60M in 4,100,          total $250M
@@ -16,6 +16,9 @@
 --           1985-06-02 wk 2   $10M in 900, total $35M
 --         On 1985-06-02 another stat695 row (no title) has no count and no chart that settled it,
 --         so that weekend's counts aren't all known and the theater charts leave the weekend out.
+--   back  old's original release back for one weekend under its archived page (archived charts):
+--           2019-07-14 wk 1,773  $0.5M, no count, total $101M: a chart that starts past $100M
+--         says nothing of when the release got there, so it's on no milestone chart.
 -- Daily grosses (daily) for the two 2019 releases ($M; old opened before Box Office Mojo's dailies):
 --   big   Fri 07-05 60, Sat 50, Sun 40 (its $150M opening weekend), Mon 14, Tue 11, Wed 8, Thu 07-11 7
 --         (an opening week of $190M), Fri 07-12 20, Sat 22, Sun 07-14 18 (day 10, $250M to date; an estimate)
@@ -35,7 +38,7 @@
 --   second_drop    wide -25%, big -60%, on all three scales (both opened in 3,000+); old has none
 --                  (its opening is a four-day chart)
 --   fastest $100M  big 1 weekend, wide 2; $150M and $200M big 1 and 2 weekends; $250M big 2; $300M big 3
---   slowest $100M  wide 2, big 1
+--   slowest $100M  wide 2, big 1 (not back's 1,773: its one chart starts past $100M)
 --   opening_day    big $60M (CPI dollars 24M, 6M tickets), wide $16M [July: both; rated R: big]
 --   opening_week   big $190M (dated 07-11); wide has five days, so none
 --   single_day     big 60, 50, 40, 22, 20, 18, wide 16, big 14 and wide 14 (tied 8th), big 11,
@@ -66,7 +69,9 @@ INSERT INTO releases VALUES
     ('rel_wide', 'rec_wide', NULL, DATE '2019-07-12', 'Test Record Wide', NULL,
      DATE '2019-07-14', DATE '2019-07-21', 2, false, 'bom_weekend', 'release_page'),
     ('rel_old', 'rec_old', NULL, DATE '1985-05-24', 'Test Record Old', NULL,
-     DATE '1985-05-27', DATE '1985-06-02', 2, false, 'stat695', 'p1237');
+     DATE '1985-05-27', DATE '1985-06-02', 2, false, 'stat695', 'p1237'),
+    ('rel_back', 'rec_old', NULL, DATE '1985-05-24', 'Test Record Old', NULL,
+     DATE '2019-07-14', DATE '2019-07-14', 1, false, 'bom_weekend', 'release_page');
 
 CREATE TABLE snapshots (weekend_end DATE, release_id VARCHAR, title_id VARCHAR, rank INTEGER,
                         weekend_gross BIGINT, theaters INTEGER, total_gross BIGINT, weeks INTEGER,
@@ -80,6 +85,7 @@ INSERT INTO snapshots VALUES
     (DATE '2019-07-07', 'rel_big', 'rec_big', 1, 150000000, 4000, 150000000, 1, 'wayback', NULL, false, NULL),
     (DATE '2019-07-14', 'rel_big', 'rec_big', 1, 60000000, 4100, 250000000, 2, 'wayback', NULL, false, NULL),
     (DATE '2019-07-14', 'rel_wide', 'rec_wide', 2, 40000000, 4200, 40000000, 1, 'wayback', NULL, false, NULL),
+    (DATE '2019-07-14', 'rel_back', 'rec_old', 3, 500000, NULL, 101000000, 1773, 'wayback', NULL, false, NULL),
     (DATE '2019-07-21', 'rel_big', 'rec_big', 1, 30000000, 3900, 300000000, 3, 'wayback', NULL, false, NULL),
     (DATE '2019-07-21', 'rel_wide', 'rec_wide', 2, 30000000, 4300, 100000000, 2, 'wayback', NULL, true, NULL);
 
