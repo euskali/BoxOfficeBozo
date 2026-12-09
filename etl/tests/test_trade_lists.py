@@ -191,11 +191,11 @@ def test_linked_titles_are_one_film_when_only_one_way_is_matched_or_neither():
     assert linked([row("Nothing Like It", 1950), row("Seven Brides for 7 Bros.", 1954)],
                   [link("Seven Brides for 7 Bros.", 1954, "Nothing Like It", 1950)]) == [
         ("Nothing Like It", "tt0000001", "same_as", "Q1"),
-        ("Seven Brides for 7 Bros.", "tt0000001", "title_year", "Q1"),
+        ("Seven Brides for 7 Bros.", "tt0000001", "same_as", "Q1"),  # printed the linked way
     ]
     assert linked([row("Nothin Like This", 1951), row("Nothing Like It", 1950)],
                   [link("Nothin Like This", 1951, "Nothing Like It", 1950)]) == [
-        ("Nothin Like This", None, "unmatched", "it like nothing"),
+        ("Nothin Like This", None, "same_as", "it like nothing"),
         ("Nothing Like It", None, "unmatched", "it like nothing"),
     ]
 

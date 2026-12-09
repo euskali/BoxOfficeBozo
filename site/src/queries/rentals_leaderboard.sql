@@ -18,10 +18,12 @@
 -- is the same film from list to list by film_key. list_date, publication and list_title say
 -- which list its figure is from; list_rank is its rank there (NULL for a film typed in from
 -- below the top). title_id, title and year are its page's here when it has one, else as last
--- printed. all_time_rank ranks every film with a figure on the date; rank ranks the rows that
+-- printed, leaving out the printings data/manual/trade_list_titles.csv links to another way the
+-- lists print the film (match_method 'same_as': the 1980 list's "Airport (1979)" is Airport 1975)
+-- unless it has no other. all_time_rank ranks every film with a figure on the date; rank ranks the rows that
 -- pass the filters, and matching counts them. Ties share a rank, then sort by title.
 WITH listed AS (
-    SELECT film_key, list_date, amount_usd, title, year, title_id, rank, publication, list_title
+    SELECT film_key, list_date, amount_usd, title, year, title_id, rank, publication, list_title, match_method
     FROM trade_lists
     WHERE is_rental AND amount_usd IS NOT NULL AND film_key IS NOT NULL
     -- A film printed twice on one list (Variety's 1980 list has Annie Hall at $18,093,000 and
@@ -32,8 +34,12 @@ WITH listed AS (
 latest AS (
     SELECT film_key, max(list_date) AS list_date,
            arg_max_null(amount_usd, list_date) AS amount_usd,
-           arg_max_null(title, list_date) AS printed_title,
-           arg_max_null(year, list_date) AS printed_year,
+           CASE WHEN count(*) FILTER (WHERE match_method IS DISTINCT FROM 'same_as') > 0
+                THEN arg_max_null(title, list_date) FILTER (WHERE match_method IS DISTINCT FROM 'same_as')
+                ELSE arg_max_null(title, list_date) END AS printed_title,
+           CASE WHEN count(*) FILTER (WHERE match_method IS DISTINCT FROM 'same_as') > 0
+                THEN arg_max_null(year, list_date) FILTER (WHERE match_method IS DISTINCT FROM 'same_as')
+                ELSE arg_max_null(year, list_date) END AS printed_year,
            arg_max_null(rank, list_date) AS list_rank,
            arg_max_null(publication, list_date) AS publication,
            arg_max_null(list_title, list_date) AS list_title,
@@ -63,7 +69,10 @@ previous AS (
     SELECT p.film_key, RANK() OVER (ORDER BY p.amount_usd DESC) AS prev_rank
     FROM (
         SELECT film_key, arg_max_null(amount_usd, list_date) AS amount_usd,
-               arg_max_null(year, list_date) AS printed_year, max(title_id) AS matched_id
+               CASE WHEN count(*) FILTER (WHERE match_method IS DISTINCT FROM 'same_as') > 0
+                    THEN arg_max_null(year, list_date) FILTER (WHERE match_method IS DISTINCT FROM 'same_as')
+                    ELSE arg_max_null(year, list_date) END AS printed_year,
+               max(title_id) AS matched_id
         FROM listed
         WHERE CAST($7 AS DATE) IS NOT NULL AND list_date <= CAST($7 AS DATE)
         GROUP BY film_key

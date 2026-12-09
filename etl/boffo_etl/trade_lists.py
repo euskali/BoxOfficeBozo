@@ -39,7 +39,9 @@ stays unmatched too: nothing is guessed (but see ``same_as`` below).
    Gigi), a short form ("Touch of Mink"), a wrong year (Paleface, 1945). The rows printed both
    ways take the film the rows printed the other way are matched to (else the one film the linked
    rows are matched to), and when neither is matched they still count as one film, by the other
-   way's words. Without it the film would be ranked twice before 1982.
+   way's words. Without it the film would be ranked twice before 1982. The rows printed the
+   linked way are all ``same_as``, matched or not, so the leaderboard names the film the other
+   way (rentals_leaderboard.sql).
 
 ``film_key`` says which rows are one film from list to list: the matched Wikidata film, else
 the matched page here, else the printed title's ``word_key`` ("Lady and Tramp" and "The Lady
@@ -96,8 +98,8 @@ METHODS = {
     "fuzzy": f"a near-identical title (ratio >= {FUZZY_MIN}), same numbers, published near the printed year",
     "same_title": "no film near the printed year, but the same words as the titles of rows matched to one film "
                   "on other lists",
-    "same_as": "a title printed another way on other lists (data/manual/trade_list_titles.csv): the film of "
-               "the rows printed that way",
+    "same_as": "a title printed another way on other lists (data/manual/trade_list_titles.csv): one film with "
+               "the rows printed that way, and theirs when they're matched",
     "unmatched": "no film found, or a tie between films",
 }
 
@@ -267,9 +269,10 @@ def _same_as(rows: list[dict], links: list[dict]) -> None:
     """Rows printed one way that trade_list_titles.csv links to another way the lists print the
     film: every row printed either way takes the film the rows printed the other way are matched
     to, else the one film the linked rows are matched to, and keys by the other way's words when
-    none is. Rows that already have that film keep their method; a row moved to it, ``same_as``.
-    When the other way is unmatched and the linked rows are matched to two films, they're left as
-    they are (and the report lists them)."""
+    none is. Every row printed the linked way is ``same_as`` (matched or not, so the site can name
+    the film the other way), and so is a row printed the other way that takes the linked rows'
+    film. When the other way is unmatched and the linked rows are matched to two films, they're
+    left as they are (and the report lists them)."""
     by_form: dict[tuple, list[dict]] = defaultdict(list)
     for r in rows:
         by_form[_form(r)].append(r)
@@ -286,8 +289,11 @@ def _same_as(rows: list[dict], links: list[dict]) -> None:
             r["key_title"] = target[1]
             if len(films) > 1 and lead is None:
                 r["link_conflict"] = True
-            elif lead is not None and r["title_id"] != lead["title_id"]:
+                continue
+            if lead is not None and r["title_id"] != lead["title_id"]:
                 r.update(title_id=lead["title_id"], wikidata_qid=lead["wikidata_qid"], match_method="same_as")
+            if _form(r) != target:
+                r["match_method"] = "same_as"
 
 
 def _same_title(rows: list[dict], films: dict[str, Film]) -> None:

@@ -717,6 +717,7 @@ def test_rental_queries_count_a_film_printed_twice_on_a_list_once():
               "('Test Weekly', DATE '1980-01-09', 'Champs', 1, 'Test Film A', 1970, 100, true, 'test_a', 'test_a'), "
               "('Test Weekly', DATE '1980-01-09', 'Champs', 2, 'Test Film B', 1971, 90, true, 'test_b', 'test_b'), "
               "('Test Weekly', DATE '1980-01-09', 'Champs', 3, 'Test Film C', 1972, 80, true, 'test_c', 'test_c')")
+    c.execute("ALTER TABLE trade_lists ADD COLUMN match_method VARCHAR")
     board = queries.rentals_leaderboard(c, "1980-06-01", compare_to="1979-06-01")
     assert [(r["rank"], r["film_key"], r["amount_usd"], r["list_rank"], r["prev_rank"], r["matching"])
             for r in board] == [(1, "test_a", 100, 1, None, 3), (2, "test_b", 90, 2, 1, 3),
@@ -727,6 +728,29 @@ def test_rental_queries_count_a_film_printed_twice_on_a_list_once():
     timeline = queries.film_rental_timeline(c, "test_b")
     assert [(str(r["as_of"]), r["rank"], r["value"]) for r in timeline] == [
         ("1979-01-03", 1, 50), ("1980-01-09", 2, 90)]
+    c.close()
+
+
+def test_rentals_leaderboard_names_a_film_by_its_printings_not_linked_to_another():
+    # Variety's 1980 list prints Airport 1975 as "Airport (1979)" (trade_list_titles.csv links it):
+    # a film with no page here is named as last printed, leaving out such printings unless it has
+    # no other
+    c = duckdb.connect()
+    c.execute("CREATE TABLE titles (title_id VARCHAR, title VARCHAR, year INTEGER)")
+    c.execute("CREATE TABLE trade_lists (publication VARCHAR, list_date DATE, list_title VARCHAR, rank INTEGER, "
+              "title VARCHAR, year INTEGER, amount_usd BIGINT, is_rental BOOLEAN, title_id VARCHAR, "
+              "film_key VARCHAR, match_method VARCHAR)")
+    c.execute("INSERT INTO trade_lists VALUES "
+              "('Test Weekly', DATE '1979-01-03', 'Champs', 1, 'Test Film 1975', 1974, 50, true, NULL, 'Q1', "
+              "'title_year'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 1, 'Test Film', 1979, 50, true, NULL, 'Q1', 'same_as'), "
+              "('Test Weekly', DATE '1980-01-09', 'Champs', 2, 'Test Fim', 1950, 40, true, NULL, 'film test', "
+              "'same_as')")
+    board = queries.rentals_leaderboard(c, "1980-06-01", from_year=1960)
+    assert [(r["film_key"], r["title"], r["year"], str(r["list_date"])) for r in board] == [
+        ("Q1", "Test Film 1975", 1974, "1980-01-09")]
+    assert [(r["title"], r["year"]) for r in queries.rentals_leaderboard(c, "1980-06-01")] == [
+        ("Test Film 1975", 1974), ("Test Fim", 1950)]
     c.close()
 
 
