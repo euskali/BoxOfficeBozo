@@ -54,7 +54,10 @@ Q: Why do I log in with Discord?
 A: The site is open to the members of one Discord
    server. Logging in asks Discord one thing: whether
    you're in that server. The site stores nothing
-   about you.
+   about you. Cloudflare, which hosts it, keeps its
+   usual traffic records (your IP address, browser
+   and the pages you load), and the site's owner can
+   see about a week of them.
 
 Q: What does "domestic" mean?
 A: The United States and Canada together, as the
