@@ -103,11 +103,11 @@ export default function Leaderboard() {
           <pre className="notes">{`DATA NOTES
 ==========
 * Before 1982: Variety's January all-time lists,
-  1949 to 1980. Only the top of most lists is
-  typed in (all of 1955's), plus the Disney
-  classics further down, so below the top some
-  films are missing and some figures are from an
-  older list.
+  1949 to 1980, each typed in whole down to
+  $4,000,000 in rentals. A film missing from a
+  list, or whose figure there is too faint to
+  read (some of 1950's), keeps its figure from
+  an older list.
 * A film's figure goes up on the date of the
   first list that shows its re-issue money, and
   down when a list prints a lower one.
