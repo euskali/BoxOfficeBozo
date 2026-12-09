@@ -26,13 +26,20 @@ after count: Variety's year is usually the year of general release, which can be
 after the premiere (Duel in the Sun, 1946 premiere, printed as 1947). Of several films, the one
 with the most Wikidata sitelinks wins (these were the biggest hits of their day); a tie stays
 ``unmatched``. A row whose printed year is far from the film's (The Paleface, printed as 1945)
-stays unmatched too: the notes say so, and nothing is guessed.
+stays unmatched too: nothing is guessed (but see ``same_as`` below).
 
 4. ``same_title``: a row the three tiers leave unmatched whose printed title has the same words
    (``word_key``: in any order, give or take "in", "of", "and") as rows on other lists that are
    matched, all to one film, published no later than ``YEARS_AFTER`` after this row's printed
    year. Some lists print a re-issue's year instead of the film's (Bambi, 1942, as 1949) or no
    year at all, and one turns a title around ("80 Days Around the World", 1958).
+
+5. ``same_as``: a title ``data/manual/trade_list_titles.csv`` says is the same film as a title
+   other lists print, each row citing a list that prints it the other way: a misprint ("Gig" for
+   Gigi), a short form ("Touch of Mink"), a wrong year (Paleface, 1945). The rows printed both
+   ways take the film the rows printed the other way are matched to (else the one film the linked
+   rows are matched to), and when neither is matched they still count as one film, by the other
+   way's words. Without it the film would be ranked twice before 1982.
 
 ``film_key`` says which rows are one film from list to list: the matched Wikidata film, else
 the matched page here, else the printed title's ``word_key`` ("Lady and Tramp" and "The Lady
@@ -58,6 +65,7 @@ from . import match, paths
 from .manual import load_manual
 
 CSV = "trade_alltime_lists.csv"
+LINKS = "trade_list_titles.csv"
 REPORT = "trade_lists_report.json"
 FUZZY_MIN = 90
 YEARS_BEFORE = 2
@@ -88,6 +96,8 @@ METHODS = {
     "fuzzy": f"a near-identical title (ratio >= {FUZZY_MIN}), same numbers, published near the printed year",
     "same_title": "no film near the printed year, but the same words as the titles of rows matched to one film "
                   "on other lists",
+    "same_as": "a title printed another way on other lists (data/manual/trade_list_titles.csv): the film of "
+               "the rows printed that way",
     "unmatched": "no film found, or a tie between films",
 }
 
@@ -221,7 +231,8 @@ def match_row(row: dict, index: Index) -> tuple[Film | None, str]:
     return None, "unmatched"
 
 
-def match_rows(rows: list[dict], films: pl.DataFrame | None, titles: pl.DataFrame) -> list[dict]:
+def match_rows(rows: list[dict], films: pl.DataFrame | None, titles: pl.DataFrame,
+               links: list[dict] = ()) -> list[dict]:
     loaded = load_films(films, titles)
     index = Index(loaded)
     out = []
@@ -230,9 +241,53 @@ def match_rows(rows: list[dict], films: pl.DataFrame | None, titles: pl.DataFram
         out.append({**r, "title_id": film.title_id if film else None,
                     "wikidata_qid": film.qid if film else None, "match_method": method})
     _same_title(out, {f.title_id: f for f in loaded})
+    _same_as(out, links)
     for r in out:
-        r["film_key"] = r["wikidata_qid"] or r["title_id"] or word_key(r["title"]) or None
+        r["film_key"] = r["wikidata_qid"] or r["title_id"] or word_key(r.get("key_title") or r["title"]) or None
     return out
+
+
+def _form(r: dict) -> tuple:
+    """A title as printed: the paper, the title and the year."""
+    return r["publication"], r["title"], r["year"]
+
+
+def _target(link: dict) -> tuple:
+    return link["publication"], link["same_as_title"], link["same_as_year"]
+
+
+def missing_links(rows: list[dict], links: list[dict]) -> list[str]:
+    """The links (trade_list_titles.csv) naming a title no list prints, either way."""
+    printed = {_form(r) for r in rows}
+    return [f"{p} {t} ({y})" for link in links for p, t, y in (_form(link), _target(link))
+            if (p, t, y) not in printed]
+
+
+def _same_as(rows: list[dict], links: list[dict]) -> None:
+    """Rows printed one way that trade_list_titles.csv links to another way the lists print the
+    film: every row printed either way takes the film the rows printed the other way are matched
+    to, else the one film the linked rows are matched to, and keys by the other way's words when
+    none is. Rows that already have that film keep their method; a row moved to it, ``same_as``.
+    When the other way is unmatched and the linked rows are matched to two films, they're left as
+    they are (and the report lists them)."""
+    by_form: dict[tuple, list[dict]] = defaultdict(list)
+    for r in rows:
+        by_form[_form(r)].append(r)
+    groups: dict[tuple, list[tuple]] = defaultdict(list)
+    for link in links:
+        groups[_target(link)].append(_form(link))
+    for target, forms in groups.items():
+        members = [r for f in (target, *forms) for r in by_form.get(f, [])]
+        films = {r["title_id"]: r for r in members if r["title_id"]}
+        lead = next((r for r in by_form.get(target, []) if r["title_id"]), None)
+        if lead is None and len(films) == 1:
+            lead = next(iter(films.values()))
+        for r in members:
+            r["key_title"] = target[1]
+            if len(films) > 1 and lead is None:
+                r["link_conflict"] = True
+            elif lead is not None and r["title_id"] != lead["title_id"]:
+                r.update(title_id=lead["title_id"], wikidata_qid=lead["wikidata_qid"], match_method="same_as")
 
 
 def _same_title(rows: list[dict], films: dict[str, Film]) -> None:
@@ -269,6 +324,9 @@ def _report(rows: list[dict], titles: pl.DataFrame, films_loaded: int) -> dict:
                       for r in unmatched],
         "matches": [f"{_place(r)} {r['title']} ({r['year']}) -> {r['title_id']} {r['wikidata_qid'] or ''} "
                     f"[{r['match_method']}]" for r in rows if r["title_id"]],
+        "linked": sorted({f"{r['title']} ({r['year']}) -> {r['film_key']}" for r in rows if r.get("key_title")}),
+        "link_conflicts": sorted({f"{r['title']} ({r['year']}) -> {r['title_id']}" for r in rows
+                                  if r.get("link_conflict")}),
     }
 
 
@@ -277,13 +335,17 @@ def run() -> list[Path]:
     has no rows: the site does without the table)."""
     site_dir, build_dir = paths.site_data(), paths.data_build()
     rows = load_manual(CSV)
+    links = load_manual(LINKS)
     if not rows:
         print(f"  trade_lists: {CSV} has no rows, nothing to publish")
         return []
     titles = pl.read_parquet(site_dir / "titles.parquet", columns=["title_id", "wikidata_qid", "title", "year"])
     films_path = build_dir / "wikidata_films.parquet"
     films = pl.read_parquet(films_path) if films_path.is_file() else None
-    matched = match_rows(rows, films, titles)
+    missing = missing_links(rows, links)
+    if missing:
+        raise ValueError(f"{LINKS} names titles no list prints: {'; '.join(missing)}")
+    matched = match_rows(rows, films, titles, links)
     out = site_dir / "trade_lists.parquet"
     pl.DataFrame([{k: r.get(k) for k in SCHEMA} for r in matched], schema=SCHEMA).write_parquet(out)
     report = _report(matched, titles, films.height if films is not None else 0)
@@ -291,6 +353,8 @@ def run() -> list[Path]:
     (build_dir / REPORT).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"  trade_lists: {report['rows']} rows in {len(report['lists'])} list(s), matched against "
           f"{report['wikidata_films']} Wikidata films; methods {report['match_methods']}; "
-          f"{report['on_the_site']} with a page on the site; unmatched: "
+          f"{report['on_the_site']} with a page on the site; {len(links)} titles linked to another way "
+          f"they're printed ({len(report['linked'])} printings, conflicts: "
+          f"{'; '.join(report['link_conflicts']) or 'none'}); unmatched: "
           f"{'; '.join(report['unmatched'][:40]) or 'none'}")
     return [out]

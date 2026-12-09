@@ -1338,7 +1338,8 @@ def check_studios_report() -> list[Issue]:
 def check_trade_lists() -> list[Issue]:
     """The all-time lists' rentals, which rank the films before 1982 (rentals_leaderboard.sql):
     rows matched to no film (keyed by their printed title, so the same film printed two ways
-    counts twice), a film on one list twice (unless its notes say the paper printed it twice:
+    counts twice unless data/manual/trade_list_titles.csv links the two), titles linked there
+    whose rows are matched to two films, a film on one list twice (unless its notes say the paper printed it twice:
     the site counts its bigger figure there), a figure lower than the film's on an earlier list
     (kept as printed, so its total steps down), and a film whose rentals beat its pre-1982
     baseline gross (rentals are a share of the gross, so one of the two is off)."""
@@ -1365,9 +1366,15 @@ def check_trade_lists() -> list[Issue]:
                         GROUP BY film_key, title ORDER BY 3 DESC, 1""")
     if unmatched:
         issues.append(Issue("warning", name, 0, f"{len(unmatched)} printed titles match no film, so they're "
-                            "ranked by the printed title (a film printed two ways counts twice before 1982), "
+                            "ranked by the printed title (a film printed two ways counts twice before 1982 "
+                            "unless data/manual/trade_list_titles.csv links them), "
                             "most lists first, " + _examples(unmatched, lambda x: f"{x[0]} ({x[1]}, {x[2]} lists)",
                                                               limit=20)))
+    report = paths.data_build() / "trade_lists_report.json"
+    conflicts = json.loads(report.read_text(encoding="utf-8")).get("link_conflicts", []) if report.is_file() else []
+    if conflicts:
+        issues.append(Issue("warning", name, 0, f"{len(conflicts)} titles linked in trade_list_titles.csv are matched "
+                            "to two films, so they still count apart: " + "; ".join(conflicts[:10])))
     twice = rows("""SELECT publication, list_date, film_key, string_agg(title, ' / ') FROM l
                     GROUP BY publication, list_date, list_title, film_key
                     HAVING count(*) > 1 AND NOT bool_and(coalesce(notes, '') LIKE 'Printed twice%')
