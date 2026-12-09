@@ -1105,6 +1105,7 @@ DAILY_REPORT = "daily_report.json"
 DAILY_COLUMNS = ("release_id", "day", "day_num", "gross", "theaters", "to_date", "rank", "is_estimate", "label",
                  "source", "capture_url")
 DAILY_WEEKEND_TOLERANCE = 0.03  # a weekend's days and its chart may differ this much (estimates, late actuals)
+DAILY_EARLY_DAYS = 14  # a run starting longer than this before its first weekend chart is flagged
 
 
 def check_daily_report() -> list[Issue]:
@@ -1117,12 +1118,19 @@ def check_daily_report() -> list[Issue]:
           f"captured before their run ended) {r['statuses']}; {r['cdx_queries']} CDX queries, "
           f"{r['requests']} requests in {r['minutes']} min")
     issues: list[Issue] = []
-    missing = {s: n for s, n in r["statuses"].items() if s in ("no_capture", "no_page", "no_data")}
+    missing = {s: n for s, n in r["statuses"].items() if s in ("no_capture", "no_page", "no_data", "other_run")}
     if missing:
         issues.append(Issue("warning", DAILY_REPORT, 0, f"{sum(missing.values())} releases of 2002 on have no "
                             f"archived daily figures {missing}, so the daily charts leave them out, "
                             + _examples(r["missing_examples"], lambda m: f"{m['title'] or m['release_id']} "
                                                                          f"({m['status']}, ${m['total_gross']:,})")))
+    if r.get("trimmed"):
+        issues.append(Issue("warning", DAILY_REPORT, 0, f"{r['trimmed']} releases' pages also list the days of "
+                            "another run of the film, left out (each release keeps the run that overlaps its "
+                            "weekend charts), "
+                            + _examples(r["trimmed_examples"], lambda m: f"{m['title'] or m['release_id']}: "
+                                        f"{m['days']} days from {m['first_left_out']} to {m['last_left_out']}, "
+                                        f"kept from {m['first_day']}")))
     if r["incomplete"]:
         issues.append(Issue("warning", DAILY_REPORT, 0, f"{r['incomplete']} releases' daily runs stop before their "
                             "last weekend (the newest page was captured mid-run), "
@@ -1139,8 +1147,9 @@ def check_daily_report() -> list[Issue]:
 def check_daily() -> list[Issue]:
     """The daily grosses (daily.parquet). Broken keys are errors. Flagged, not fixed: runs with days
     missing, day numbers that skip, runs that don't start on day 1 (the opening-day charts leave
-    them out), grosses to date that go down, and weekends whose days don't add up to the weekend
-    chart's gross (Friday to the chart's last day, a holiday Monday included)."""
+    them out), grosses to date that go down, weekends whose days don't add up to the weekend
+    chart's gross (Friday to the chart's last day, a holiday Monday included), runs that start
+    weeks before the release's first weekend chart, and a film's days under two releases."""
     path = _site_table("daily")
     if path is None:
         return []
@@ -1219,6 +1228,26 @@ def check_daily() -> list[Issue]:
             issues.append(Issue("warning", name, 0, f"{differ} of {checked} weekends' days don't add up to the "
                                 f"weekend chart's gross (within {DAILY_WEEKEND_TOLERANCE:.0%}), "
                                 + _examples(off, lambda r: f"{r[0]} {r[1]}: days {r[3]:,}, chart {r[2]:,}")))
+        early = rows(f"""
+            WITH f AS (SELECT release_id, min(weekend_end) AS first FROM s GROUP BY release_id)
+            SELECT d.release_id, min(d.day), any_value(f.first) FROM d JOIN f USING (release_id)
+            GROUP BY d.release_id HAVING min(d.day) < any_value(f.first) - INTERVAL {DAILY_EARLY_DAYS} DAY
+            ORDER BY 1""")
+        if early:
+            issues.append(Issue("warning", name, 0, f"{len(early)} releases' daily runs start more than "
+                                f"{DAILY_EARLY_DAYS} days before their first weekend chart (another run's days?), "
+                                + _examples(early, lambda r: f"{r[0]} from {r[1]}, first weekend {r[2]}")))
+    rels = _site_table("releases")
+    if rels is not None:
+        _view(con, "r", rels)
+        twice = rows("""
+            SELECT r.title_id, d.day, string_agg(DISTINCT d.release_id, ' ' ORDER BY d.release_id)
+            FROM d JOIN r USING (release_id) WHERE r.title_id IS NOT NULL
+            GROUP BY r.title_id, d.day HAVING count(DISTINCT d.release_id) > 1 ORDER BY 1, 2""")
+        if twice:
+            issues.append(Issue("warning", name, 0, f"{len({x[0] for x in twice})} films have days under two "
+                                f"releases or more ({len(twice)} days: one run read twice?), "
+                                + _examples(twice, lambda r: f"{r[0]} {r[1]}: {r[2]}")))
     print(f"daily: {n} days of {n_rel} releases from {first} to {last}; {checked} weekends with every day checked "
           f"against the weekend charts, {differ} differ by {DAILY_WEEKEND_TOLERANCE:.0%} or more")
     con.close()

@@ -96,3 +96,13 @@ def test_endgame_sets_new_single_day_and_friday_marks(con, statuses):
         assert (best["title_id"], best["weekend_end"], millions(best["value"])) == (ENDGAME, date(2019, 4, 26), 157.5), chart
         before = top(con, date(2019, 4, 25), chart, opt)
         assert before["value"] < best["value"], chart  # a new mark: bigger than any day before it
+
+
+def test_the_daily_charts_start_in_2002(con):
+    """The daily grosses are of releases that opened in 2002 or later (daily.DAILY_FROM), so every
+    daily chart is empty on the last day of 2001. An old release that charted again later (Shrek's
+    original release, on a weekend chart in Dec 2024) has a page listing its whole run from 2001:
+    only the days of its later run count."""
+    for chart, opt in (("opening_day", None), ("opening_week", None), ("single_day", None),
+                       ("day_of_week", "fri"), ("fastest_days", "100")):
+        assert queries.records(con, date(2001, 12, 31), "nominal", chart, opt, limit=5) == [], chart
