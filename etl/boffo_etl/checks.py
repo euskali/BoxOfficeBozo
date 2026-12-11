@@ -1210,7 +1210,8 @@ FIRST_RUNS_REPORT = "first_runs_report.json"
 def check_first_runs_report() -> list[Issue]:
     """The first_runs step: the title pages of pre-1982 films that came back to the charts, read for
     their first runs. Pages archived but never readable, first runs left out because the page's
-    original release isn't a US one before 1982, and pages not read yet."""
+    original release isn't a US one before 1982 or the film opened before the first ticket price, and
+    pages not read yet."""
     r = _report(FIRST_RUNS_REPORT)
     if r is None:
         return []
@@ -1231,6 +1232,12 @@ def check_first_runs_report() -> list[Issue]:
                             "Original Release figure that isn't a US run before 1982 (left out), "
                             + _examples(odd, lambda x: f"{x['title_id']} {x['title']}: ${x['domestic']:,} from "
                                                        f"{x['start']}, earliest {x['earliest']} ({x['earliest_market']})")))
+    early = r.get("before_ticket_prices") or []
+    if early:
+        issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{len(early)} first runs left out: the films opened "
+                            f"before {r['first_priced_year']}, the first year with an average ticket price, so "
+                            "their admissions can't be counted, "
+                            + _examples(early, lambda x: f"{x['title_id']} {x['title']} ({x['year']}): ${x['domestic']:,}")))
     left = sum(n for s, n in r["status"].items() if s in ("not_fetched", "error", "not_cached"))
     if left:
         issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{left} title pages not read yet for pre-1982 first "

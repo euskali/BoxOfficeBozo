@@ -14,7 +14,10 @@ readable) and takes the Original Release row's Domestic figure when:
 
 * the page's Earliest Release Date is a domestic one before 1982, so the original release is the
   film's first US run, not a later US premiere grouped with a release abroad; and
-* the row's rollout begins before 1982.
+* the row's rollout begins before 1982; and
+* the film opened in a year with an average ticket price (``data/manual/ticket_prices.csv``, from
+  1948): cume prices a baseline at the film's year, and with no ticket price it couldn't count the
+  film's admissions. An earlier film's figure is reported, not used.
 
 ``apply`` puts each figure on its title as a baseline (``pre1982_baseline_gross``, gross, not rentals,
 with ``baseline_source`` naming the page and capture), which cume counts from 1982-01-01 as it does the
@@ -41,6 +44,7 @@ import polars as pl
 
 from .. import archives, htmltables, paths
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
+from ..manual import load_manual
 
 TABLE = "first_runs.parquet"
 REPORT = "first_runs_report.json"
@@ -71,6 +75,7 @@ FOUND = "found"  # a figure for the first run: applied as a baseline
 NO_FIGURE = "no_figure"  # the Original Release row has no domestic gross
 NO_ORIGINAL = "no_original"  # the page has no Original Release row (or no By Release table)
 NOT_FIRST_US_RUN = "not_first_us_run"  # the page's earliest release, or the row's rollout, isn't a US one before 1982
+BEFORE_TICKET_PRICES = "before_ticket_prices"  # a figure, but the film opened before the first ticket price
 NO_CAPTURE = "no_capture"  # the title page was never archived
 UNREADABLE = "unreadable"  # archived, but no capture tried is the title page
 NOT_FETCHED = "not_fetched"  # out of time: the next pass reads it
@@ -239,6 +244,11 @@ def targets(titles: pl.DataFrame, releases: pl.DataFrame) -> list[tuple[str, str
     return [(tid, title) for tid, title in t.select("title_id", "title").iter_rows()]
 
 
+def first_priced_year() -> int | None:
+    """The first year with an average ticket price: cume can't count admissions before it."""
+    return min((int(r["year"]) for r in load_manual("ticket_prices.csv", paths.data_manual())), default=None)
+
+
 # --- the step ----------------------------------------------------------------------------------------
 
 def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: date | None = None,
@@ -253,6 +263,8 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
         return []
     titles, releases = pl.read_parquet(titles_path), pl.read_parquet(releases_path)
     films = targets(titles, releases)
+    first_priced = first_priced_year()
+    year = dict(zip(titles["title_id"].to_list(), titles["year"].to_list()))
     started = time.monotonic()
     own = started + OWN_MINUTES * 60
     deadline = own if deadline is None else min(own, deadline)
@@ -272,6 +284,8 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
         if res["status"] is None:
             doc = res["doc"]
             status, found = first_run(doc)
+            if status == FOUND and first_priced is not None and (year.get(tid) or 0) < first_priced:
+                status = BEFORE_TICKET_PRICES
             row.update(found, status=status, captured=res["captured"], capture_url=res["capture_url"],
                        earliest=date.fromisoformat(doc["earliest"]) if doc.get("earliest") else None,
                        earliest_market=doc.get("earliest_market"))
@@ -300,6 +314,10 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
             {"title_id": r["title_id"], "title": r["title"], "domestic": r["domestic"], "start": r["rollout_start"],
              "earliest": r["earliest"], "earliest_market": r["earliest_market"]}
             for r in table.filter(pl.col("status") == NOT_FIRST_US_RUN).head(EXAMPLES).iter_rows(named=True)],
+        "first_priced_year": first_priced,
+        "before_ticket_prices": [
+            {"title_id": r["title_id"], "title": r["title"], "year": year.get(r["title_id"]), "domestic": r["domestic"]}
+            for r in table.filter(pl.col("status") == BEFORE_TICKET_PRICES).iter_rows(named=True)],
         "unreadable_examples": [{"title_id": r["title_id"], "error": r["error"]}
                                 for r in table.filter(pl.col("status") == UNREADABLE).head(EXAMPLES).iter_rows(named=True)],
         "first_unfetched": next((r["title_id"] for r in rows if r["status"] in RETRY), None),
