@@ -434,6 +434,21 @@ describe('Day chart', () => {
     expect(screen.getByText(/still marked the day’s figure as an estimate/)).toBeInTheDocument()
   })
 
+  it('opens on the latest full day with no date, and says the days after it have fewer films', async () => {
+    renderWithAddress('/day')
+    expect((await addressWhen((_p, q) => q.get('date') === '2010-08-27')).path).toBe('/day')
+    expect(await screen.findByText(/This is the latest full day/, {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Aug 28 2010' })).toHaveAttribute('href', '/day?date=2010-08-28')
+    const table = screen.getByRole('table', { name: /Daily box office chart/ })
+    expect(bodyRows(table).map((r) => cells(r)[2])).toEqual(['Test Day Charlie Again', 'Test Day Delta'])
+  })
+
+  it('says a day after the latest full day has fewer films', async () => {
+    renderAt('/day?date=2010-08-28')
+    expect(await screen.findByText(/This day has fewer films so far/, {}, TIMEOUT)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Aug 27 2010' })).toHaveAttribute('href', '/day?date=2010-08-27')
+  })
+
   it('leaves the days off a weekend chart from before 2002', async () => {
     const old = renderAt('/weekend?date=1991-01-13')
     await screen.findByRole('table', { name: /Weekend box office chart/ }, TIMEOUT)

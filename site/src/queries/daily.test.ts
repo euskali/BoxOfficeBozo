@@ -90,6 +90,19 @@ describe('a day chart', () => {
   })
 })
 
+describe('the latest full day', () => {
+  it('opens on it with no date, and names it on every chart', () => {
+    const rows = run(dayChart({ onDate: null }))
+    expect(chart(rows)).toEqual([
+      [1, 'day_charlie', 5e5, null, null, null],
+      [2, 'day_delta', 2e5, null, null, null],
+    ])
+    expect(rows[0]).toMatchObject({ day: '2010-08-27', next_day: '2010-08-28', last_day: '2010-08-28', full_day: '2010-08-27' })
+    expect(run(dayChart({ onDate: '2026-01-01' }))).toMatchObject([{ day: '2010-08-28', full_day: '2010-08-27' }])
+    expect(run(dayChart({ onDate: '2003-05-02' }))[0]).toMatchObject({ full_day: '2010-08-27' })
+  })
+})
+
 describe("a film's day-by-day run", () => {
   it("lists every release's days, with the day before and a week before", () => {
     expect(run(filmDays({ titleId: 'day_charlie' })).map((r) => [r.day, r.label, r.day_num, r.gross, r.yd_gross, r.lw_gross, r.to_date])).toEqual([

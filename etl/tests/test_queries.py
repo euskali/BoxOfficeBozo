@@ -1229,6 +1229,18 @@ def test_day_chart_snaps_to_a_day_with_figures(dcon):
         date(2010, 8, 28), "Test Day Charlie", "Test Day Charlie Again", "2010 Re-release", 500_000, None)
 
 
+def test_day_chart_opens_on_the_latest_full_day(dcon):
+    # the fixture's last day has one film after two: no date opens on the day before it
+    rows = queries.day_chart(dcon, None)
+    assert day_rows(rows) == [(1, "day_charlie", 500_000, None, None, None), (2, "day_delta", 200_000, None, None, None)]
+    assert {(r["day"], r["next_day"], r["last_day"], r["full_day"]) for r in rows} == {
+        (date(2010, 8, 27), date(2010, 8, 28), date(2010, 8, 28), date(2010, 8, 27))}
+    # a date still snaps to the latest day before it, thin or not, and every chart names the full day
+    [last] = queries.day_chart(dcon, "2026-01-01")
+    assert (last["day"], last["full_day"]) == (date(2010, 8, 28), date(2010, 8, 27))
+    assert {r["full_day"] for r in queries.day_chart(dcon, "2003-05-02")} == {date(2010, 8, 27)}
+
+
 def test_day_chart_is_empty_without_daily_grosses(con):
     assert queries.day_chart(con, "2003-05-02") == []
 
