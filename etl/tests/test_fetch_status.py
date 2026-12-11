@@ -46,6 +46,8 @@ def done(repo):
                                         "statuses": {"ok": 3, "no_capture": 1, "no_data": 1}})
     _write(build, "finals_report.json", {"complete": True, "stopped": None, "first_unfetched": None, "pages": [
         {"page": "1982 p1", "status": "ok"}, {"page": "1980 p1", "status": "no_capture"}]})
+    _write(build, "first_runs_report.json", {"complete": True, "stopped": None, "first_unfetched": None,
+                                             "status": {"found": 2, "no_figure": 3, "no_capture": 1}})
     return build
 
 

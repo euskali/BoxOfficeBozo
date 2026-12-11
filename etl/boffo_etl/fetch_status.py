@@ -22,6 +22,8 @@ anything is left that another pass could fetch:
   never archived don't count);
 * releases whose daily grosses (archived release pages and old Daily tabs) weren't read yet, or
   whose fetch failed (pages never archived, and pages captured before a run ended, don't count);
+* title pages of pre-1982 films (for their first runs) not read yet, or whose fetch failed (pages
+  never archived don't count);
 * a missing report (the step didn't run).
 
 Archived release pages aren't on the list: they are fetched a batch per run by design, so
@@ -46,7 +48,7 @@ from .sources import bom_weekend
 WEEKENDS_CSV = "bom_weekend_weekends.csv"
 REPORTS = ("bom_weekend_report.json", "wikidata_report.json", "cpi_report.json", "credits_report.json",
            "blank_check_report.json", "tmdb_report.json", "worldwide_report.json", "distributors_report.json",
-           "theaters_report.json", "daily_report.json", "finals_report.json")
+           "theaters_report.json", "daily_report.json", "finals_report.json", "first_runs_report.json")
 # Weekend statuses that another run can still turn into a chart or an explained gap.
 UNFINISHED_WEEKENDS = (bom_weekend.PENDING, bom_weekend.ERROR, bom_weekend.UNCHECKED)
 
@@ -141,7 +143,16 @@ def unfinished(build_dir: Path | None = None) -> list[str]:
         left = [p["page"] for p in fi.get("pages", []) if p.get("status") in ("not_fetched", "error", "not_cached")]
         reasons.append(f"finals: {len(left)} yearly chart page{'' if len(left) == 1 else 's'} not read yet for final "
                        f"totals, first {fi.get('first_unfetched') or '?'} ({fi.get('stopped') or 'fetch errors'})"[:300])
-    return reasons
+    return reasons + _first_runs(build_dir)
+
+
+def _first_runs(build_dir: Path) -> list[str]:
+    fr = _report(build_dir, "first_runs_report.json")
+    if not fr or fr.get("complete", False):
+        return []
+    n = sum(v for s, v in fr.get("status", {}).items() if s in ("not_fetched", "error", "not_cached"))
+    return [f"first_runs: {n} title page{'' if n == 1 else 's'} not read yet for pre-1982 first runs, first "
+            f"{fr.get('first_unfetched') or '?'} ({fr.get('stopped') or 'fetch errors'})"[:300]]
 
 
 def main(argv: list[str] | None = None) -> int:

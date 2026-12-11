@@ -857,3 +857,25 @@ def test_trade_lists_flags(repo, capsys):
                     "2 titles linked in trade_list_titles.csv are matched to two films, so they still count apart: "
                     "Big Film Again (1939) -> tt0000001; Old Picture (1939) -> tt0000009"):
         assert message in out, message
+
+
+def test_first_runs_report_lists_the_figures_and_what_was_left_out(repo, capsys):
+    build = repo / "data" / "build"
+    build.mkdir(parents=True)
+    (build / "first_runs_report.json").write_text(json.dumps({
+        "films": 4, "status": {"found": 1, "not_first_us_run": 1, "unreadable": 1, "not_fetched": 1},
+        "found": 1, "found_gross": 3_210_000, "requests": 6, "minutes": 0.5, "stopped": "time budget",
+        "first_unfetched": "tt0000009",
+        "found_examples": [{"title_id": "tt0000001", "title": "Test Wiretap", "domestic": 3_210_000, "start": "1974-04-05"}],
+        "not_first_us_run_examples": [{"title_id": "tt0000003", "title": "Test Import", "domestic": 410_000,
+                                       "start": "1960-03-04", "earliest": "2005-06-03", "earliest_market": "Domestic"}],
+        "unreadable_examples": [{"title_id": "tt0000007", "error": "20250101000000: not a title page"}],
+    }), encoding="utf-8")
+    code, out = run(capsys)
+    assert code == 0, out
+    assert "1 first runs found ($3,210,000), put on the films as baselines" in out
+    assert "biggest: Test Wiretap $3,210,000 (1974-04-05)" in out
+    assert ("1 title pages give an Original Release figure that isn't a US run before 1982 (left out), "
+            "e.g. tt0000003 Test Import: $410,000 from 1960-03-04, earliest 2005-06-03 (Domestic)") in out
+    assert "1 title pages are archived but no capture tried is the title page, e.g. tt0000007" in out
+    assert "1 title pages not read yet for pre-1982 first runs, first tt0000009 (time budget)" in out

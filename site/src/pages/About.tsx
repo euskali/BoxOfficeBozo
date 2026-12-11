@@ -130,6 +130,10 @@ A: A baseline is a film's domestic gross before 1982,
    there is one, else from its release year's average
    price. About 145 older films have one: the bigger
    pre-1982 hits on Box Office Mojo's all-time charts.
+   An older film that came back to our charts gets
+   one from the Original Release row of its archived
+   Box Office Mojo title page, when the page has a US
+   figure from before 1982.
 
 Q: What are the old all-time lists?
 A: Each January, Variety printed a list of the top
