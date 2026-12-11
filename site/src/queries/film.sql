@@ -11,6 +11,11 @@
 -- its first run: the last weekend of its earliest release that isn't a re-release, if that release
 -- began within a year of its release date (a run carried into 1982 counts; a re-issue charted
 -- decades later doesn't). studio_id is the studio its distributor counts toward (studios.parquet).
+-- later_runs_only says its totals leave out what it made before 1982, when our weekend charts
+-- begin: it opened before then, has no pre-1982 baseline, and none of its releases is its original
+-- one, dated within a year of its release date (a run carried into 1982, or a late run Box Office
+-- Mojo files under the original release, holds the earlier money; a re-issue carried in from 1981
+-- holds only its own). It is NULL for a film that never charted or has no date.
 -- No row when the title doesn't exist.
 WITH cume AS (
     SELECT title_id, min(as_of) AS first_as_of, max(as_of) AS last_as_of,
@@ -25,6 +30,7 @@ WITH cume AS (
 rel AS (
     SELECT title_id, count(*) AS releases, CAST(sum(weekends) AS BIGINT) AS weekends,
            min(first_weekend) AS first_weekend, max(last_weekend) AS last_weekend,
+           min(release_date) AS earliest_release,
            min(first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_first,
            arg_min(last_weekend, first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_last
     FROM releases
@@ -38,7 +44,13 @@ SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributo
        CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 10 DAY
             THEN r.original_first END AS opening_weekend,
        CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 1 YEAR
-            THEN r.original_last END AS first_run_end
+            THEN r.original_last END AS first_run_end,
+       CASE WHEN r.releases > 0
+            THEN coalesce(t.release_date, make_date(t.year, 1, 1)) < DATE '1982-01-01'
+                 AND t.pre1982_baseline_gross IS NULL
+                 AND NOT coalesce(r.earliest_release
+                                  <= coalesce(t.release_date, make_date(t.year, 12, 31)) + INTERVAL 1 YEAR, false)
+            END AS later_runs_only
 FROM titles AS t
 LEFT JOIN cume AS c USING (title_id)
 LEFT JOIN rel AS r USING (title_id)
