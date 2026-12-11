@@ -2,7 +2,7 @@
 -- film_days.sql): fictional films and numbers, never deployed. etl/tests/test_queries.py (duckdb)
 -- and src/queries/daily.test.ts (DuckDB-WASM) both load it.
 --
--- Four releases of three films ($M; theaters in brackets):
+-- Five releases of four films ($M; theaters in brackets):
 --   bravo    "Test Day Bravo", Nowhere Films (no studio row), opened Fri 2003-04-25:
 --              Fri 04-25 10 [3,000], Sat 12, Sun 8, Mon 2, Tue 2.5, Wed 2, Thu 05-01 1.5 (to date 38),
 --              Fri 05-02 5 [3,100], Sat 05-03 6 (to date 49), then no more
@@ -13,15 +13,21 @@
 --              Fri 05-02 5 [1,000] (tied with bravo), Sat 05-03 listed with no figure, Sun 05-04 1
 --   charlie's "2010 Re-release" (charted as "Test Day Charlie Again"):
 --              Fri 2010-08-27 0.5 [300], Sat 2010-08-28 0.6
+--   delta    "Test Day Delta", Fictional Pictures, opened Fri 2010-08-27: that day 0.2 [100], then no
+--              page saved since, so Sat 2010-08-28 is a thin day (one film, after two)
 --
 -- Expected day charts (rank, film, gross, last rank, gross the day before, gross a week before):
 --   2003-05-02  1 alpha 20 (-, -, -); 2 bravo 5 (1, 1.5, 10); 2 charlie 5 (-, -, -)
 --               prev day 05-01, next 05-03; first day 2003-04-25, last 2010-08-28
 --   2003-05-03  1 alpha 25 (1, 20, -); 2 bravo 6 (2, 5, 12): charlie's day has no figure
 --   2003-05-04  1 alpha 15 (1, 25, -, an estimate); 2 charlie 1 (-, -, -); holiday "Test Day Off"
+--   2010-08-27  1 charlie 0.5 (-, -, -); 2 delta 0.2 (-, -, -)
 --   2003-05-10  snaps back to 2003-05-04 (next day 2010-08-27); 1999-01-01 forward to 2003-04-25
 --               (bravo alone, no prev day); 2026-01-01 back to 2010-08-28 (charlie's re-release, its
 --               label, its charted title, yesterday's 0.5; no next day)
+-- Full days (day_chart's full_day): films a day 1 (Apr 25 to May 1), 3, 2, 2, then 2 and 1. Every
+--   day is full but 2010-08-28 (1 film, under two thirds of the 2 the day before), so full_day is
+--   2010-08-27 on every chart, and no date (NULL) opens on it (next day 2010-08-28, the last day).
 -- Expected runs (film_days): charlie 2003-05-02 (day 1, 5), 2003-05-04 (day 3, 1, nothing the day
 --   before), 2010-08-27 (day 1, 0.5, "2010 Re-release"), 2010-08-28 (day 2, 0.6, 0.5 the day before);
 --   bravo's nine days, 05-02 with 1.5 the day before and 10 a week before.
@@ -31,7 +37,8 @@ CREATE TABLE titles (title_id VARCHAR, wikidata_qid VARCHAR, title VARCHAR, year
 INSERT INTO titles VALUES
     ('day_alpha', NULL, 'Test Day Alpha', 2003, DATE '2003-05-02', 'Fictional Pictures', NULL, 'PG-13', NULL, NULL, NULL),
     ('day_bravo', NULL, 'Test Day Bravo', 2003, DATE '2003-04-25', 'Nowhere Films', NULL, 'R', NULL, NULL, NULL),
-    ('day_charlie', NULL, 'Test Day Charlie', 2003, DATE '2003-05-02', 'Fictional Pictures', NULL, 'PG', NULL, NULL, NULL);
+    ('day_charlie', NULL, 'Test Day Charlie', 2003, DATE '2003-05-02', 'Fictional Pictures', NULL, 'PG', NULL, NULL, NULL),
+    ('day_delta', NULL, 'Test Day Delta', 2010, DATE '2010-08-27', 'Fictional Pictures', NULL, 'R', NULL, NULL, NULL);
 
 CREATE TABLE releases (release_id VARCHAR, title_id VARCHAR, label VARCHAR, release_date DATE,
                        title VARCHAR, distributor VARCHAR, first_weekend DATE, last_weekend DATE,
@@ -44,7 +51,9 @@ INSERT INTO releases VALUES
     ('rel_day_charlie', 'day_charlie', NULL, DATE '2003-05-02', 'Test Day Charlie', 'Fictional Pictures',
      DATE '2003-05-04', DATE '2003-05-04', 1, false, 'bom_weekend', 'release_page'),
     ('rel_day_charlie2', 'day_charlie', '2010 Re-release', DATE '2010-08-27', 'Test Day Charlie Again',
-     'Fictional Pictures', DATE '2010-08-29', DATE '2010-08-29', 1, true, 'bom_weekend', 'release_page');
+     'Fictional Pictures', DATE '2010-08-29', DATE '2010-08-29', 1, true, 'bom_weekend', 'release_page'),
+    ('rel_day_delta', 'day_delta', NULL, DATE '2010-08-27', 'Test Day Delta', 'Fictional Pictures',
+     DATE '2010-08-29', DATE '2010-08-29', 1, false, 'bom_weekend', 'release_page');
 
 CREATE TABLE studios (distributor VARCHAR, studio_id VARCHAR, studio VARCHAR, source VARCHAR,
                       source_url VARCHAR);
@@ -70,4 +79,5 @@ INSERT INTO daily VALUES
     ('rel_day_charlie', DATE '2003-05-03', 2, NULL, 1000, NULL, NULL, NULL, NULL, 'old_daily', 'https://web.archive.org/web/1/example.invalid/charlie'),
     ('rel_day_charlie', DATE '2003-05-04', 3, 1000000, 1000, 7000000, 4, NULL, NULL, 'old_daily', 'https://web.archive.org/web/1/example.invalid/charlie'),
     ('rel_day_charlie2', DATE '2010-08-27', 1, 500000, 300, 500000, 12, false, NULL, 'release_page', 'https://web.archive.org/web/2/example.invalid/charlie2'),
-    ('rel_day_charlie2', DATE '2010-08-28', 2, 600000, 300, 1100000, 11, false, NULL, 'release_page', 'https://web.archive.org/web/2/example.invalid/charlie2');
+    ('rel_day_charlie2', DATE '2010-08-28', 2, 600000, 300, 1100000, 11, false, NULL, 'release_page', 'https://web.archive.org/web/2/example.invalid/charlie2'),
+    ('rel_day_delta', DATE '2010-08-27', 1, 200000, 100, 200000, 14, false, NULL, 'release_page', 'https://web.archive.org/web/2/example.invalid/delta');

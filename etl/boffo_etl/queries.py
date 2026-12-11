@@ -198,9 +198,9 @@ def weekend_chart(con, on_date: date | str) -> list[dict]:
     return run(con, "weekend_chart", [_day(on_date)])
 
 
-def day_chart(con, on_date: date | str) -> list[dict]:
-    """One day's chart from the daily grosses, biggest first (day_chart.sql)."""
-    return run(con, "day_chart", [_day(on_date)])
+def day_chart(con, on_date: date | str | None) -> list[dict]:
+    """One day's chart from the daily grosses, biggest first (day_chart.sql); None for the latest full day."""
+    return run(con, "day_chart", [_maybe_day(on_date)])
 
 
 def film_days(con, title_id: str) -> list[dict]:

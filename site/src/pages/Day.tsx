@@ -20,17 +20,21 @@ export default function Day() {
   const navigate = useNavigate()
   const dateId = useId()
   const asked = parseDay(params.get('date'))
-  const q = useQuery(dayChart({ onDate: asked ?? today() }))
+  // no date: the latest full day (day_chart.sql), not the thin days after it
+  const q = useQuery(dayChart({ onDate: asked }))
   const rows = q.rows
   const first = rows?.[0]
   const day = str(first?.day)
   const prev = str(first?.prev_day)
   const next = str(first?.next_day)
   const firstDay = str(first?.first_day)
+  const lastDay = str(first?.last_day)
+  const fullDay = str(first?.full_day)
+  const thinAfter = day && fullDay && lastDay && fullDay < lastDay && day >= fullDay
   const holiday = str(first?.holiday)
   const weekAgo = day ? addDays(day, -7) : null
   const sources = [...new Set((rows ?? []).map((r) => str(r.source)).filter((s): s is string => s !== null))]
-  // the address names the day shown (the latest, when no date was given), so it can be shared
+  // the address names the day shown (the latest full day, when no date was given), so it can be shared
   usePinned(day && !q.stale && day !== asked ? { date: day } : null)
 
   function go(e: FormEvent<HTMLFormElement>) {
@@ -104,6 +108,19 @@ export default function Day() {
             {holiday && <span className="font-normal"> ({holiday})</span>}
             {q.stale && <span className="font-normal"> (updating…)</span>}
           </h2>
+          {thinAfter &&
+            (day === fullDay ? (
+              <p className="text-small">
+                This is the latest full day. The days after it, up to{' '}
+                <Link to={`/day?date=${lastDay}`}>{shortDay(lastDay)}</Link>, have fewer films so far: most films&rsquo;
+                pages haven&rsquo;t been archived since.
+              </p>
+            ) : (
+              <p className="text-small">
+                This day has fewer films so far: most films&rsquo; pages haven&rsquo;t been archived since{' '}
+                <Link to={`/day?date=${fullDay}`}>{shortDay(fullDay)}</Link>, the latest full day.
+              </p>
+            ))}
           <TableBox label="Daily chart">
             <table className="grid-table w-full">
               <caption className="sr-only">Daily box office chart for {longDay(day)}</caption>

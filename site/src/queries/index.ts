@@ -381,13 +381,14 @@ export function weekendChart(o: { onDate: Day }): Query {
 
 /**
  * One day's chart from the daily grosses, biggest first (day_chart.sql): a day with no figures snaps
- * back to the latest one before it, a date before the first forward to the first.
+ * back to the latest one before it, a date before the first forward to the first. No date (null) is
+ * the latest full day: the days after it have fewer films until their pages are archived again.
  */
-export function dayChart(o: { onDate: Day }): Query {
+export function dayChart(o: { onDate: Day | null }): Query {
   return {
     name: 'day_chart',
     sql: dayChartSql,
-    params: [o.onDate],
+    params: [o.onDate ?? null],
     tables: ['daily', 'releases', 'titles', 'studios'],
   }
 }
