@@ -511,6 +511,28 @@ def check_titles() -> list[Issue]:
             issues.append(Issue("warning", name, 0, f"{len(late)} titles are dated more than a year after their "
                                 "first run here, " + _examples(late, lambda x: f"{x[0]} {x[1]} ({x[2]}): first "
                                                                 f"charted {x[3]}")))
+        # A film that opened before 1982 and came back to the charts counts only its runs since 1982,
+        # unless a baseline or its original release, dated within a year of the film (a run carried
+        # into 1982, or a late run filed under the original release), holds the earlier money. Its film page says so (film.sql's
+        # later_runs_only); a cited row in pre1982_baseline.csv adds what it made before. Most charted
+        # first, the ones worth looking up.
+        later_only = con.execute("""
+            WITH runs AS (
+                SELECT title_id, min(release_date) AS earliest, year(min(first_weekend)) AS back,
+                       sum(weekends) AS weekends
+                FROM r GROUP BY title_id
+            )
+            SELECT t.title_id, t.title, coalesce(year(t.release_date), t.year) AS opened, runs.back
+            FROM t JOIN runs USING (title_id)
+            WHERE t.pre1982_baseline_gross IS NULL
+              AND coalesce(t.release_date, make_date(t.year, 1, 1)) < DATE '1982-01-01'
+              AND NOT coalesce(runs.earliest <= coalesce(t.release_date, make_date(t.year, 12, 31)) + INTERVAL 1 YEAR,
+                               false)
+            ORDER BY runs.weekends DESC NULLS LAST, 1""").fetchall()
+        if later_only:
+            issues.append(Issue("warning", name, 0, f"{len(later_only)} films that opened before 1982 count only "
+                                "their runs since then (no baseline, and no original run carried in), "
+                                + _examples(later_only, lambda x: f"{x[0]} {x[1]} ({x[2]}): back in {x[3]}")))
     con.close()
     return issues
 

@@ -224,6 +224,39 @@ def test_title_dated_long_after_its_first_run_warns(repo, capsys):
             "e.g. bb_a Old Film Redux (2001): first charted 1990-01-07") in out
 
 
+
+def test_film_from_before_1982_counting_only_later_runs_warns(repo, capsys):
+    from boffo_etl.match import TITLE_SCHEMA
+
+    write_tables(repo, CLEAN)
+    site = repo / "site" / "public" / "data"
+    rel = {"source": "stat695", "group_source": "auto", "first_weekend": SUN}
+    pl.DataFrame([
+        # a 1971 film whose only run here is a 1990 re-issue
+        {"release_id": "legacy:a", "title_id": "bb_a", "source_key": "a", "is_rerelease": True,
+         "release_date": date(1990, 1, 5), **rel},
+        # a 1981 film whose run carried into the charts: its first chart has its earlier money
+        {"release_id": "legacy:b", "title_id": "bb_b", "source_key": "b", "is_rerelease": False,
+         "release_date": date(1981, 12, 4), **rel},
+        # a 1975 film with a baseline
+        {"release_id": "legacy:c", "title_id": "bb_c", "source_key": "c", "is_rerelease": True,
+         "release_date": date(1990, 1, 5), **rel},
+        # a 1950 film whose re-issue of December 1981 carried in: that holds only the re-issue's money
+        {"release_id": "legacy:d", "title_id": "bb_d", "source_key": "d", "is_rerelease": True,
+         "release_date": date(1981, 12, 18), **rel},
+    ], schema=RELEASE_SCHEMA).write_parquet(site / "releases.parquet")
+    pl.DataFrame([
+        {"title_id": "bb_a", "title": "Old Revival", "year": 1971, "release_date": date(1971, 7, 16)},
+        {"title_id": "bb_b", "title": "Carried In", "year": 1981, "release_date": date(1981, 12, 4)},
+        {"title_id": "bb_c", "title": "Old Hit", "year": 1975, "pre1982_baseline_gross": 1e8},
+        {"title_id": "bb_d", "title": "Old Reissue", "year": 1950, "release_date": date(1950, 2, 15)},
+    ], schema=TITLE_SCHEMA).write_parquet(site / "titles.parquet")
+    code, out = run(capsys)
+    assert code == 0, out
+    assert ("2 films that opened before 1982 count only their runs since then (no baseline, and no "
+            "original run carried in), e.g. bb_a Old Revival (1971): back in 1990; bb_d Old Reissue (1950): "
+            "back in 1990") in out
+
 def report(**kw) -> dict:
     base = {
         "source_rows": 10, "source_releases": 3, "documented_rows": 10, "documented_releases": 3,

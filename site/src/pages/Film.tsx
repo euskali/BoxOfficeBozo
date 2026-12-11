@@ -117,6 +117,7 @@ function Facts({
           {money(num(f.cume_nominal)!)}
           <BaselineMark baseline={f.baseline} rental={f.baseline_is_rental} />
           {str(f.last_as_of) && <span className="text-muted"> through {shortDay(str(f.last_as_of)!)}</span>}
+          {f.later_runs_only === true && <span className="text-muted">, its runs since 1982 only</span>}
         </>
       ),
     ],
@@ -213,6 +214,12 @@ function Facts({
           {num(f.pre1982_baseline_gross) !== null && <b>{money(num(f.pre1982_baseline_gross)!)}</b>}{' '}
           {f.baseline_is_rental === true ? 'in film rentals (not gross)' : 'in gross'} from before 1982, when our
           weekend charts begin. Source: {str(f.baseline_source) ?? 'see the data notes'}.
+        </p>
+      )}
+      {f.later_runs_only === true && (
+        <p className="text-small">
+          It opened in {str(f.release_date)?.slice(0, 4) ?? num(f.year)}, before our weekend charts begin in 1982. We
+          don&rsquo;t have a figure for what it made before then, so its total counts only its runs since 1982.
         </p>
       )}
     </>
