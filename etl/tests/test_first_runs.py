@@ -53,6 +53,7 @@ def published(site) -> None:
         {"title_id": "tt0000006", "title": "Test Carried In", "year": 1981, "release_date": date(1981, 12, 4)},
         {"title_id": "tt0000007", "title": "Test Broken Page", "year": 1968, "release_date": date(1968, 6, 1)},
         {"title_id": "tt0000008", "title": "Test New", "year": 1990, "release_date": date(1990, 1, 5)},
+        {"title_id": "tt0000009", "title": "Test Newsreel", "year": 1946, "release_date": date(1946, 3, 1)},
     ]
     releases = [
         {"release_id": "r1", "title_id": "tt0000001", "release_date": date(2022, 1, 14), "weekends": 9},
@@ -63,6 +64,7 @@ def published(site) -> None:
         {"release_id": "r6", "title_id": "tt0000006", "release_date": date(1981, 12, 4), "weekends": 12},
         {"release_id": "r7", "title_id": "tt0000007", "release_date": date(2018, 5, 4), "weekends": 1},
         {"release_id": "r8", "title_id": "tt0000008", "release_date": date(1990, 1, 5), "weekends": 3},
+        {"release_id": "r9", "title_id": "tt0000009", "release_date": date(2016, 3, 4), "weekends": 1},
     ]
     site.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(titles, schema=TITLE_SCHEMA).write_parquet(site / "titles.parquet")
@@ -73,12 +75,18 @@ def published(site) -> None:
 def setup(repo, monkeypatch):
     monkeypatch.setenv("BOFFO_FETCH", "1")
     published(paths.site_data())
+    (paths.data_manual() / "ticket_prices.csv").write_text(  # an invented row: only its year matters here
+        "year,avg_price_usd,source,source_url,notes\n1948,0.36,Test ticket price table,,\n", encoding="utf-8")
     fake = FakeArchive()
     url = fr.TITLE_URL.format
     fake.add_wayback(url(tt="tt0000001"), "20230101000000", WIRETAP.replace("3,210,000", "3,000,000"))  # older
     fake.add_wayback(url(tt="tt0000001"), "20260810000000", WIRETAP)
     fake.add_wayback(url(tt="tt0000002"), "20250515000000", GRAIL)
     fake.add_wayback(url(tt="tt0000003"), "20240301000000", IMPORT)
+    # A 1946 film with its first run's figure: before the first ticket price, so left out.
+    fake.add_wayback(url(tt="tt0000009"), "20240401000000", title_page("Test Newsreel", 1946, [
+        {"group": "Original Release", "rollout": "March 1, 1946-May 3, 2016", "dom": 900_000}],
+        earliest="March 1, 1946 (Domestic)"))
     # The newest capture is a redirect: the next one is read.
     fake.add_wayback(url(tt="tt0000007"), "20250101000000", REDIRECT)
     fake.add_wayback(url(tt="tt0000007"), "20240101000000", REDIRECT)
@@ -127,10 +135,10 @@ def test_run_reads_the_films_missing_their_first_runs_and_puts_the_figures_on_th
     assert fr.run(fetcher, today=TODAY, log=lambda *a: None) == [paths.site_data() / "titles.parquet"]
     rows = {r["title_id"]: r for r in pl.read_parquet(paths.data_build() / fr.TABLE).to_dicts()}
     # Only the films that opened before 1982 with no baseline and no original run carried in.
-    assert set(rows) == {"tt0000001", "tt0000002", "tt0000003", "tt0000004", "tt0000007"}
+    assert set(rows) == {"tt0000001", "tt0000002", "tt0000003", "tt0000004", "tt0000007", "tt0000009"}
     assert {t: r["status"] for t, r in rows.items()} == {
         "tt0000001": "found", "tt0000002": "no_figure", "tt0000003": "not_first_us_run",
-        "tt0000004": "no_capture", "tt0000007": "unreadable"}
+        "tt0000004": "no_capture", "tt0000007": "unreadable", "tt0000009": "before_ticket_prices"}
     wiretap = rows["tt0000001"]  # from the newest capture
     assert (wiretap["domestic"], wiretap["rollout_start"], wiretap["captured"]) == (3_210_000, date(1974, 4, 5),
                                                                                    date(2026, 8, 10))
@@ -142,11 +150,15 @@ def test_run_reads_the_films_missing_their_first_runs_and_puts_the_figures_on_th
         "Box Office Mojo, title page for Test Wiretap, its Original Release row (domestic), Wayback Machine capture "
         "of 10 Aug 2026 (https://web.archive.org/web/20260810000000/https://www.boxofficemojo.com/title/tt0000001/)")
     assert titles["tt0000005"]["baseline_source"] == "A cited row"  # a cited baseline is left alone
-    assert all(titles[t]["pre1982_baseline_gross"] is None for t in ("tt0000002", "tt0000003", "tt0000004"))
+    assert all(titles[t]["pre1982_baseline_gross"] is None
+               for t in ("tt0000002", "tt0000003", "tt0000004", "tt0000009"))
 
     report = json.loads((paths.data_build() / fr.REPORT).read_text())
-    assert (report["films"], report["found"], report["found_gross"], report["complete"]) == (5, 1, 3_210_000, True)
-    assert report["status"] == {"found": 1, "no_figure": 1, "not_first_us_run": 1, "no_capture": 1, "unreadable": 1}
+    assert (report["films"], report["found"], report["found_gross"], report["complete"]) == (6, 1, 3_210_000, True)
+    assert report["status"] == {"found": 1, "no_figure": 1, "not_first_us_run": 1, "no_capture": 1, "unreadable": 1,
+                                "before_ticket_prices": 1}
+    assert report["before_ticket_prices"] == [
+        {"title_id": "tt0000009", "title": "Test Newsreel", "year": 1946, "domestic": 900_000}]
     assert [x["title_id"] for x in report["not_first_us_run_examples"]] == ["tt0000003"]
     assert fetch_status._first_runs(paths.data_build()) == []
 
@@ -164,7 +176,7 @@ def test_out_of_time_leaves_the_rest_for_the_next_pass(setup):
     assert (report["complete"], report["stopped"], report["first_unfetched"]) == (False, "time budget", "tt0000002")
     assert not fake.requests
     assert fetch_status._first_runs(paths.data_build()) == [
-        "first_runs: 5 title pages not read yet for pre-1982 first runs, first tt0000002 (time budget)"]
+        "first_runs: 6 title pages not read yet for pre-1982 first runs, first tt0000002 (time budget)"]
 
 
 def test_without_published_titles_nothing_is_read(setup):

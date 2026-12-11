@@ -870,6 +870,8 @@ def test_first_runs_report_lists_the_figures_and_what_was_left_out(repo, capsys)
         "not_first_us_run_examples": [{"title_id": "tt0000003", "title": "Test Import", "domestic": 410_000,
                                        "start": "1960-03-04", "earliest": "2005-06-03", "earliest_market": "Domestic"}],
         "unreadable_examples": [{"title_id": "tt0000007", "error": "20250101000000: not a title page"}],
+        "first_priced_year": 1948,
+        "before_ticket_prices": [{"title_id": "tt0000009", "title": "Test Newsreel", "year": 1946, "domestic": 900_000}],
     }), encoding="utf-8")
     code, out = run(capsys)
     assert code == 0, out
@@ -878,4 +880,6 @@ def test_first_runs_report_lists_the_figures_and_what_was_left_out(repo, capsys)
     assert ("1 title pages give an Original Release figure that isn't a US run before 1982 (left out), "
             "e.g. tt0000003 Test Import: $410,000 from 1960-03-04, earliest 2005-06-03 (Domestic)") in out
     assert "1 title pages are archived but no capture tried is the title page, e.g. tt0000007" in out
+    assert ("1 first runs left out: the films opened before 1948, the first year with an average ticket price, "
+            "so their admissions can't be counted, e.g. tt0000009 Test Newsreel (1946): $900,000") in out
     assert "1 title pages not read yet for pre-1982 first runs, first tt0000009 (time budget)" in out
