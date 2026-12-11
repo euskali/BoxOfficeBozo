@@ -1204,6 +1204,41 @@ def check_finals_report() -> list[Issue]:
     return issues
 
 
+FIRST_RUNS_REPORT = "first_runs_report.json"
+
+
+def check_first_runs_report() -> list[Issue]:
+    """The first_runs step: the title pages of pre-1982 films that came back to the charts, read for
+    their first runs. Pages archived but never readable, first runs left out because the page's
+    original release isn't a US one before 1982, and pages not read yet."""
+    r = _report(FIRST_RUNS_REPORT)
+    if r is None:
+        return []
+    print(f"first_runs: {r['films']} pre-1982 films that came back to the charts {r['status']}; "
+          f"{r['found']} first runs found (${r['found_gross']:,}), put on the films as baselines; "
+          f"{r['requests']} requests in {r['minutes']} min")
+    if r["found_examples"]:
+        print("  biggest: " + "; ".join(f"{f['title']} ${f['domestic']:,} ({f['start']})" for f in r["found_examples"][:10]))
+    issues: list[Issue] = []
+    bad = r.get("unreadable_examples") or []
+    if r["status"].get("unreadable"):
+        issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{r['status']['unreadable']} title pages are archived "
+                            "but no capture tried is the title page, "
+                            + _examples(bad, lambda x: f"{x['title_id']} ({x['error']})")))
+    odd = r.get("not_first_us_run_examples") or []
+    if r["status"].get("not_first_us_run"):
+        issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{r['status']['not_first_us_run']} title pages give an "
+                            "Original Release figure that isn't a US run before 1982 (left out), "
+                            + _examples(odd, lambda x: f"{x['title_id']} {x['title']}: ${x['domestic']:,} from "
+                                                       f"{x['start']}, earliest {x['earliest']} ({x['earliest_market']})")))
+    left = sum(n for s, n in r["status"].items() if s in ("not_fetched", "error", "not_cached"))
+    if left:
+        issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{left} title pages not read yet for pre-1982 first "
+                            f"runs, first {r.get('first_unfetched')} ({r.get('stopped') or 'fetch errors'}); "
+                            "the next pass reads them"))
+    return issues
+
+
 def check_daily() -> list[Issue]:
     """The daily grosses (daily.parquet). Broken keys are errors. Flagged, not fixed: runs with days
     missing, day numbers that skip, runs that don't start on day 1 (the opening-day charts leave
@@ -1475,6 +1510,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_daily_report,
     check_daily,
     check_finals_report,
+    check_first_runs_report,
     check_studios_report,
     check_trade_lists,
 ]

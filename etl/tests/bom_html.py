@@ -504,3 +504,32 @@ def old_daily_empty_page(key: str, title: str) -> str:
     """An old film page's Daily tab for a film Box Office Mojo had no daily figures for."""
     return _old_daily_shell(key, title, '<table><tr><td>View:</td><td>DAILY BREAKDOWN</td>'
                                         '<td>WEEKEND BREAKDOWN</td></tr></table>')
+
+
+def title_page(title: str, year: int, releases: list[dict], *, earliest: str | None = None) -> str:
+    """The new site's title page (``/title/tt…/``): its summary's Earliest Release Date (``earliest``,
+    as the page writes it: "April 7, 1974 (Domestic)") and its By Release table, one row per release
+    group. Row keys: group, rollout (as the page writes it: "April 7, 1974-May 14, 2026"), markets,
+    dom and intl (None for "–")."""
+    def fig(v):
+        return "–" if v is None else f'<span class="money">${v:,}</span>'
+    rows = "".join(
+        f'<tr class="mojo-revenue-source-theatrical"><td class="a-align-center"><a class="a-link-normal" '
+        f'href="/releasegroup/gr{i}/?ref_=bo_tt_gr_{i}">{r["group"]}</a></td>'
+        f'<td class="a-align-center">{r.get("rollout", "")}</td>'
+        f'<td class="a-align-center"><a class="a-link-normal" href="/releasegroup/gr{i}/">{r.get("markets", "Domestic")}</a></td>'
+        f'<td class="a-text-right a-align-center">{fig(r.get("dom"))}</td>'
+        f'<td class="a-text-right a-align-center">{fig(r.get("intl"))}</td>'
+        f'<td class="a-text-right a-align-center">{fig((r.get("dom") or 0) + (r.get("intl") or 0) or None)}</td></tr>'
+        for i, r in enumerate(releases, 1))
+    table = ('<table class="a-bordered a-horizontal-stripes a-size-base-plus"><tr><th>Release Group</th>'
+             '<th>Rollout</th><th>Markets</th><th class="a-text-right">Domestic</th>'
+             f'<th class="a-text-right">International</th><th class="a-text-right">Worldwide</th></tr>{rows}</table>')
+    summary = ('<div class="a-section a-spacing-none mojo-summary-values mojo-hidden-from-mobile">'
+               '<div class="a-section a-spacing-none"><span>Domestic Distributor</span><span>Testing Pictures</span></div>'
+               + (f'<div class="a-section a-spacing-none"><span>Earliest Release Date</span><span>{earliest}</span></div>'
+                  if earliest else "")
+               + '<div class="a-section a-spacing-none"><span>Running Time</span><span>1 hr 40 min</span></div></div>')
+    return (f"<!doctype html><html><head><title>{title} - Box Office Mojo</title></head><body><main>"
+            f'<h1 class="a-size-extra-large">{title}<span class="a-size-large a-color-secondary"> ({year})</span></h1>'
+            f'{summary}<h2>All Releases</h2><h3>By Release</h3>{table}<h3>By Region</h3></main></body></html>')

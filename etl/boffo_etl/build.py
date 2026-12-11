@@ -16,7 +16,7 @@ import polars as pl
 from . import cume, genres, match, paths, studios, trade_lists
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
-from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, stat695, theaters,
+from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, first_runs, stat695, theaters,
                       tmdb, wikidata, worldwide)
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
@@ -220,6 +220,16 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"step credits: FAILED, {REQUIRE_DATA_FLAG}=1 and {exc}", file=sys.stderr)
                 return 1
             print("step credits: skipped, its raw input is not cached in data/raw/ (data is fetched in CI)")
+        # The first runs of pre-1982 films that came back to the charts, from Box Office Mojo's
+        # archived title pages, put on the titles as baselines: after credits (which writes
+        # titles.parquet again) and before cume, which counts them. Optional: without them those
+        # films count only their runs since 1982, and their pages say so.
+        print("step first_runs: running")
+        try:
+            for p in first_runs.run(deadline=started + _build_minutes() * 60):
+                _put_entry(tables, p)  # titles.parquet again, with the first runs as baselines
+        except FetchDisabledError as exc:
+            print(f"step first_runs: skipped, {exc}")
         # M5 prices every period's gross in CPI dollars and admissions: after matching, so the
         # title totals are final, and with the cpi step's table.
         print("step cume: running")
