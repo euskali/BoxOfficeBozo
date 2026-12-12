@@ -322,26 +322,33 @@ describe('film pages', () => {
 
   it("says when a film's total leaves out its runs before 1982", () => {
     // as etl/tests/test_queries.py: Kilo (1971) came back only in 2021; Lima's December 1981 run
-    // carried into 1982; Mike (1950) has only a re-issue carried in from December 1981. Added for
-    // this test alone, then rolled back.
+    // carried into 1982; Mike (1950) has only a re-issue carried in from December 1981; November
+    // (1975) charted one weekend in 2024 on an undated late run, its lifetime total dated 1 Jan 1982.
+    // Added for this test alone, then rolled back.
     conn.query('BEGIN TRANSACTION')
     try {
       conn.query(`
         INSERT INTO titles VALUES
           ('test_kilo', NULL, 'Test Film Kilo', 1971, DATE '1971-07-16', NULL, NULL, NULL, NULL, NULL, NULL),
           ('test_lima', NULL, 'Test Film Lima', 1981, DATE '1981-12-04', NULL, NULL, NULL, NULL, NULL, NULL),
-          ('test_mike', NULL, 'Test Film Mike', 1950, DATE '1950-02-15', NULL, NULL, NULL, NULL, NULL, NULL);
+          ('test_mike', NULL, 'Test Film Mike', 1950, DATE '1950-02-15', NULL, NULL, NULL, NULL, NULL, NULL),
+          ('test_november', NULL, 'Test Film November', 1975, DATE '1975-06-20', NULL, NULL, NULL, NULL, NULL, NULL);
         INSERT INTO releases VALUES
           ('rel_kilo', 'test_kilo', '2021 Re-release', DATE '2021-03-05', 'Test Film Kilo', NULL,
            DATE '2021-03-07', DATE '2021-03-14', 2, true, 'bom_weekend', 'release_page', NULL, NULL),
           ('rel_lima', 'test_lima', NULL, DATE '1981-12-04', 'Test Film Lima', NULL,
            DATE '1982-01-03', DATE '1982-01-10', 2, false, 'stat695', 'p1237', NULL, NULL),
           ('rel_mike', 'test_mike', 'Re-issue', DATE '1981-12-18', 'Test Film Mike', NULL,
-           DATE '1982-01-03', DATE '1982-01-10', 2, true, 'stat695', 'p1237', NULL, NULL);`)
+           DATE '1982-01-03', DATE '1982-01-10', 2, true, 'stat695', 'p1237', NULL, NULL),
+          ('rel_november', 'test_november', NULL, NULL, 'Test Film November', NULL,
+           DATE '2024-12-29', DATE '2024-12-29', 1, false, 'bom_weekend', 'release_page', NULL, NULL);
+        INSERT INTO title_cume VALUES
+          ('test_november', DATE '1982-01-01', 900, 2000.0, 700.0, false),
+          ('test_november', DATE '2024-12-29', 905, 2001.0, 700.5, false);`)
       const flag = (id: string) => run(film({ titleId: id }))[0]?.later_runs_only
-      expect(['test_kilo', 'test_lima', 'test_mike', 'test_echo', 'test_alpha', 'test_golf'].map(flag)).toEqual([
-        true, false, true, null, false, null,
-      ])
+      expect(
+        ['test_kilo', 'test_lima', 'test_mike', 'test_november', 'test_echo', 'test_alpha', 'test_golf'].map(flag),
+      ).toEqual([true, false, true, false, null, false, null])
     } finally {
       conn.query('ROLLBACK')
     }

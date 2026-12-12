@@ -15,7 +15,10 @@
 -- begin: it opened before then, has no pre-1982 baseline, and none of its releases is its original
 -- one, dated within a year of its release date (a run carried into 1982, or a late run Box Office
 -- Mojo files under the original release, holds the earlier money; a re-issue carried in from 1981
--- holds only its own). It is NULL for a film that never charted or has no date.
+-- holds only its own), and its totals don't start on 1 Jan 1982 (a late run whose weeks counter
+-- goes back before 1982, as Jaws' one weekend of December 2024 does to June 1975, carries its
+-- lifetime total, which cume dates 1 Jan 1982 when the release itself isn't dated back then).
+-- It is NULL for a film that never charted or has no date.
 -- No row when the title doesn't exist.
 WITH cume AS (
     SELECT title_id, min(as_of) AS first_as_of, max(as_of) AS last_as_of,
@@ -50,6 +53,7 @@ SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributo
                  AND t.pre1982_baseline_gross IS NULL
                  AND NOT coalesce(r.earliest_release
                                   <= coalesce(t.release_date, make_date(t.year, 12, 31)) + INTERVAL 1 YEAR, false)
+                 AND NOT coalesce(c.first_as_of <= DATE '1982-01-01', false)
             END AS later_runs_only
 FROM titles AS t
 LEFT JOIN cume AS c USING (title_id)

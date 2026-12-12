@@ -45,7 +45,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .. import archives, htmltables, paths
+from .. import archives, cume, htmltables, paths
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from ..manual import load_manual
 
@@ -231,19 +231,25 @@ def read_title(fetcher: Fetcher, tt: str, deadline: float) -> dict:
 
 # --- which films -------------------------------------------------------------------------------------
 
-def targets(titles: pl.DataFrame, releases: pl.DataFrame) -> list[tuple[str, str]]:
+def targets(titles: pl.DataFrame, releases: pl.DataFrame,
+            late: dict[str, date] | None = None) -> list[tuple[str, str]]:
     """(title_id, title) of the films whose totals leave out their runs before 1982, as film.sql's
-    ``later_runs_only`` finds them: opened before 1982, no baseline, and no release dated within a year
-    of the film's own date. IMDb ids only (Box Office Mojo's title pages are keyed by them); the most
+    ``later_runs_only`` finds them: opened before 1982, no baseline, no release dated within a year
+    of the film's own date, and no late run (``late``: release -> its opening, ``cume.late_runs``)
+    that opened before 1982, whose first chart holds the money since then (cume dates it 1 Jan 1982,
+    where film.sql sees it). IMDb ids only (Box Office Mojo's title pages are keyed by them); the most
     charted first."""
+    early = [rid for rid, on in (late or {}).items() if on < CHARTS_BEGIN]
     runs = releases.group_by("title_id").agg(pl.col("release_date").min().alias("earliest"),
-                                             pl.col("weekends").sum().alias("weekends"))
+                                             pl.col("weekends").sum().alias("weekends"),
+                                             pl.col("release_id").is_in(early).any().alias("early_late_run"))
     opened = pl.coalesce("release_date", pl.date(pl.col("year"), 1, 1))
     latest_original = pl.coalesce("release_date", pl.date(pl.col("year"), 12, 31)) + timedelta(days=365)
     t = (titles.join(runs, on="title_id", how="inner")
          .filter(pl.col("title_id").str.starts_with("tt") & pl.col("pre1982_baseline_gross").is_null()
                  & (opened < CHARTS_BEGIN)
-                 & ~(pl.col("earliest") <= latest_original).fill_null(False))
+                 & ~(pl.col("earliest") <= latest_original).fill_null(False)
+                 & ~pl.col("early_late_run"))
          .sort(["weekends", "title_id"], descending=[True, False], nulls_last=True))
     return [(tid, title) for tid, title in t.select("title_id", "title").iter_rows()]
 
@@ -266,7 +272,13 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
     if not titles_path.is_file() or not releases_path.is_file():
         return []
     titles, releases = pl.read_parquet(titles_path), pl.read_parquet(releases_path)
-    films = targets(titles, releases)
+    snapshots_path = paths.site_data() / "snapshots.parquet"
+    late: dict[str, date] = {}
+    if snapshots_path.is_file():
+        wanted = [c for c in ("release_id", "weekend_end", "weeks", "total_gross")
+                  if c in pl.read_parquet_schema(snapshots_path)]
+        late = cume.late_runs(pl.read_parquet(snapshots_path, columns=wanted), releases)
+    films = targets(titles, releases, late)
     first_priced = first_priced_year()
     exclusions = {str(r["title_id"]): r for r in load_manual("first_run_exclusions.csv", paths.data_manual())}
     year = dict(zip(titles["title_id"].to_list(), titles["year"].to_list()))
