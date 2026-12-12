@@ -101,11 +101,10 @@ describe('Home', () => {
       'Old leaderboards',
       'Old all-time lists',
       'The Box Office Game',
-      'The all-time quiz',
       'About the data',
     ])
     for (const li of within(dir).getAllByRole('listitem')) expect(li.querySelector('.dir-pic img')).not.toBeNull()
-    expect(within(dir).queryByRole('link', { name: /Showdown|Blank Check/ })).toBeNull()
+    expect(within(dir).queryByRole('link', { name: /Showdown|Blank Check|quiz/ })).toBeNull()
     expect(within(dir).getByRole('link', { name: /^1955/ })).toHaveAttribute(
       'href',
       '/lists?paper=Variety&date=1955-01-05',
