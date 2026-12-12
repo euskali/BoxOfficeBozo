@@ -1207,6 +1207,11 @@ def check_finals_report() -> list[Issue]:
 FIRST_RUNS_REPORT = "first_runs_report.json"
 
 
+def left_to_read(r: dict) -> int:
+    """The first_runs report's title pages that a later pass still has to read."""
+    return sum(n for s, n in r["status"].items() if s in ("not_fetched", "error", "not_cached"))
+
+
 def check_first_runs_report() -> list[Issue]:
     """The first_runs step: the title pages of pre-1982 films that came back to the charts, read for
     their first runs. Pages archived but never readable, first runs left out because the page's
@@ -1232,13 +1237,19 @@ def check_first_runs_report() -> list[Issue]:
                             "Original Release figure that isn't a US run before 1982 (left out), "
                             + _examples(odd, lambda x: f"{x['title_id']} {x['title']}: ${x['domestic']:,} from "
                                                        f"{x['start']}, earliest {x['earliest']} ({x['earliest_market']})")))
+    for x in r.get("excluded") or []:
+        print(f"  left out (first_run_exclusions.csv): {x['title']} ${x['domestic']:,}: {x['reason']}")
+    unused = r.get("exclusions_unused") or []
+    if unused and not left_to_read(r):
+        issues.append(Issue("warning", "first_run_exclusions.csv", 0, f"{len(unused)} rows left nothing out (the film "
+                            "wasn't read, or its title page no longer gives that figure): " + ", ".join(unused)))
     early = r.get("before_ticket_prices") or []
     if early:
         issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{len(early)} first runs left out: the films opened "
                             f"before {r['first_priced_year']}, the first year with an average ticket price, so "
                             "their admissions can't be counted, "
                             + _examples(early, lambda x: f"{x['title_id']} {x['title']} ({x['year']}): ${x['domestic']:,}")))
-    left = sum(n for s, n in r["status"].items() if s in ("not_fetched", "error", "not_cached"))
+    left = left_to_read(r)
     if left:
         issues.append(Issue("warning", FIRST_RUNS_REPORT, 0, f"{left} title pages not read yet for pre-1982 first "
                             f"runs, first {r.get('first_unfetched')} ({r.get('stopped') or 'fetch errors'}); "

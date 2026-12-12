@@ -299,3 +299,18 @@ def test_release_final_totals_rows(repo):
         assert errors(validate_manual_dir(path)), bad
     write(repo, "release_final_totals.csv", good, good)
     assert any("duplicate" in e.message for e in errors(validate_manual_dir(path)))
+
+
+def test_first_run_exclusions_rows(repo):
+    path = repo / "data" / "manual"
+    good = "tt0000010,Test Spiral,158085,Far too small for its first run,Cite the page,https://example.org/spiral,"
+    write(repo, "first_run_exclusions.csv", good)
+    assert validate_manual_dir(path) == []
+    assert load_manual("first_run_exclusions.csv", path)[0]["domestic_gross_usd"] == 158085
+    for bad in ("tt0000010,Test Spiral,158085.5,Too small,Cite,https://example.org/spiral,",  # whole dollars
+                "Q42,Test Spiral,158085,Too small,Cite,https://example.org/spiral,",  # an IMDb id
+                "tt0000010,Test Spiral,158085,,Cite,https://example.org/spiral,",  # says why
+                "tt0000010,Test Spiral,158085,Too small,Cite,,",  # links the page
+                "tt0000010,Test Spiral,158085,Too small,TODO,https://example.org/spiral,"):
+        write(repo, "first_run_exclusions.csv", bad)
+        assert errors(validate_manual_dir(path)), bad

@@ -19,6 +19,9 @@ readable) and takes the Original Release row's Domestic figure when:
   1948): cume prices a baseline at the film's year, and with no ticket price it couldn't count the
   film's admissions. An earlier film's figure is reported, not used.
 
+A figure that a cited row in ``data/manual/first_run_exclusions.csv`` says isn't the film's first run
+(Vertigo's $158,085 for 1958) is left out too, as long as the page still gives that figure.
+
 ``apply`` puts each figure on its title as a baseline (``pre1982_baseline_gross``, gross, not rentals,
 with ``baseline_source`` naming the page and capture), which cume counts from 1982-01-01 as it does the
 cited ones. A cited baseline wins: such a film isn't read.
@@ -76,6 +79,7 @@ NO_FIGURE = "no_figure"  # the Original Release row has no domestic gross
 NO_ORIGINAL = "no_original"  # the page has no Original Release row (or no By Release table)
 NOT_FIRST_US_RUN = "not_first_us_run"  # the page's earliest release, or the row's rollout, isn't a US one before 1982
 BEFORE_TICKET_PRICES = "before_ticket_prices"  # a figure, but the film opened before the first ticket price
+EXCLUDED = "excluded"  # a figure that a cited row in first_run_exclusions.csv says isn't the first run
 NO_CAPTURE = "no_capture"  # the title page was never archived
 UNREADABLE = "unreadable"  # archived, but no capture tried is the title page
 NOT_FETCHED = "not_fetched"  # out of time: the next pass reads it
@@ -264,6 +268,7 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
     titles, releases = pl.read_parquet(titles_path), pl.read_parquet(releases_path)
     films = targets(titles, releases)
     first_priced = first_priced_year()
+    exclusions = {str(r["title_id"]): r for r in load_manual("first_run_exclusions.csv", paths.data_manual())}
     year = dict(zip(titles["title_id"].to_list(), titles["year"].to_list()))
     started = time.monotonic()
     own = started + OWN_MINUTES * 60
@@ -284,7 +289,9 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
         if res["status"] is None:
             doc = res["doc"]
             status, found = first_run(doc)
-            if status == FOUND and first_priced is not None and (year.get(tid) or 0) < first_priced:
+            if status == FOUND and tid in exclusions and exclusions[tid]["domestic_gross_usd"] == found["domestic"]:
+                status = EXCLUDED
+            elif status == FOUND and first_priced is not None and (year.get(tid) or 0) < first_priced:
                 status = BEFORE_TICKET_PRICES
             row.update(found, status=status, captured=res["captured"], capture_url=res["capture_url"],
                        earliest=date.fromisoformat(doc["earliest"]) if doc.get("earliest") else None,
@@ -318,6 +325,11 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
         "before_ticket_prices": [
             {"title_id": r["title_id"], "title": r["title"], "year": year.get(r["title_id"]), "domestic": r["domestic"]}
             for r in table.filter(pl.col("status") == BEFORE_TICKET_PRICES).iter_rows(named=True)],
+        "excluded": [{"title_id": r["title_id"], "title": r["title"], "domestic": r["domestic"],
+                      "reason": exclusions[r["title_id"]]["reason"]}
+                     for r in table.filter(pl.col("status") == EXCLUDED).iter_rows(named=True)],
+        # Rows that left nothing out: the film wasn't read, or its page no longer gives that figure.
+        "exclusions_unused": sorted(set(exclusions) - set(table.filter(pl.col("status") == EXCLUDED)["title_id"])),
         "unreadable_examples": [{"title_id": r["title_id"], "error": r["error"]}
                                 for r in table.filter(pl.col("status") == UNREADABLE).head(EXAMPLES).iter_rows(named=True)],
         "first_unfetched": next((r["title_id"] for r in rows if r["status"] in RETRY), None),

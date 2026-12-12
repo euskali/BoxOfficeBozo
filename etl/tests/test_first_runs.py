@@ -191,3 +191,29 @@ def test_offline_with_nothing_cached_is_skipped(setup, monkeypatch):
     monkeypatch.delenv("BOFFO_FETCH")
     with pytest.raises(FetchDisabledError):
         fr.run(fetcher, today=TODAY, log=lambda *a: None)
+
+
+def test_a_cited_exclusion_leaves_out_the_figure_while_the_page_gives_it(setup):
+    fake, fetcher = setup
+    (paths.data_manual() / "first_run_exclusions.csv").write_text(  # invented rows
+        "title_id,title,domestic_gross_usd,reason,source,source_url,notes\n"
+        "tt0000001,Test Wiretap,3210000,Far too small for its first run,Test page for Test Wiretap,https://example.org/wiretap,\n"
+        "tt0000003,Test Import,999,The page gave another figure once,Test page for Test Import,https://example.org/import,\n", encoding="utf-8")
+    assert fr.run(fetcher, today=TODAY, log=lambda *a: None) == []  # nothing found, so titles.parquet is left alone
+    rows = {r["title_id"]: r["status"] for r in pl.read_parquet(paths.data_build() / fr.TABLE).to_dicts()}
+    assert (rows["tt0000001"], rows["tt0000003"]) == ("excluded", "not_first_us_run")
+    titles = {r["title_id"]: r for r in pl.read_parquet(paths.site_data() / "titles.parquet").to_dicts()}
+    assert titles["tt0000001"]["pre1982_baseline_gross"] is None
+    report = json.loads((paths.data_build() / fr.REPORT).read_text())
+    assert report["excluded"] == [{"title_id": "tt0000001", "title": "Test Wiretap", "domestic": 3_210_000,
+                                   "reason": "Far too small for its first run"}]
+    assert report["exclusions_unused"] == ["tt0000003"]
+
+    # A page that gives another figure than the row's: the figure is used.
+    (paths.data_manual() / "first_run_exclusions.csv").write_text(
+        "title_id,title,domestic_gross_usd,reason,source,source_url,notes\n"
+        "tt0000001,Test Wiretap,3000000,Far too small for its first run,Test page for Test Wiretap,https://example.org/wiretap,\n", encoding="utf-8")
+    fr.run(fetcher, today=TODAY, log=lambda *a: None)
+    titles = {r["title_id"]: r for r in pl.read_parquet(paths.site_data() / "titles.parquet").to_dicts()}
+    assert titles["tt0000001"]["pre1982_baseline_gross"] == 3_210_000
+    assert json.loads((paths.data_build() / fr.REPORT).read_text())["exclusions_unused"] == ["tt0000001"]
