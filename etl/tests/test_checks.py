@@ -244,13 +244,22 @@ def test_film_from_before_1982_counting_only_later_runs_warns(repo, capsys):
         # a 1950 film whose re-issue of December 1981 carried in: that holds only the re-issue's money
         {"release_id": "legacy:d", "title_id": "bb_d", "source_key": "d", "is_rerelease": True,
          "release_date": date(1981, 12, 18), **rel},
+        # a 1975 film whose one undated late run goes back to 1975 by its weeks counter: cume dated
+        # its lifetime total 1 Jan 1982, so its total has its first run
+        {"release_id": "legacy:e", "title_id": "bb_e", "source_key": "e", "is_rerelease": False,
+         "release_date": None, **rel},
     ], schema=RELEASE_SCHEMA).write_parquet(site / "releases.parquet")
     pl.DataFrame([
         {"title_id": "bb_a", "title": "Old Revival", "year": 1971, "release_date": date(1971, 7, 16)},
         {"title_id": "bb_b", "title": "Carried In", "year": 1981, "release_date": date(1981, 12, 4)},
         {"title_id": "bb_c", "title": "Old Hit", "year": 1975, "pre1982_baseline_gross": 1e8},
         {"title_id": "bb_d", "title": "Old Reissue", "year": 1950, "release_date": date(1950, 2, 15)},
+        {"title_id": "bb_e", "title": "Old Late Run", "year": 1975, "release_date": date(1975, 6, 20)},
     ], schema=TITLE_SCHEMA).write_parquet(site / "titles.parquet")
+    from boffo_etl.cume import CUME_SCHEMA
+    pl.DataFrame([("bb_a", SUN, 100, None, None, False), ("bb_b", SUN, 50, None, None, False),
+                  ("bb_e", date(1982, 1, 1), 900, None, None, False), ("bb_e", SUN, 905, None, None, False)],
+                 schema=CUME_SCHEMA, orient="row").write_parquet(site / "title_cume.parquet")
     code, out = run(capsys)
     assert code == 0, out
     assert ("2 films that opened before 1982 count only their runs since then (no baseline, and no "

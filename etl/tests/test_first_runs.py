@@ -217,3 +217,29 @@ def test_a_cited_exclusion_leaves_out_the_figure_while_the_page_gives_it(setup):
     titles = {r["title_id"]: r for r in pl.read_parquet(paths.site_data() / "titles.parquet").to_dicts()}
     assert titles["tt0000001"]["pre1982_baseline_gross"] == 3_210_000
     assert json.loads((paths.data_build() / fr.REPORT).read_text())["exclusions_unused"] == ["tt0000001"]
+
+
+def test_a_late_run_that_goes_back_before_1982_holds_the_first_run(setup):
+    """A 1975 film whose one chart, in 2024, is on an undated release whose weeks counter goes back to
+    1975: that chart's total has its first run (cume dates it 1 Jan 1982), so its page isn't read."""
+    fake, fetcher = setup
+    site = paths.site_data()
+    pl.concat([pl.read_parquet(site / "titles.parquet"), pl.DataFrame(
+        [{"title_id": "tt0000010", "title": "Test Late Run", "year": 1975, "release_date": date(1975, 6, 20)}],
+        schema=TITLE_SCHEMA)]).write_parquet(site / "titles.parquet")
+    pl.concat([pl.read_parquet(site / "releases.parquet"), pl.DataFrame(
+        [{"release_id": "r10", "title_id": "tt0000010", "release_date": None, "weekends": 1}],
+        schema=RELEASE_SCHEMA)]).write_parquet(site / "releases.parquet")
+    titles, releases = pl.read_parquet(site / "titles.parquet"), pl.read_parquet(site / "releases.parquet")
+    ids = lambda late: [t for t, _ in fr.targets(titles, releases, late)]  # noqa: E731
+    assert "tt0000010" in ids(None)
+    assert "tt0000010" not in ids({"r10": date(1975, 6, 22)})
+    assert "tt0000010" in ids({"r10": date(1990, 1, 7)})  # a late run that opened in 1990 holds only its own
+
+    sunday = date(2024, 12, 29)
+    pl.DataFrame({"release_id": ["r10"], "weekend_end": [sunday],
+                  "weeks": [(sunday - date(1975, 6, 22)).days // 7 + 1], "total_gross": [260_000_000]}
+                 ).write_parquet(site / "snapshots.parquet")
+    fr.run(fetcher, today=TODAY, log=lambda *a: None)
+    read = pl.read_parquet(paths.data_build() / fr.TABLE)["title_id"].to_list()
+    assert "tt0000010" not in read and "tt0000001" in read

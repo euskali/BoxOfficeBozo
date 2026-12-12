@@ -345,31 +345,40 @@ def test_film_gives_the_titles_row_and_latest_totals(con):
     assert queries.film(con, "no_such_title") is None
 
 
-# Three pre-1982 films that charted since: Kilo (1971) came back only in 2021, so its total leaves
+# Four pre-1982 films that charted since: Kilo (1971) came back only in 2021, so its total leaves
 # out what it made before; Lima opened in December 1981 and its run carried into 1982, so its total
-# has it; Mike (1950) has only a re-issue carried in from December 1981, which holds just its own.
+# has it; Mike (1950) has only a re-issue carried in from December 1981, which holds just its own;
+# November (1975) charted one weekend in 2024 on an undated release whose weeks counter goes back
+# to 1975, so cume put its lifetime total before that chart on 1 Jan 1982 and its total has it.
 OLD_FILMS = """
 INSERT INTO titles VALUES
     ('test_kilo', NULL, 'Test Film Kilo', 1971, DATE '1971-07-16', NULL, NULL, NULL, NULL, NULL, NULL),
     ('test_lima', NULL, 'Test Film Lima', 1981, DATE '1981-12-04', NULL, NULL, NULL, NULL, NULL, NULL),
-    ('test_mike', NULL, 'Test Film Mike', 1950, DATE '1950-02-15', NULL, NULL, NULL, NULL, NULL, NULL);
+    ('test_mike', NULL, 'Test Film Mike', 1950, DATE '1950-02-15', NULL, NULL, NULL, NULL, NULL, NULL),
+    ('test_november', NULL, 'Test Film November', 1975, DATE '1975-06-20', NULL, NULL, NULL, NULL, NULL, NULL);
 INSERT INTO releases VALUES
     ('rel_kilo', 'test_kilo', '2021 Re-release', DATE '2021-03-05', 'Test Film Kilo', NULL,
      DATE '2021-03-07', DATE '2021-03-14', 2, true, 'bom_weekend', 'release_page', NULL, NULL),
     ('rel_lima', 'test_lima', NULL, DATE '1981-12-04', 'Test Film Lima', NULL,
      DATE '1982-01-03', DATE '1982-01-10', 2, false, 'stat695', 'p1237', NULL, NULL),
     ('rel_mike', 'test_mike', 'Re-issue', DATE '1981-12-18', 'Test Film Mike', NULL,
-     DATE '1982-01-03', DATE '1982-01-10', 2, true, 'stat695', 'p1237', NULL, NULL);
+     DATE '1982-01-03', DATE '1982-01-10', 2, true, 'stat695', 'p1237', NULL, NULL),
+    ('rel_november', 'test_november', NULL, NULL, 'Test Film November', NULL,
+     DATE '2024-12-29', DATE '2024-12-29', 1, false, 'bom_weekend', 'release_page', NULL, NULL);
+INSERT INTO title_cume VALUES
+    ('test_november', DATE '1982-01-01', 900, 2000.0, 700.0, false),
+    ('test_november', DATE '2024-12-29', 905, 2001.0, 700.5, false);
 """
 
 
 def test_film_says_when_its_total_leaves_out_its_runs_before_1982(con):
     con.execute(OLD_FILMS)
     flags = {t: queries.film(con, t)["later_runs_only"]
-             for t in ("test_kilo", "test_lima", "test_mike", "test_echo", "test_alpha", "test_golf")}
+             for t in ("test_kilo", "test_lima", "test_mike", "test_november", "test_echo", "test_alpha",
+                       "test_golf")}
     # echo has a baseline (and no charts); alpha opened in 1990; golf never charted
-    assert flags == {"test_kilo": True, "test_lima": False, "test_mike": True, "test_echo": None,
-                     "test_alpha": False, "test_golf": None}
+    assert flags == {"test_kilo": True, "test_lima": False, "test_mike": True, "test_november": False,
+                     "test_echo": None, "test_alpha": False, "test_golf": None}
 
 
 def test_film_credits_list_directors_then_cast_in_billing_order(con):

@@ -122,18 +122,22 @@ A: A baseline is a film's domestic gross before 1982,
    copied from an archived Box Office Mojo page (its
    release summary, or its own page if it never came
    back) and cited. It counts from January 1, 1982,
-   and the charts from then on add to it. Rentals
-   (what distributors got back, which old trade
-   papers reported) are flagged and never mixed with
-   grosses. A baseline's tickets come from Box Office
-   Mojo's published estimate of its tickets where
-   there is one, else from its release year's average
-   price. About 145 older films have one: the bigger
-   pre-1982 hits on Box Office Mojo's all-time charts.
-   An older film that came back to our charts gets
-   one from the Original Release row of its archived
-   Box Office Mojo title page, when the page has a US
-   figure from before 1982.
+   and the charts from then on add to it. A
+   baseline's tickets come from Box Office Mojo's
+   published estimate of its tickets where there is
+   one, else from its release year's average price.
+   About 145 older films have one: the bigger pre-1982
+   hits on Box Office Mojo's all-time charts. An
+   older film that came back to our charts gets one
+   from the Original Release row of its archived Box
+   Office Mojo title page, when the page has a US
+   figure from before 1982. Failing that, Variety's
+   figure can be its baseline: from Variety's
+   all-time list, or its list of the year's big
+   films. Variety's figures are film rentals (what
+   distributors got back), not gross, so those
+   totals and their tickets run low, and they're
+   marked with a double dagger.
 
 Q: What are the old all-time lists?
 A: Each January, Variety printed a list of the top
@@ -179,6 +183,8 @@ A: A director's total adds up every film they
 Q: What's still missing or rough?
 A: * Films released before 1982 without a baseline
      count only their later runs.
+   * Some older films' baselines are Variety's film
+     rentals, not gross, so their totals run low.
    * Most runs that left the chart before they ended
      count only what they had made by then.
    * A few re-issues of pre-1982 films aren't joined
