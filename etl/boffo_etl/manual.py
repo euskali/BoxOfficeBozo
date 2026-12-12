@@ -426,6 +426,25 @@ SCHEMAS: dict[str, Schema] = {
             ),
         ),
         Schema(
+            # A first run the first_runs step reads off a film's Box Office Mojo title page
+            # (sources/first_runs.py) but that isn't the film's first run: the page's Original
+            # Release figure is far too small for it, say. One row per film, with the figure as
+            # the page gives it: the step leaves that figure out, and only while the page gives it.
+            "first_run_exclusions.csv",
+            ("title_id", "title", "domestic_gross_usd", "reason", "source", "source_url", "notes"),
+            ("title_id", "title", "domestic_gross_usd", "reason", "source", "source_url"),
+            {"title_id": "str", "title": "str", "domestic_gross_usd": "int", "reason": "str",
+             "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["title_id"].strip(),),
+            "title_id",
+            (
+                lambda r: _int_in(r, "domestic_gross_usd", 1, None),
+                _pattern("title_id", TT_RE, optional=False),
+                _check_source,
+                _check_source_url,
+            ),
+        ),
+        Schema(
             "title_groups.csv",
             ("source_key", "title_id", "release_label", "source", "source_url", "notes"),
             ("source_key", "title_id", "source"),
