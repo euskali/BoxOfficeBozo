@@ -167,6 +167,23 @@ describe('leaderboard', () => {
     expect([echo?.title_id, echo?.value, echo?.baseline, echo?.baseline_is_rental]).toEqual(['test_echo', 200, true, true])
     expect(() => run(leaderboard({ asOf: '1995-06-04', measure: 'gross' as never }))).toThrow(/unknown measure/)
   })
+
+  it('leaves out the films whose totals include film rentals, from every rank, and counts them', () => {
+    // echo's total is a pre-1982 rentals baseline: out, the films below it move up, in "vs" too
+    const out = run(leaderboard({ asOf: '1995-06-04', measure: 'nominal', compareTo: '1991-01-13', rentalsOut: true }))
+    expect(pick(out, 'title_id', 'rank', 'all_time_rank', 'prev_rank', 'matching', 'rentals_left_out')).toEqual([
+      ['test_delta', 1, 1, null, 5, 1],
+      ['test_bravo', 2, 2, 1, 5, 1],
+      ['test_alpha', 3, 3, 2, 5, 1],
+      ['test_charlie', 3, 3, 2, 5, 1],
+      ['test_foxtrot', 5, 5, null, 5, 1],
+    ])
+    // the count is of the films the year filters would have shown; counted in, nothing is left out
+    expect(pick(run(leaderboard({ asOf: '1995-06-04', measure: 'nominal', fromYear: 1991, rentalsOut: true })), 'rentals_left_out')[0]).toEqual([0])
+    expect(new Set(pick(run(leaderboard({ asOf: '1995-06-04', measure: 'nominal' })), 'rentals_left_out').flat())).toEqual(new Set([0]))
+    expect(run(leaderboard({ asOf: '1982-01-01', measure: 'nominal', rentalsOut: true }))).toEqual([])
+    expect(run(leaderboard({ asOf: '1995-06-04', measure: 'nominal', titleId: 'test_echo', rentalsOut: true }))).toEqual([])
+  })
 })
 
 describe('the all-time quiz', () => {

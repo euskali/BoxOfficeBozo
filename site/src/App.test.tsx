@@ -129,6 +129,27 @@ describe('Leaderboard', () => {
     // the table's column headers sort by the other measures too
     expect(within(table).getByRole('link', { name: 'Est. tickets' })).toHaveAttribute('href', '/leaderboard?date=1991-01-13&m=admissions')
     expect(screen.getByText(/Includes a pre-1982 total of film rentals/)).toBeInTheDocument()
+    const switcher = screen.getByRole('navigation', { name: 'Film rentals' })
+    expect(within(switcher).getByText('Count them')).toHaveAttribute('aria-current', 'true')
+    expect(within(switcher).getByRole('link', { name: 'Leave them out' })).toHaveAttribute('href', '/leaderboard?date=1991-01-13&rentals=out')
+  })
+
+  it('can leave out the films whose totals include film rentals, and says so', async () => {
+    renderAt('/leaderboard?date=1991-01-13&rentals=out')
+    const table = await screen.findByRole('table', { name: /, leaving out totals that include film rentals/ }, TIMEOUT)
+    // Echo is out, here and on the date it's compared with, so Alpha was 1st then
+    expect(bodyRows(table).map((r) => cells(r).slice(0, 3))).toEqual([
+      ['1', 'NEW on the list', 'Test Film Bravo'],
+      ['2', '▼1 places down', 'Test Film Alpha'],
+      ['2', 'NEW on the list', 'Test Film Charlie'],
+    ])
+    expect(screen.getByText(/Leaving out 1 film whose total includes film rentals from before 1982/)).toBeInTheDocument()
+    // the note's link and the switch's
+    for (const a of screen.getAllByRole('link', { name: 'Count them' })) expect(a).toHaveAttribute('href', '/leaderboard?date=1991-01-13')
+    const switcher = screen.getByRole('navigation', { name: 'Film rentals' })
+    expect(within(switcher).getByText('Leave them out')).toHaveAttribute('aria-current', 'true')
+    expect(within(switcher).getByRole('link', { name: 'Count them' })).toHaveAttribute('href', '/leaderboard?date=1991-01-13')
+    expect(screen.queryByText(/Includes a pre-1982 total of film rentals/)).toBeNull()
   })
 
   it('ranks film rentals from the old lists before 1982', async () => {

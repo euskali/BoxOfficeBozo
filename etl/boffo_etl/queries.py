@@ -71,9 +71,10 @@ def _maybe_day(d: date | str | None) -> str | None:
 
 def leaderboard(con, as_of: date | str, measure: str, limit: int = 100, offset: int = 0,
                 from_year: int | None = None, to_year: int | None = None,
-                title_id: str | None = None, compare_to: date | str | None = None) -> list[dict]:
+                title_id: str | None = None, compare_to: date | str | None = None,
+                rentals_out: bool = False) -> list[dict]:
     return run(con, "leaderboard", [_day(as_of), measure, limit, offset, from_year, to_year, title_id,
-                                    _maybe_day(compare_to)])
+                                    _maybe_day(compare_to), rentals_out])
 
 
 def champions(con, measure: str, from_year: int | None = None, to_year: int | None = None) -> list[dict]:

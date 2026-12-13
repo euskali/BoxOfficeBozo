@@ -10,6 +10,7 @@ import TableBox from '../components/TableBox'
 import YearFilter, { parseYear } from '../components/YearFilter'
 import ViewControls, { ControlsSlot } from '../components/ViewControls'
 import RentalsTable from '../components/RentalsTable'
+import RentalsSwitch, { rentalsOut } from '../components/RentalsSwitch'
 import { useQuery } from '../db/useQuery'
 import { addYears, FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
 import { count, longDay, MEASURE_LONG, measureValue, money, shortDay } from '../lib/format'
@@ -27,12 +28,13 @@ export default function Leaderboard() {
   const fromYear = parseYear(params.get('from'))
   const toYear = parseYear(params.get('to'))
   const hl = params.get('hl')
+  const out = rentalsOut(params)
   const cpi = useCpiDollars(cpiBasis, asOf, !early)
   const compareTo = asOf ? addYears(asOf, -1) : null
   const offset = (page - 1) * PAGE_SIZE
   // two queries, so neither table ever shows the other's rows while the new ones load
   const gross = useQuery(
-    asOf && !early ? leaderboard({ asOf, measure, limit: PAGE_SIZE, offset, fromYear, toYear, compareTo }) : null,
+    asOf && !early ? leaderboard({ asOf, measure, limit: PAGE_SIZE, offset, fromYear, toYear, compareTo, rentalsOut: out }) : null,
   )
   const rentals = useQuery(
     asOf && early ? rentalsLeaderboard({ asOf, limit: PAGE_SIZE, offset, fromYear, toYear, compareTo }) : null,
@@ -41,6 +43,7 @@ export default function Leaderboard() {
   const rows = q.rows
   const error = q.error ?? latestError
   const total = num(rows?.[0]?.matching) ?? 0
+  const leftOut = num(rows?.[0]?.rentals_left_out) ?? 0
   const years =
     fromYear !== null || toYear !== null
       ? ` released ${fromYear !== null && toYear !== null ? `${fromYear}–${toYear}` : fromYear !== null ? `${fromYear} or later` : `${toYear} or earlier`}`
@@ -59,10 +62,11 @@ export default function Leaderboard() {
 
       {asOf && latest ? (
         <ViewControls asOf={asOf} latest={latest} min={FIRST_LIST_DAY} cpi={cpi}>
+          {!early && <RentalsSwitch out={out} />}
           <YearFilter fromYear={fromYear} toYear={toYear} />
         </ViewControls>
       ) : (
-        !error && <ControlsSlot height={136} />
+        !error && <ControlsSlot height={160} />
       )}
 
       {error && <ErrorBox error={error} />}
@@ -124,6 +128,20 @@ export default function Leaderboard() {
             {years}, as of {longDay(asOf)}
             {q.stale && <span className="font-normal"> (updating…)</span>}
           </h2>
+          {out && rows.length > 0 && (
+            <p>
+              {leftOut === 0 ? (
+                'No film on this list has a total that includes film rentals from before 1982, so none are left out.'
+              ) : (
+                <>
+                  Leaving out {count(leftOut)} {leftOut === 1 ? 'film whose total includes' : 'films whose totals include'}{' '}
+                  film rentals from before 1982. Rentals are the share of the ticket money that went to the distributor,
+                  so those totals run low next to gross.{' '}
+                  <Link to={link({ rentals: null, page: null })}>Count them</Link> to put them back.
+                </>
+              )}
+            </p>
+          )}
           {rows.length === 0 ? (
             <p>No films match{years ? ' those years' : ''} on this date.</p>
           ) : (
@@ -133,6 +151,7 @@ export default function Leaderboard() {
                 <table className="grid-table w-full">
                   <caption className="sr-only">
                     All-time leaderboard{years} as of {longDay(asOf)}, ranked by {MEASURE_LONG[measure]}
+                    {out ? ', leaving out totals that include film rentals' : ''}
                   </caption>
                   <thead>
                     <tr>
@@ -197,7 +216,10 @@ export default function Leaderboard() {
 * Charts start in 1982. Films released earlier
   count only from then, unless we have a sourced
   pre-1982 total (marked). Before 1982 the list
-  is film rentals (pick an earlier date).`}</pre>
+  is film rentals (pick an earlier date).
+* Some of those pre-1982 totals are film rentals
+  from Variety (marked ‡), not gross. "Leave them
+  out" ranks the rest without them.`}</pre>
         </>
       )}
     </>

@@ -61,7 +61,7 @@ import optionalTables from './optional_tables.json'
 
 export type Measure = 'nominal' | 'cpi' | 'admissions'
 export type Role = 'director' | 'actor'
-export type Param = string | number | null
+export type Param = string | number | boolean | null
 
 /** The Parquet tables the site loads (public/data/<name>.parquet), under these names. */
 export const TABLES = [
@@ -130,6 +130,8 @@ export function leaderboard(o: {
   toYear?: number | null
   titleId?: string | null
   compareTo?: Day | null
+  /** Leave out the films whose totals include pre-1982 film rentals (the ‡ films). */
+  rentalsOut?: boolean
 }): Query {
   return {
     name: 'leaderboard',
@@ -143,6 +145,7 @@ export function leaderboard(o: {
       o.toYear ?? null,
       o.titleId ?? null,
       o.compareTo ?? null,
+      o.rentalsOut ?? false,
     ],
     tables: ['title_cume', 'titles'],
   }

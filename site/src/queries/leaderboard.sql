@@ -1,4 +1,4 @@
--- leaderboard(as_of, measure, limit, offset, from_year, to_year, title_id, compare_to)
+-- leaderboard(as_of, measure, limit, offset, from_year, to_year, title_id, compare_to, rentals_out)
 --
 -- Every title's latest totals on or before a date, ranked all-time by one measure.
 --   $1 as_of      DATE ('YYYY-MM-DD'): the date to rank on
@@ -10,6 +10,10 @@
 --                 on that date among the titles passing the year filters (the title filter
 --                 aside), so it matches `rank` on an unfiltered-by-title list; NULL when the
 --                 title had no value then. With compare_to NULL, prev_rank is always NULL.
+--   $9 rentals_out BOOLEAN: true leaves out every title whose total includes pre-1982 film
+--                 rentals (titles.baseline_is_rental), from all_time_rank, rank and prev_rank
+--                 alike, so the list ranks grosses alone. rentals_left_out counts the titles left
+--                 out that would otherwise pass the filters; it is 0 when rentals_out is false.
 --
 -- all_time_rank ranks every title that has a value on that date; rank ranks the rows that
 -- pass the filters, and `matching` counts them. Ties share a rank (RANK()), then sort by
@@ -44,20 +48,24 @@ valued AS (
                WHEN 'cpi' THEN cume_cpi
                WHEN 'admissions' THEN cume_admissions
                ELSE error('unknown measure: ' || CAST($2 AS VARCHAR))
-           END AS value
+           END AS value,
+           (CAST($5 AS INTEGER) IS NULL OR year >= CAST($5 AS INTEGER))
+               AND (CAST($6 AS INTEGER) IS NULL OR year <= CAST($6 AS INTEGER))
+               AND (CAST($7 AS VARCHAR) IS NULL OR title_id = CAST($7 AS VARCHAR)) AS passes,
+           CAST($9 AS BOOLEAN) IS TRUE AND baseline_is_rental IS TRUE AS left_out
     FROM latest
 ),
 ranked AS (
-    SELECT *, RANK() OVER (ORDER BY value DESC) AS all_time_rank
+    -- one pass: the titles left out rank in a partition of their own, never shown
+    SELECT *, RANK() OVER (PARTITION BY left_out ORDER BY value DESC) AS all_time_rank,
+           count(*) FILTER (WHERE passes AND left_out) OVER () AS rentals_left_out
     FROM valued
     WHERE value IS NOT NULL
 ),
 filtered AS (
     SELECT *
     FROM ranked
-    WHERE (CAST($5 AS INTEGER) IS NULL OR year >= CAST($5 AS INTEGER))
-      AND (CAST($6 AS INTEGER) IS NULL OR year <= CAST($6 AS INTEGER))
-      AND (CAST($7 AS VARCHAR) IS NULL OR title_id = CAST($7 AS VARCHAR))
+    WHERE passes AND NOT left_out
 ),
 previous AS (
     SELECT p.title_id, RANK() OVER (ORDER BY p.value DESC) AS prev_rank
@@ -76,10 +84,12 @@ previous AS (
     WHERE p.value IS NOT NULL
       AND (CAST($5 AS INTEGER) IS NULL OR t.year >= CAST($5 AS INTEGER))
       AND (CAST($6 AS INTEGER) IS NULL OR t.year <= CAST($6 AS INTEGER))
+      AND NOT (CAST($9 AS BOOLEAN) IS TRUE AND t.baseline_is_rental IS TRUE)
 )
 SELECT RANK() OVER (ORDER BY f.value DESC) AS rank, f.all_time_rank, p.prev_rank, f.title_id,
        f.title, f.year, f.value, f.cume_nominal, f.cume_cpi, f.cume_admissions, f.baseline,
-       f.baseline_is_rental, f.as_of AS last_change, count(*) OVER () AS matching
+       f.baseline_is_rental, f.as_of AS last_change, count(*) OVER () AS matching,
+       f.rentals_left_out
 FROM filtered AS f
 LEFT JOIN previous AS p USING (title_id)
 ORDER BY rank, f.title_id
