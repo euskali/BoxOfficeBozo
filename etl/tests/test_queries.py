@@ -110,6 +110,20 @@ def test_leaderboard_compares_with_an_earlier_date(con):
     assert queries.latest_date(con) == date(1995, 6, 4)
 
 
+def test_leaderboard_can_leave_out_totals_that_include_film_rentals(con):
+    # echo's total is a pre-1982 rentals baseline: out, the films below it move up, in prev_rank too
+    rows = queries.leaderboard(con, "1995-06-04", "nominal", compare_to="1991-01-13", rentals_out=True)
+    assert [(r["title_id"], r["rank"], r["all_time_rank"], r["prev_rank"], r["matching"], r["rentals_left_out"])
+            for r in rows] == [
+        ("test_delta", 1, 1, None, 5, 1), ("test_bravo", 2, 2, 1, 5, 1), ("test_alpha", 3, 3, 2, 5, 1),
+        ("test_charlie", 3, 3, 2, 5, 1), ("test_foxtrot", 5, 5, None, 5, 1)]
+    # the count is of the films the year filters would have shown; counted in, nothing is left out
+    assert queries.leaderboard(con, "1995-06-04", "nominal", from_year=1991, rentals_out=True)[0]["rentals_left_out"] == 0
+    assert {r["rentals_left_out"] for r in queries.leaderboard(con, "1995-06-04", "nominal")} == {0}
+    assert queries.leaderboard(con, "1982-01-01", "nominal", rentals_out=True) == []
+    assert queries.leaderboard(con, "1995-06-04", "nominal", title_id="test_echo", rentals_out=True) == []
+
+
 def test_leaderboard_pages(con):
     page = queries.leaderboard(con, "1995-06-04", "nominal", limit=2, offset=2)
     assert ranks(page) == [("test_alpha", 3), ("test_charlie", 3)]

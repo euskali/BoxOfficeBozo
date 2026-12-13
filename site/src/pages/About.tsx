@@ -137,7 +137,9 @@ A: A baseline is a film's domestic gross before 1982,
    films. Variety's figures are film rentals (what
    distributors got back), not gross, so those
    totals and their tickets run low, and they're
-   marked with a double dagger.
+   marked with a double dagger. To rank the
+   leaderboard without them, pick "Leave them out"
+   next to Film rentals.
 
 Q: What are the old all-time lists?
 A: Each January, Variety printed a list of the top
@@ -185,6 +187,7 @@ A: * Films released before 1982 without a baseline
      count only their later runs.
    * Some older films' baselines are Variety's film
      rentals, not gross, so their totals run low.
+     The leaderboard can leave them out.
    * Most runs that left the chart before they ended
      count only what they had made by then.
    * A few re-issues of pre-1982 films aren't joined

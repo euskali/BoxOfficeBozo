@@ -89,7 +89,7 @@ Spacing: 4, 8, 12, 16 and 24px. The page is at most 980px wide with an 8px gutte
 ## Key screens (MVP)
 1. **Home:** search box, "This weekend in history" (same weekend N years ago), the current all-time top 10, and site news.
 2. **Film page:** header table (title, year, distributor, release date, lifetime totals), a **date picker + measure toggle**, a leaderboard slice around the film at that date (±10 ranks, film highlighted), a rank-over-time chart, and the film's weekend-by-weekend table.
-3. **All-time leaderboard as of a date:** date picker, measure toggle (Nominal / CPI-adjusted / Admissions), filters (release year range), and top 100 with "rank change vs 1 year earlier".
+3. **All-time leaderboard as of a date:** date picker, measure toggle (Nominal / CPI-adjusted / Admissions), filters (release year range), a Film rentals switch (count or leave out the totals that include pre-1982 rentals, ‡), and top 100 with "rank change vs 1 year earlier".
 4. **Person page:** career totals as of a date, rank among directors/actors as of that date, and filmography table.
 5. **Weekend chart:** any weekend 1982→present, laid out like an old Mojo weekend chart.
 6. **About / Data notes:** sources, methodology, caveats, and credits in monospace FAQ style.
