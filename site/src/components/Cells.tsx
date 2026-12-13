@@ -116,6 +116,32 @@ export function MeasureHeader({
 export const num = (v: unknown): number | null => (typeof v === 'number' ? v : null)
 export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 
+/**
+ * A film's rows split by release (release_id), in the order of each release's first row, for a table
+ * that names each release in a row above its rows (ReleaseRow) instead of a column repeating it.
+ */
+export function byRelease(rows: Row[]): { id: string; label: string; rows: Row[] }[] {
+  const groups = new Map<string, { id: string; label: string; rows: Row[] }>()
+  for (const r of rows) {
+    const id = String(r.release_id)
+    let g = groups.get(id)
+    if (!g) groups.set(id, (g = { id, label: str(r.label) ?? 'Original release', rows: [] }))
+    g.rows.push(r)
+  }
+  return [...groups.values()]
+}
+
+/** The row naming a release above its rows (byRelease), across all `columns`. */
+export function ReleaseRow({ label, columns }: { label: string; columns: number }) {
+  return (
+    <tr className="group-row">
+      <th scope="rowgroup" colSpan={columns}>
+        {label}
+      </th>
+    </tr>
+  )
+}
+
 /** True when any row has a baseline flag (of the given kind), for the table's legend. */
 export function hasBaseline(rows: Row[], rental: boolean): boolean {
   return rows.some((r) => r.baseline === true && (r.baseline_is_rental === true) === rental)

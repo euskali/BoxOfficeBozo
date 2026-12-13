@@ -19,24 +19,30 @@ async function renderRun(titleId: string, highlight: string | null) {
 const cells = (row: HTMLElement) => [...row.querySelectorAll('th, td')].map((c) => c.textContent)
 
 describe("a film's day-by-day run", () => {
-  it('gives each day its weekday, release, day number, gross, changes, theaters and total', async () => {
+  it('gives each day its weekday, day number, gross, changes, theaters and total, under its release', async () => {
     const table = await renderRun('day_charlie', '2003-05-04')
-    const rows = within(table.querySelector('tbody')!).getAllByRole('row')
+    // a row naming each release heads its days, in place of a Release column
+    expect(within(table).queryByRole('columnheader', { name: 'Release' })).toBeNull()
+    const rows = [...table.querySelectorAll('tbody tr')] as HTMLElement[]
     expect(rows.map(cells)).toEqual([
-      ['May 2 2003', 'Fri', 'Original', '1', '$5,000,000', '–', '–', '1,000', '$5,000,000'],
-      ['May 4 2003', 'Sun', 'Original', '3', '$1,000,000', '–', '–', '1,000', '$7,000,000'],
-      ['Aug 27 2010', 'Fri', '2010 Re-release', '1', '$500,000', '–', '–', '300', '$500,000'],
-      ['Aug 28 2010', 'Sat', '2010 Re-release', '2', '$600,000', '+20.0%', '–', '300', '$1,100,000'],
+      ['Original release'],
+      ['May 2 2003', 'Fri', '1', '$5,000,000', '–', '–', '1,000', '$5,000,000'],
+      ['May 4 2003', 'Sun', '3', '$1,000,000', '–', '–', '1,000', '$7,000,000'],
+      ['2010 Re-release'],
+      ['Aug 27 2010', 'Fri', '1', '$500,000', '–', '–', '300', '$500,000'],
+      ['Aug 28 2010', 'Sat', '2', '$600,000', '+20.0%', '–', '300', '$1,100,000'],
     ])
-    expect(rows.map((r) => r.className)).toEqual(['', 'hl', '', ''])
-    expect(within(rows[0]!).getByRole('link', { name: 'May 2 2003' })).toHaveAttribute('href', '/day?date=2003-05-02')
+    expect(rows.map((r) => r.className)).toEqual(['group-row', '', 'hl', 'group-row', '', ''])
+    expect(table.querySelectorAll('tbody')).toHaveLength(2)
+    expect(within(rows[3]!).getByRole('rowheader', { name: '2010 Re-release' })).toHaveAttribute('colspan', '8')
+    expect(within(rows[1]!).getByRole('link', { name: 'May 2 2003' })).toHaveAttribute('href', '/day?date=2003-05-02')
     expect(screen.getByRole('link', { name: 'capture 2' })).toHaveAttribute('href', 'https://web.archive.org/web/2/example.invalid/charlie2')
     expect(screen.getByText(/the Daily tab of its page on the old Box Office Mojo site and its release page/)).toBeInTheDocument()
   })
 
-  it('leaves out the Release column for one release, and marks estimates and holidays', async () => {
+  it('names no release when there is one, and marks estimates and holidays', async () => {
     const table = await renderRun('day_alpha', null)
-    expect(within(table).queryByRole('columnheader', { name: 'Release' })).toBeNull()
+    expect(table.querySelector('tr.group-row')).toBeNull()
     const sunday = within(table.querySelector('tbody')!).getAllByRole('row')[2]!
     expect(cells(sunday).slice(0, 4)).toEqual(['May 4 2003', 'Sun (Test Day Off)', '3', '$15,000,000e (estimate)'])
     expect(screen.getByText(/still marked the day’s figure as an estimate/)).toBeInTheDocument()

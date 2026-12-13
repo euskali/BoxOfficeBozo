@@ -3,16 +3,21 @@ import type { Row } from '../db/rows'
 import { DAILY_SOURCES } from '../lib/daily'
 import { count, money, pctChange, shortDay, weekday } from '../lib/format'
 import type { Day } from '../queries'
-import { num, str } from './Cells'
+import { byRelease, num, ReleaseRow, str } from './Cells'
 import { EstimateMark, FlagLegend } from './Flags'
 import TableBox from './TableBox'
 
+/** The table's columns: Date, Day, #, Gross, ± YD, ± LW, Theaters, To date. */
+const COLUMNS = 8
+
 /**
  * A film's day-by-day run (film_days.sql): a row a day, each date linked to that day's chart, the
- * day shown on the page highlighted. A Release column only when two releases have days.
+ * day shown on the page highlighted. When two releases have days, each release's days come under a
+ * row naming it (a column would repeat a long label on every row and push the table past its box).
  */
 export default function DayRun({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
-  const multi = new Set(rows.map((r) => r.release_id)).size > 1
+  const groups = byRelease(rows)
+  const multi = groups.length > 1
   const captures = [...new Set(rows.map((r) => str(r.capture_url)).filter((u): u is string => u !== null))]
   const sources = [...new Set(rows.map((r) => str(r.source)).filter((s): s is string => s !== null))]
   return (
@@ -24,7 +29,6 @@ export default function DayRun({ rows, highlight }: { rows: Row[]; highlight: Da
             <tr>
               <th scope="col">Date</th>
               <th scope="col">Day</th>
-              {multi && <th scope="col">Release</th>}
               <th scope="col" className="num">
                 <abbr title="Day of the run">#</abbr>
               </th>
@@ -45,33 +49,35 @@ export default function DayRun({ rows, highlight }: { rows: Row[]; highlight: Da
               </th>
             </tr>
           </thead>
-          <tbody>
-            {rows.map((r) => {
-              const day = str(r.day)!
-              const holiday = str(r.holiday)
-              return (
-                <tr key={`${day}:${String(r.release_id)}`} className={day === highlight ? 'hl' : undefined}>
-                  <th scope="row" className="whitespace-nowrap">
-                    <Link to={`/day?date=${day}`}>{shortDay(day)}</Link>
-                  </th>
-                  <td>
-                    {weekday(day)}
-                    {holiday && <span className="text-muted"> ({holiday})</span>}
-                  </td>
-                  {multi && <td>{str(r.label) ?? 'Original'}</td>}
-                  <td className="num">{num(r.day_num) ?? '–'}</td>
-                  <td className="num">
-                    {num(r.gross) === null ? '–' : money(num(r.gross)!)}
-                    <EstimateMark estimate={r.is_estimate} />
-                  </td>
-                  <td className="num">{pctChange(num(r.gross), num(r.yd_gross)) ?? '–'}</td>
-                  <td className="num">{pctChange(num(r.gross), num(r.lw_gross)) ?? '–'}</td>
-                  <td className="num">{num(r.theaters) === null ? '–' : count(num(r.theaters)!)}</td>
-                  <td className="num">{num(r.to_date) === null ? '–' : money(num(r.to_date)!)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
+          {groups.map((g) => (
+            <tbody key={g.id}>
+              {multi && <ReleaseRow label={g.label} columns={COLUMNS} />}
+              {g.rows.map((r) => {
+                const day = str(r.day)!
+                const holiday = str(r.holiday)
+                return (
+                  <tr key={`${day}:${String(r.release_id)}`} className={day === highlight ? 'hl' : undefined}>
+                    <th scope="row" className="whitespace-nowrap">
+                      <Link to={`/day?date=${day}`}>{shortDay(day)}</Link>
+                    </th>
+                    <td>
+                      {weekday(day)}
+                      {holiday && <span className="text-muted"> ({holiday})</span>}
+                    </td>
+                    <td className="num">{num(r.day_num) ?? '–'}</td>
+                    <td className="num">
+                      {num(r.gross) === null ? '–' : money(num(r.gross)!)}
+                      <EstimateMark estimate={r.is_estimate} />
+                    </td>
+                    <td className="num">{pctChange(num(r.gross), num(r.yd_gross)) ?? '–'}</td>
+                    <td className="num">{pctChange(num(r.gross), num(r.lw_gross)) ?? '–'}</td>
+                    <td className="num">{num(r.theaters) === null ? '–' : count(num(r.theaters)!)}</td>
+                    <td className="num">{num(r.to_date) === null ? '–' : money(num(r.to_date)!)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          ))}
         </table>
       </TableBox>
       <FlagLegend dayEstimate={rows.some((r) => r.is_estimate === true)} />

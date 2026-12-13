@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, str, StudioLink } from '../components/Cells'
+import { byRelease, CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, ReleaseRow, str, StudioLink } from '../components/Cells'
 import DayRun from '../components/DayRun'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
@@ -348,7 +348,9 @@ function RecordRanks({
 }
 
 function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
-  const multi = new Set(rows.map((r) => r.release_id)).size > 1
+  // each release's weekends under a row naming it, as in DayRun
+  const groups = byRelease(rows)
+  const multi = groups.length > 1
   return (
     <TableBox label="Weekend by weekend" maxHeight={480}>
       <table className="grid-table w-full">
@@ -356,7 +358,6 @@ function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
         <thead>
           <tr>
             <th scope="col">Weekend</th>
-            {multi && <th scope="col">Release</th>}
             <th scope="col" className="num">
               Rank
             </th>
@@ -377,29 +378,31 @@ function Weekends({ rows, highlight }: { rows: Row[]; highlight: Day | null }) {
             </th>
           </tr>
         </thead>
-        <tbody>
-          {rows.map((r) => {
-            const day = str(r.weekend_end)!
-            const here = day === highlight
-            return (
-              <tr key={`${day}:${String(r.release_id)}`} className={here ? 'hl' : undefined}>
-                <th scope="row">
-                  <Link to={`/weekend?date=${day}`}>{shortDay(day)}</Link>
-                </th>
-                {multi && <td>{str(r.label) ?? 'Original'}</td>}
-                <td className="num">{num(r.rank) ?? '–'}</td>
-                <td className="num">
-                  {num(r.weekend_gross) === null ? '–' : money(num(r.weekend_gross)!)}
-                  <EstimateMark estimate={r.is_estimate} />
-                </td>
-                <td className="num">{pctChange(num(r.weekend_gross), num(r.last_weekend_gross)) ?? '–'}</td>
-                <td className="num">{num(r.theaters) === null ? '–' : count(num(r.theaters)!)}</td>
-                <td className="num">{num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}</td>
-                <td className="num">{num(r.weeks) ?? '–'}</td>
-              </tr>
-            )
-          })}
-        </tbody>
+        {groups.map((g) => (
+          <tbody key={g.id}>
+            {multi && <ReleaseRow label={g.label} columns={7} />}
+            {g.rows.map((r) => {
+              const day = str(r.weekend_end)!
+              const here = day === highlight
+              return (
+                <tr key={`${day}:${String(r.release_id)}`} className={here ? 'hl' : undefined}>
+                  <th scope="row">
+                    <Link to={`/weekend?date=${day}`}>{shortDay(day)}</Link>
+                  </th>
+                  <td className="num">{num(r.rank) ?? '–'}</td>
+                  <td className="num">
+                    {num(r.weekend_gross) === null ? '–' : money(num(r.weekend_gross)!)}
+                    <EstimateMark estimate={r.is_estimate} />
+                  </td>
+                  <td className="num">{pctChange(num(r.weekend_gross), num(r.last_weekend_gross)) ?? '–'}</td>
+                  <td className="num">{num(r.theaters) === null ? '–' : count(num(r.theaters)!)}</td>
+                  <td className="num">{num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}</td>
+                  <td className="num">{num(r.weeks) ?? '–'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        ))}
       </table>
     </TableBox>
   )

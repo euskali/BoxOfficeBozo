@@ -242,6 +242,10 @@
   .grid-table tbody tr.hl {
     background: var(--color-hl);
   }
+  /* a row naming the rows under it, such as a release's days on a film page */
+  .grid-table tbody tr.group-row th {
+    background: var(--color-promo);
+  }
   .grid-table tbody tr.hl th,
   .grid-table tbody tr.hl td {
     font-weight: bold;
