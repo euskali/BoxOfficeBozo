@@ -38,7 +38,7 @@ SCHEMA = {
     "publication": pl.String,
     "issue_date": pl.Date,
     "chart_title": pl.String,
-    "title": pl.String,  # as the survey prints it; NULL for a week with no survey
+    "title": pl.String,  # as the survey prints it; NULL for a week whose survey named no #1
     "company": pl.String,  # as printed: "M-G", "20th", "Par"
     "headline": pl.String,  # the title as the survey's headline shortens it ("Exodus", "101 D's")
     "page": pl.Int32,
@@ -100,7 +100,7 @@ def _report(rows: list[dict], titles: pl.DataFrame) -> dict:
     charted = [r for r in rows if r["title"]]
     return {
         "rows": len(rows),
-        "no_survey": [str(r["issue_date"]) for r in rows if not r["title"]],
+        "no_number_one": [str(r["issue_date"]) for r in rows if not r["title"]],
         "first": str(min(r["issue_date"] for r in rows)),
         "last": str(max(r["issue_date"] for r in rows)),
         "films": len({r["film_key"] for r in charted}),
@@ -133,7 +133,7 @@ def run() -> list[Path]:
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / REPORT).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"  weekly_ones: {report['rows']} issues {report['first']} to {report['last']} "
-          f"({len(report['no_survey'])} with no survey), {report['films']} films; methods "
+          f"({len(report["no_number_one"])} naming no #1), {report['films']} films; methods "
           f"{report['match_methods']}; {report['on_the_site']} rows with a page on the site; unmatched: "
           f"{'; '.join(report['unmatched'][:40]) or 'none'}")
     return [out]

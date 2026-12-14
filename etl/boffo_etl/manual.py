@@ -55,6 +55,8 @@ class Schema:
     primary_key_desc: str
     row_checks: tuple[Checker, ...] = field(default_factory=tuple)
     file_checks: tuple[FileChecker, ...] = field(default_factory=tuple)
+    # Same shape, but what they find is flagged as a warning (a gap to fill), not an error.
+    file_warnings: tuple[FileChecker, ...] = field(default_factory=tuple)
 
 
 # --- cell-level helpers --------------------------------------------------
@@ -290,8 +292,8 @@ def _weekly_row(row: Row) -> str | None:
 
 def _weekly_issues(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
     """One #1 per issue of a paper, and issues a week apart give or take a day: Variety came out
-    every Wednesday, so a gap of more than a week means a survey is missing (a week it printed
-    none is a row too, with no title, and notes that say so)."""
+    every Wednesday, so a gap of more than a week means a survey hasn't been read yet (a week whose
+    survey named no #1 is a row too, with no title, and notes that say so)."""
     out: list[tuple[int, str]] = []
     by_paper: dict[str, list[tuple[date, int]]] = {}
     for line, row in rows:
@@ -300,7 +302,7 @@ def _weekly_issues(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
         issues.sort()
         for (a, _), (b, line) in zip(issues, issues[1:]):
             if (b - a).days > 8 and a.year == b.year:
-                out.append((line, f"{pub}: {(b - a).days} days since the issue of {a} (a survey is missing)"))
+                out.append((line, f"{pub}: {(b - a).days} days since the issue of {a} (a week not read yet)"))
     return out
 
 
@@ -393,7 +395,8 @@ SCHEMAS: dict[str, Schema] = {
             # The trade papers' weekly #1 before the weekend charts (Variety's National Boxoffice
             # Survey from 1946), one row per issue: the film the survey's headline puts first,
             # its title and company as the survey's text prints them, the issue and its page.
-            # A week with no survey has a row with no title, and notes that say so. Phase 3:
+            # A week whose survey named no #1 has a row with no title, and notes that say so; a week
+            # not read yet has no row, and the gap is flagged as a warning. Phase 3:
             # boffo_etl/weekly_ones.py publishes them for the site.
             "weekly_number_ones.csv",
             ("publication", "issue_date", "chart_title", "title", "company", "headline", "page",
@@ -405,8 +408,8 @@ SCHEMAS: dict[str, Schema] = {
             "(publication, issue_date)",
             (_weekly_row, _check_source, _check_source_url,
              lambda r: None if r["title"].strip() or r["notes"].strip()
-             else "title is blank: the notes must say why (no survey that week)"),
-            (_weekly_issues,),
+             else "title is blank: the notes must say why (the survey named no #1)"),
+            file_warnings=(_weekly_issues,),
         ),
         Schema(
             # A title as an all-time list prints it (a misprint, a short form, a wrong year) that
@@ -589,6 +592,8 @@ def validate_file(path: Path) -> list[Issue]:
                 valid.append((line, row))
     for file_check in schema.file_checks:
         issues.extend(Issue("error", name, line, msg) for line, msg in file_check(valid))
+    for file_warning in schema.file_warnings:
+        issues.extend(Issue("warning", name, line, msg) for line, msg in file_warning(valid))
     return issues
 
 
