@@ -237,3 +237,16 @@ def test_apply_without_the_step_changes_nothing():
     charted = pl.DataFrame({"release_id": ["legacy:x"], "gross": [5], "last": [date(1990, 1, 7)]})
     out, report = fi.apply(releases, None, charted)
     assert out.equals(releases) and report == {"read": 0}
+
+
+def test_apply_finds_a_legacy_id_read_another_way():
+    """The yearly chart links Elizabeth (1998) as ``elizabeth`` plus a no-break space; stat695data
+    keeps it URL-escaped, ``elizabeth%A0``."""
+    releases = pl.DataFrame({"release_id": ["legacy:testqueen%A0"], "source_key": ["testqueen%A0"],
+                             "title": ["Test Queen"], "final_gross": [None], "final_source": [None]},
+                            schema={"release_id": pl.String, "source_key": pl.String, "title": pl.String,
+                                    "final_gross": pl.Int64, "final_source": pl.String})
+    charted = pl.DataFrame({"release_id": ["legacy:testqueen%A0"], "gross": [29_000_000], "last": [date(1999, 3, 7)]})
+    built = pl.DataFrame([chart_row("testqueen\xa0", 30_082_699)], schema=fi.SCHEMA)
+    out, report = fi.apply(releases, built, charted)
+    assert out["final_gross"].to_list() == [30_082_699] and report["applied"] == 1

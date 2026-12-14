@@ -187,3 +187,10 @@ def test_htmltables_secondary_text_and_titles():
     td = page.tables[0].rows[1].cells[0]
     assert th.titles == ["Weekend Gross"] and th.text == "Gross"
     assert td.secondary == "IMAX" and td.text == "Film IMAX more"
+
+
+def test_legacy_key():
+    from boffo_etl.sources.bom_pages import legacy_key
+    assert {legacy_key(k) for k in ("elizabeth%A0", "elizabeth\xa0", "elizabeth ", "Elizabeth.htm")} == {"elizabeth"}
+    assert legacy_key("HARVARDBEATSYALE2929.HTM") == legacy_key("HARVARDBEATSYALE2929") == "harvardbeatsyale2929"
+    assert legacy_key("wall-e") == "wall-e" and legacy_key(None) == ""

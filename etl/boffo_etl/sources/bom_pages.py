@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from html.parser import HTMLParser
+from urllib.parse import unquote
 
 from .. import htmltables
 from ..htmltables import Cell, squash
@@ -219,6 +220,19 @@ OLD_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 OLD_REQUIRED = ("rank", "title", "weekend_gross", "total_gross")
 _LEGACY_RE = re.compile(r"/movies/\?(?:[^\"'#]*&(?:amp;)?)?id=([^&\"'#]+?)\.html?\b", re.I)
+
+
+def legacy_key(raw: str | None) -> str:
+    """A legacy Box Office Mojo id in one form for comparing, whichever page it was read from.
+
+    The same film's id can come out differently: stat695data keeps Elizabeth's (1998) as
+    ``elizabeth%A0`` (a URL-escaped no-break space), the old yearly chart's link gives it decoded,
+    and stat695data has ``HARVARDBEATSYALE2929.HTM`` where the chart links
+    ``HARVARDBEATSYALE2929.htm``. So: %-escapes decoded (as Latin-1, the old site's encoding), no-break
+    spaces and the ends trimmed, a trailing ``.htm`` dropped, lower case. Only for comparing: the
+    ids fetched and stored stay as read."""
+    s = unquote(raw or "", encoding="latin-1").replace("\xa0", " ").strip()
+    return re.sub(r"\.html?$", "", s, flags=re.I).strip().lower()
 
 
 def _header_name(text: str) -> str:

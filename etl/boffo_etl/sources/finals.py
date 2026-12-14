@@ -48,6 +48,7 @@ import polars as pl
 from .. import archives, htmltables, paths
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import daily
+from .bom_pages import legacy_key
 
 TABLE = "final_totals.parquet"
 REPORT = "finals_report.json"
@@ -392,12 +393,12 @@ def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFr
     by_key: dict[str, list[dict]] = {}
     for r in releases.select("release_id", "source_key", "title", "final_gross").iter_rows(named=True):
         if r["source_key"]:
-            by_key.setdefault(r["source_key"].lower(), []).append(r)
+            by_key.setdefault(legacy_key(r["source_key"]), []).append(r)
     chart = {rid: (g, last) for rid, g, last in charted.select("release_id", "gross", "last").iter_rows()}
     gross: dict[str, int] = {}
     source: dict[str, str] = {}
     for f in built.iter_rows(named=True):
-        rels = by_key.get(f["source_key"].lower(), [])
+        rels = by_key.get(legacy_key(f["source_key"]), [])
         g, last = chart.get(rels[0]["release_id"], (None, None)) if len(rels) == 1 else (None, None)
         if not rels:
             counts["no_release"] += 1  # a film not on our weekend charts
