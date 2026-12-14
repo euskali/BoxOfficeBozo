@@ -170,6 +170,9 @@ def test_run_reads_matches_and_writes(setup):
     report = json.loads((paths.data_build() / ww.REPORT).read_text())
     assert report["complete"] is True
     assert report["page_status"]["ok"] == 3
+    # Unmatched rows: the ones that never opened in the US are only counted; the rest are listed.
+    assert report["unmatched_no_domestic"] == 2
+    assert [(m["mojo_key"], m["domestic"]) for m in report["unmatched_with_domestic"]] == [("tt0000999", 5_000_000)]
     assert not [r for r in fetch_status.unfinished(paths.data_build()) if r.startswith("worldwide")]
 
     # A second run in the same month reads everything from the cache.

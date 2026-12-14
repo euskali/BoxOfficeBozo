@@ -444,6 +444,15 @@ def newest_lifetime_rows(rows: list[dict]) -> list[dict]:
 
 # --- the step ------------------------------------------------------------------------------------
 
+def unmatched_rows(rows: list[dict]) -> list[dict]:
+    """The unmatched rows that had a domestic gross (a row with none never opened in the US, so
+    there is nothing to match), for the report and the build log: biggest domestic gross first."""
+    out = [{"chart": r["chart"], "year": r["chart_year"], "rank": r["rank"], "title": r["title"],
+            "mojo_key": r["mojo_key"], "domestic": r["domestic"], "site": r["site"]}
+           for r in rows if r["match_method"] == "unmatched" and r["domestic"]]
+    return sorted(out, key=lambda r: (-r["domestic"], r["chart"], r["year"] or 0, r["title"]))
+
+
 def build_rows(results: list[tuple[dict, dict]]) -> list[dict]:
     out = []
     for page, res in results:
@@ -498,9 +507,12 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     status = Counter(p["status"] for p in report_pages)
     methods = Counter(r["match_method"] for r in rows)
     retry = ("not_fetched", "error", "not_cached")
+    missed = unmatched_rows(rows)
     report = {
         "as_of": today.isoformat(), "rows": len(rows), "pages": report_pages, "page_status": dict(status),
         "match_methods": dict(methods), "stopped": stopped,
+        "unmatched_no_domestic": methods.get("unmatched", 0) - len(missed),
+        "unmatched_with_domestic": missed,
         # Complete: nothing left that another pass could fetch (pages never archived don't count).
         "complete": not any(p["status"] in retry for p in report_pages),
     }
@@ -511,4 +523,9 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"({', '.join(f'{n} {s}' for s, n in sorted(status.items()))}); {matched} matched to a title "
           f"({', '.join(f'{m} {n}' for m, n in sorted(methods.items()))})"
           + (f"; stopped: {stopped}" if stopped else ""))
+    if methods.get("unmatched"):
+        print(f"  worldwide unmatched: {methods['unmatched'] - len(missed)} with no domestic gross; "
+              f"{len(missed)} with one (chart, year, rank, key, domestic, title):")
+        for m in missed:
+            print(f"    {m['chart']} {m['year']} #{m['rank']} {m['mojo_key']} ${m['domestic']:,} {m['title']}")
     return [out]
