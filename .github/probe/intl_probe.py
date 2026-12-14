@@ -51,7 +51,7 @@ def newest(target: str, to: str | None = None):
     return caps[-1] if caps else None
 
 
-def dump(c, label: str, max_rows: int = 6, text_chars: int = 2500) -> str | None:
+def dump(c, label: str, max_rows: int = 6, text_chars: int = 2500, min_rows: int = 0) -> str | None:
     if c is None:
         return None
     try:
@@ -65,13 +65,16 @@ def dump(c, label: str, max_rows: int = 6, text_chars: int = 2500) -> str | None
     say("title:", page.title)
     say("headings:", page.headings[:30])
     for i, t in enumerate(page.tables):
+        if len(t.rows) < min_rows:
+            continue
         say(f"-- table {i} depth={t.depth} class={sorted(t.classes)} rows={len(t.rows)}")
-        for r in t.rows[:max_rows]:
+        for r in t.rows[:max_rows] + (t.rows[-1:] if len(t.rows) > max_rows else []):
             say("   |", " | ".join(f"{c.tag}:{c.text}" + (f" <{c.links[0][0]}>" if c.links else "")
                                 for c in r.cells))
     text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html)
     text = htmltables.squash(re.sub(r"(?s)<[^>]+>", " ", text))
-    say("text:", text[:text_chars])
+    if text_chars:
+        say("text:", text[:text_chars])
     return html
 
 
@@ -80,45 +83,29 @@ def links(html: str | None, pattern: str) -> list[str]:
 
 
 def main(out_path: str) -> None:
-    # New site: title page -> release group -> a foreign market's release page.
-    for tt in ("tt0499549", "tt0468569", "tt4154796"):
-        html = dump(newest(f"www.boxofficemojo.com/title/{tt}/"), f"title {tt}", max_rows=40)
-        groups = links(html, r'href="(/releasegroup/gr\d+/)')
-        rls = links(html, r'href="(/release/rl\d+/)')
-        say("releasegroup links:", groups[:10], "release links:", len(rls), rls[:60])
-        if tt != "tt0499549":
-            continue
-        g_html = dump(newest(f"www.boxofficemojo.com{groups[0]}"), f"group {groups[0]}", max_rows=60) if groups else None
-        g_rls = links(g_html, r'href="(/release/rl\d+/)')
-        say("group release links:", len(g_rls), g_rls[:80])
-        for rl in g_rls[1:4]:  # the first is usually Domestic
-            c = newest(f"www.boxofficemojo.com{rl}")
-            dump(c, f"release {rl}", max_rows=8)
-        for rl in g_rls[4:40]:
-            newest(f"www.boxofficemojo.com{rl}")  # just how many captures
-
-    # Old site: a film's Foreign tab and one country's page.
-    for legacy in ("avatar", "darkknight", "titanic", "spiderman", "harrypotter"):
+    # Old site: a film's Foreign tab, its FOREIGN TOTAL weekend page and one country's page.
+    for legacy in ("avatar", "darkknight", "spiderman", "batmanbegins", "blackpanther", "jurassicpark",
+                   "titanic"):
         target = f"www.boxofficemojo.com/movies/?page=intl&id={legacy}.htm"
-        html = dump(newest(target, to="20191010"), f"old intl {legacy}", max_rows=70)
-        country = links(html, r'href="(/movies/\?page=intl&(?:amp;)?country=[^"]+)"')
-        say("country links:", len(country), country[:10])
-        if legacy == "avatar" and country:
-            path = country[0].replace("&amp;", "&")
-            dump(newest(f"www.boxofficemojo.com{path}", to="20191010"), f"old country {path}", max_rows=25)
+        html = dump(newest(target, to="20191010"), f"old intl {legacy}",
+                    max_rows=200 if legacy == "avatar" else 4, text_chars=0, min_rows=3)
+        if legacy in ("darkknight", "spiderman", "avatar"):
+            for cc in ("00", "UK"):
+                path = f"www.boxofficemojo.com/movies/?page=intl&country={cc}&id={legacy}.htm"
+                dump(newest(path, to="20191010"), f"old country {cc} {legacy}",
+                     max_rows=200 if legacy == "darkknight" else 5, text_chars=0, min_rows=3)
 
-    # How many old Foreign tabs are archived: legacy ids starting with "a" (one CDX query).
-    caps = cdx("www.boxofficemojo.com/movies/?id=a*", to="20191010",
-               extra=[("filter", "original:.*page=intl.*"), ("collapse", "urlkey")], limit=20000)
-    ids = {re.sub(r".*id=([^&]+?)\.htm.*", r"\1", c.original) for c in caps}
-    say(f"\n### old Foreign tabs, ids starting with a: {len(caps)} urls, {len(ids)} ids;",
-        sorted(ids)[:40])
-
-    # New site's international weekend charts (one country) and old site's intl weekend charts.
-    for target in ("www.boxofficemojo.com/weekend/2019W10/?area=GB",
-                   "www.boxofficemojo.com/intl/uk/?yr=2009&wk=51&p=.htm",
-                   "www.boxofficemojo.com/intl/?page=&country=UK&wk=2009W51&id=_fAVATAR"):
-        newest(target)
+    # How many old Foreign tabs are archived, by first character of the legacy id.
+    total = 0
+    for ch in "abcdefghijklmnopqrstuvwxyz0123456789":
+        caps = cdx(f"www.boxofficemojo.com/movies/?id={ch}*", to="20191010",
+                   extra=[("filter", "original:.*page=intl.*"), ("collapse", "urlkey")],
+                   limit=50000)
+        ids = {re.sub(r".*id=([^&]+?)\.htm.*", r"\1", c.original) for c in caps
+               if "country=" not in c.original}
+        total += len(ids)
+        say(f"old Foreign tabs {ch}: {len(caps)} urls, {len(ids)} film ids")
+    say("old Foreign tabs total film ids:", total)
 
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(OUT))
