@@ -41,8 +41,12 @@ Matching to the published titles:
   captured, which a small film leaves before its run ends, so for the same title it may be short
   of the chart's (down to ``MIN_SHARE``); when one title only contains the other, or nearly
   matches it, the grosses must agree within ``CLOSE``. The old site's rounding (to $0.1 million,
-  or $0.1 thousand) is allowed for. A row with no domestic gross never opened in the US: nothing
-  to match.
+  or $0.1 thousand) is allowed for. Two looser tiers come last, each taking a match only when
+  exactly one release fits and no other chart row has it: the same figure (within ``SAME``) under
+  a title that shares most of its words (Ocean's 8 and Ocean's Eight), and the same title (or one
+  the start of the other) within ``WIDE_YEARS`` and any share of the gross, since the chart's year
+  is the film's first anywhere and the weekend chart may have caught only a weekend of it. A row
+  with no domestic gross never opened in the US: nothing to match.
 
 Writes ``site/public/data/worldwide.parquet`` (one row per chart row) and
 ``data/build/worldwide_report.json``.
@@ -77,6 +81,9 @@ OWN_MINUTES = 30  # this step's own time budget a build (the first full read is 
 MIN_SHARE = 0.5  # our last charted total must be at least this share of the chart's domestic gross
 CLOSE = 0.02  # ...and no more than this over it; within this either way when the titles differ
 FUZZY_MIN = 92
+SAME = 0.005  # same_gross: our total within this of the chart's domestic gross...
+SAME_TITLE_MIN = 80  # ...and the titles share at least this much (rapidfuzz token_set_ratio)
+WIDE_YEARS = 2  # only_title: the years searched either side of the chart's
 
 OLD_URL = "http://www.boxofficemojo.com/yearly/chart/?view2=worldwide&yr={year}&p=.htm"
 NEW_URL = "https://www.boxofficemojo.com/year/world/{year}/"
@@ -109,6 +116,10 @@ METHODS = {
     "contained_gross": "one title is the other with more words (Dark Phoenix, X-Men: Dark Phoenix), "
                        "year within one, domestic gross within 2%",
     "fuzzy_gross": "near-identical title, year within one, domestic gross within 2%",
+    "same_gross": "the only release, year within one, whose total is within 0.5% of the domestic gross, "
+                  "with a title sharing words with the chart's (Ocean's 8, Ocean's Eight)",
+    "only_title": "the only release of the same title (or one inside the other, same numbers), year within "
+                  "two, our last charted total no more than 2% over the domestic gross",
     "unmatched": "no title matched (often a film that never opened in the US)",
 }
 
@@ -366,10 +377,11 @@ def _close(a: int | None, b: int | None, tol: float, slack: int = 0) -> bool:
     return a is not None and b is not None and b > 0 and abs(a - b) <= tol * b + slack
 
 
-def _under(ours: int | None, theirs: int, slack: int = 0) -> bool:
+def _under(ours: int | None, theirs: int, slack: int = 0, share: float = MIN_SHARE) -> bool:
     """Our total is the last one a release had on the weekend chart, so it can fall short of the
-    final domestic gross (a small film drops off the chart early), but never by much more than half."""
-    return ours is not None and ours > 0 and theirs * MIN_SHARE - slack <= ours <= theirs * (1 + CLOSE) + slack
+    final domestic gross (a small film drops off the chart early), but never by much more than half
+    (``share``)."""
+    return ours is not None and ours > 0 and theirs * share - slack <= ours <= theirs * (1 + CLOSE) + slack
 
 
 def _contains(a: str, b: str) -> bool:
@@ -380,8 +392,19 @@ def _contains(a: str, b: str) -> bool:
 _TITLE_YEAR = re.compile(r"\s*\((?:19|20)\d\d\)\s*$")  # "Alice in Wonderland (2010)"
 
 
-def match_titles(rows: list[dict], releases: pl.DataFrame) -> None:
-    """Match yearly chart rows to releases by title, year and domestic gross, in place."""
+def _starts(a: str, b: str) -> bool:
+    """One title is the other with more words after it (Jujutsu Kaisen 0: The Movie)."""
+    short, long = sorted((a, b), key=len)
+    return len(short) >= 4 and f"{long} ".startswith(f"{short} ")
+
+
+_RERELEASE = re.compile(r"anniversary|re-?release|re-?issue", re.I)
+
+
+def match_titles(rows: list[dict], releases: pl.DataFrame, taken: set[str] | None = None) -> None:
+    """Match yearly chart rows to releases by title, year and domestic gross, in place. The last,
+    looser tiers pass over releases in ``taken`` (another chart row's), and add theirs to it."""
+    taken = set() if taken is None else taken
     by_year: dict[int, list[dict]] = {}
     for r in releases.filter(pl.col("year").is_not_null() & pl.col("days").is_not_null()).iter_rows(named=True):
         names = {match.norm(r["title"])}
@@ -397,6 +420,7 @@ def match_titles(rows: list[dict], releases: pl.DataFrame) -> None:
         name = match.norm(_TITLE_YEAR.sub("", row["title"]))
         nums = match.numbers(name)
         year = row["chart_year"]
+        rerelease = bool(_RERELEASE.search(row["title"]))
         near = [c for y in (year - 1, year, year + 1) for c in by_year.get(y, [])]
         tiers = (
             ("title_gross", lambda c: name in c["names"] and _under(_gross_at(c, day), dom, slack)),
@@ -411,6 +435,29 @@ def match_titles(rows: list[dict], releases: pl.DataFrame) -> None:
                 best = min(found, key=lambda c: abs(_gross_at(c, day) - dom))
                 row.update(release_id=best["release_id"], title_id=best["title_id"], match_method=method)
                 break
+        else:
+            # Last, two looser tiers that take only a single candidate.
+            wide = [c for y in range(year - WIDE_YEARS, year + WIDE_YEARS + 1) for c in by_year.get(y, [])]
+            loose = (
+                # The same figure, with a title that differs more than a spelling would (Ocean's 8,
+                # Ocean's Eight; Star Wars: The Last Jedi, Star Wars: Episode VIII - The Last Jedi).
+                ("same_gross", near, lambda c: _close(_gross_at(c, day), dom, SAME, slack) and any(
+                    fuzz.token_set_ratio(name, n) >= SAME_TITLE_MIN for n in c["names"])),
+                # The same title (or one the start of the other, with the same numbers) and the only
+                # one, within two years: the chart's year is the film's first anywhere, and a film
+                # often opens here a year or two later. Our total may be far under the chart's when
+                # the weekend chart only caught a weekend or two, never over it. A re-release only
+                # for a re-release (Scoob!'s 2020 run isn't its 2021 re-release).
+                ("only_title", wide, lambda c: _under(_gross_at(c, day), dom, slack, share=0)
+                    and bool(c["label"]) == rerelease and any(
+                        (n == name or _starts(name, n)) and match.numbers(n) == nums for n in c["names"])),
+            )
+            for method, pool, ok in loose:
+                found = [c for c in pool if c["release_id"] not in taken and ok(c)]
+                if len(found) == 1:
+                    row.update(release_id=found[0]["release_id"], title_id=found[0]["title_id"], match_method=method)
+                    taken.add(found[0]["release_id"])
+                    break
 
 
 def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame) -> None:
@@ -425,7 +472,9 @@ def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame) -
             row.update(release_id=rid, title_id=tid, match_method="legacy_id")
         elif row["chart"] == LIFETIME and row["mojo_key"] in known:
             row.update(title_id=row["mojo_key"], match_method="imdb_id")
-    match_titles([r for r in rows if r["chart"] == YEAR and r["match_method"] == "unmatched"], releases)
+    yearly = [r for r in rows if r["chart"] == YEAR]
+    pending = [r for r in yearly if r["match_method"] == "unmatched"]
+    match_titles(pending, releases, {r["release_id"] for r in yearly if r["release_id"]})
 
 
 def newest_lifetime_rows(rows: list[dict]) -> list[dict]:
