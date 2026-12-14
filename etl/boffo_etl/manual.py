@@ -429,6 +429,23 @@ SCHEMAS: dict[str, Schema] = {
             (_title_links,),
         ),
         Schema(
+            # A worldwide chart row (boffo_etl/sources/worldwide.py) that is one of our releases
+            # though the matching can't tell: a title worded another way and figures too far apart
+            # (Demon Slayer: Kimetsu no Yaiba - The Movie: Mugen Train is our Demon Slayer: Mugen
+            # Train). chart_year and mojo_key name the row (its yearly chart and the key the chart
+            # links it by: the old site's film id or the new site's release group); source_key
+            # is the release's (its legacy or rl id). source is the chart; notes say why they're
+            # the same release.
+            "worldwide_links.csv",
+            ("chart_year", "mojo_key", "chart_title", "source_key", "title", "source", "source_url", "notes"),
+            ("chart_year", "mojo_key", "chart_title", "source_key", "source", "source_url", "notes"),
+            {"chart_year": "int", "mojo_key": "str", "chart_title": "str", "source_key": "str", "title": "str",
+             "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["chart_year"].strip(), r["mojo_key"].strip()),
+            "(chart_year, mojo_key)",
+            (lambda r: _int_in(r, "chart_year", 1989, None), _check_source, _check_source_url),
+        ),
+        Schema(
             # Distributor names that count toward another studio's total (boffo_etl/studios.py):
             # one company across its renames ("Buena Vista" is Walt Disney Studios Motion
             # Pictures), the old charts' short forms ("Universal") and their "Distributor (Label)"
