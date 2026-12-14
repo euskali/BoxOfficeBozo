@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { byRelease, CompanyLink, companyNote, FilmLink, FranchiseLink, franchiseNote, GenreLink, num, PersonLink, ReleaseRow, str, StudioLink } from '../components/Cells'
 import DayRun from '../components/DayRun'
+import { OverseasMarkets, OverseasOn, OverseasRun, overseasOn } from '../components/Overseas'
 import ErrorBox from '../components/ErrorBox'
 import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
 import RentalsTable, { ListLink } from '../components/RentalsTable'
@@ -15,7 +16,7 @@ import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { FIRST_DAILY_DAY, FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmDays, filmFranchises, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, filmWeeklyOnes, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmDays, filmFranchises, filmIntlMarkets, filmIntlWeekends, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, filmWeeklyOnes, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
 import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
@@ -26,6 +27,9 @@ import { numberOnesHref } from './NumberOnes'
 import ListRanks from '../components/ListRanks'
 
 const RankChart = lazy(() => import('../components/RankChart'))
+
+/** The day the old Box Office Mojo site moved: its archived pages are the only overseas source (Overseas). */
+const OLD_SITE_MOVED = '2019-10-10'
 
 /** The actors this film counts for (the actor rollup rule): its Wikipedia Starring list, or with none, its top billed. */
 function stars(actors: Row[]): Row[] {
@@ -590,10 +594,16 @@ export default function Film() {
     (r) => (str(r.last_weekend) ?? '') >= FIRST_DAILY_DAY && (num(r.total_gross) ?? 0) >= 1_000_000,
   ).length
   const days = useQuery(f && dailyRuns ? filmDays({ titleId }) : null)
+  // Overseas grosses come from the old Box Office Mojo site's pages, which moved in October 2019:
+  // only releases that opened before then can have them (film_intl_weekends.sql).
+  const abroad = releases.rows?.some((r) => (str(r.first_weekend) ?? '9999') < OLD_SITE_MOVED)
+  const intlRun = useQuery(f && abroad ? filmIntlWeekends({ titleId }) : null)
+  const intlMarkets = useQuery(f && abroad ? filmIntlMarkets({ titleId }) : null)
   const recordsQ = useQuery(asOf && f && !early ? filmRecords({ titleId, asOf, measure }) : null)
   const error =
     filmQ.error ?? latestError ?? mine.error ?? slice.error ?? rentMine.error ?? rentSlice.error ?? rentSteps.error ??
-    rentTimeline.error ?? timeline.error ?? weekends.error ?? releases.error ?? days.error
+    rentTimeline.error ?? timeline.error ?? weekends.error ?? releases.error ?? days.error ?? intlRun.error ??
+    intlMarkets.error
 
   // boffo_etl/route_pages.py writes the same title into each film's page file.
   const title = f ? (f.year == null ? String(f.title) : `${String(f.title)} (${String(f.year)})`) : null
@@ -614,6 +624,10 @@ export default function Film() {
     }
     return best
   }, [asOf, weekends.rows])
+  const highlightAbroad = useMemo(
+    () => (intlRun.rows ? str(overseasOn(intlRun.rows, asOf)?.weekend_end) : null),
+    [asOf, intlRun.rows],
+  )
   const highlightDay = useMemo(() => {
     if (!asOf || !days.rows) return null
     let best: Day | null = null
@@ -883,6 +897,19 @@ export default function Film() {
               ) : (
                 !error && <LoadingBox what="the daily grosses" minHeight={500} />
               )}
+            </>
+          ) : null}
+
+          {abroad && (intlRun.rows?.length || intlMarkets.rows?.length) ? (
+            <>
+              <SectionBar>Overseas</SectionBar>
+              {intlRun.rows && intlRun.rows.length > 0 && (
+                <>
+                  <OverseasOn rows={intlRun.rows} asOf={asOf} />
+                  <OverseasRun rows={intlRun.rows} highlight={highlightAbroad} />
+                </>
+              )}
+              {intlMarkets.rows && intlMarkets.rows.length > 0 && <OverseasMarkets rows={intlMarkets.rows} />}
             </>
           ) : null}
 

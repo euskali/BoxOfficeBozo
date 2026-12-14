@@ -25,7 +25,7 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "franchise_totals", "franchise", "franchise_films", "film_franchises",
          "record_entries", "records", "film_records", "theater_gaps",
          "rentals_leaderboard", "film_rental_timeline", "film_rental_steps", "day_chart", "film_days",
-         "weekly_ones", "weekly_ones_years", "film_weekly_ones")
+         "weekly_ones", "weekly_ones_years", "film_weekly_ones", "film_intl_weekends", "film_intl_markets")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -513,11 +513,11 @@ def test_checks_unmatched_lists_biggest_first(con):
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
     from boffo_etl import cume, genres, studios, trade_lists, weekly_ones
-    from boffo_etl.sources import blank_check, credits, daily, tmdb, worldwide
+    from boffo_etl.sources import blank_check, credits, daily, international, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
                              "companies", "title_companies", "genres", "title_genres", "franchises",
-                             "title_franchises", "daily", "weekly_ones"}
+                             "title_franchises", "daily", "weekly_ones", "intl_markets", "intl_weekends"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
@@ -525,9 +525,13 @@ def test_optional_tables_match_the_builds_schemas(con, tmp_path):
                          ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA),
                          ("franchises", credits.FRANCHISES_SCHEMA),
                          ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA), ("daily", daily.SCHEMA),
-                         ("weekly_ones", weekly_ones.SCHEMA)):
+                         ("weekly_ones", weekly_ones.SCHEMA),
+                         ("intl_markets", international.MARKETS_SCHEMA),
+                         ("intl_weekends", international.WEEKENDS_SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
+        if name.startswith("intl_"):  # in intl_fixture.sql, not fixture.sql
+            continue
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
 
 
@@ -1337,3 +1341,49 @@ def test_film_weekly_ones_oldest_first(con):
     assert [str(r["issue_date"]) for r in queries.film_weekly_ones(con, "test_echo")] == [
         "1975-01-01", "1975-01-08", "1975-01-22"]
     assert queries.film_weekly_ones(con, "test_alpha") == []
+
+
+# --- a film's overseas run and markets (testdata/intl_fixture.sql; expected values in its header) ----
+
+@pytest.fixture()
+def icon():
+    c = duckdb.connect()
+    c.execute((QUERIES / "testdata" / "intl_fixture.sql").read_text(encoding="utf-8"))
+    yield c
+    c.close()
+
+
+def test_intl_fixture_matches_the_builds_schemas(icon):
+    from boffo_etl.sources import international
+    for name, schema in (("intl_markets", international.MARKETS_SCHEMA), ("intl_weekends", international.WEEKENDS_SCHEMA)):
+        assert [d[0] for d in icon.execute(f"SELECT * FROM {name}").description] == list(schema)
+
+
+def test_film_intl_weekends_lists_the_overseas_run_with_the_weekend_before(icon):
+    rows = queries.film_intl_weekends(icon, "abroad_alpha")
+    assert [(r["weekend_start"], r["label"], r["week"], r["rank"], r["weekend_gross"], r["lw_gross"], r["territories"],
+             r["to_date"]) for r in rows] == [
+        (date(2009, 12, 18), None, 1, 1, 100_000_000, None, 40, 100_000_000),
+        (date(2009, 12, 25), None, 2, 1, 80_000_000, 100_000_000, 60, 250_000_000),
+        (date(2010, 1, 1), None, 3, 2, 60_000_000, 80_000_000, 61, 240_000_000),
+        (date(2010, 1, 15), None, 5, None, 10_000_000, None, 5, 260_000_000),
+        (date(2012, 8, 24), "2012 Re-release", 1, 9, 5_000_000, None, 3, 20_000_000),
+    ]
+    assert rows[0]["weekend_end"] == date(2009, 12, 20)
+    assert rows[0]["capture_url"] == "https://web.archive.org/web/1/example.invalid/alpha-wk"
+    assert queries.film_intl_weekends(icon, "abroad_bravo") == []
+
+
+def test_film_intl_markets_lists_each_releases_total_then_its_markets(icon):
+    rows = queries.film_intl_markets(icon, "abroad_alpha")
+    assert [(r["label"], r["country_code"], r["distributor"], r["opening"], r["total"], r["as_of"], r["is_final"])
+            for r in rows] == [
+        (None, "00", None, 100_000_000, 300_000_000, date(2010, 3, 1), False),
+        (None, "UK", "Fox", 40_000_000, 120_000_000, None, True),
+        (None, "FR", "Fox", 30_000_000, 90_000_000, date(2010, 2, 1), False),
+        (None, "JP", "Fox", None, None, None, False),
+        ("2012 Re-release", "00", None, None, 20_000_000, None, False),
+        ("2012 Re-release", "DE", None, None, 20_000_000, None, False),
+    ]
+    assert rows[-1]["page"] == "weekend_page"
+    assert queries.film_intl_markets(icon, "abroad_bravo") == []

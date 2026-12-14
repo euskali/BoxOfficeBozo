@@ -19,7 +19,8 @@ import duckdb
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
           "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies",
-          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices", "daily", "weekly_ones")
+          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices", "daily", "weekly_ones",
+          "intl_markets", "intl_weekends")
 MEASURES = ("nominal", "cpi", "admissions")
 # The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
 # and for a film with no Starring list, its top FALLBACK_BILLED billed.
@@ -207,6 +208,16 @@ def day_chart(con, on_date: date | str | None) -> list[dict]:
 def film_days(con, title_id: str) -> list[dict]:
     """A film's daily grosses, every release that has them, oldest first (film_days.sql)."""
     return run(con, "film_days", [title_id])
+
+
+def film_intl_weekends(con, title_id: str) -> list[dict]:
+    """A film's overseas run, weekend by weekend, every release that has one (film_intl_weekends.sql)."""
+    return run(con, "film_intl_weekends", [title_id])
+
+
+def film_intl_markets(con, title_id: str) -> list[dict]:
+    """A film's overseas markets, each release's Foreign total first (film_intl_markets.sql)."""
+    return run(con, "film_intl_markets", [title_id])
 
 
 def cpi_factor(con, on_date: date | str) -> dict | None:

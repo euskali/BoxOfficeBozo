@@ -29,6 +29,8 @@ from .sources.credits import (COMPANIES_SCHEMA, CREDITS_SCHEMA, FRANCHISES_SCHEM
                               TITLE_COMPANIES_SCHEMA, TITLE_FRANCHISES_SCHEMA)
 from .sources.daily import DAILY_FROM, MIN_GROSS
 from .sources.daily import SCHEMA as DAILY_SCHEMA
+from .sources.international import MARKETS_SCHEMA as INTL_MARKETS_SCHEMA
+from .sources.international import WEEKENDS_SCHEMA as INTL_WEEKENDS_SCHEMA
 from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
@@ -275,6 +277,34 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                                .cast(pl.Int32).alias("rank"))
                  .select(list(WORLDWIDE_SCHEMA)).cast(WORLDWIDE_SCHEMA))
 
+    # Overseas: the twelve biggest sample releases of 1995-2018 have a Foreign total split over six made-up
+    # markets, and an overseas run of eight weekends from their opening (its own generator, so the
+    # tables above don't change).
+    irng = random.Random(SEED + 1)
+    markets, abroad = [], []
+    old_releases = [r for r in releases if 1995 <= r["release_date"].year <= 2018]
+    for r in sorted(old_releases, key=lambda r: -dom[r["release_id"]])[:12]:
+        rid, opened = r["release_id"], r["first_weekend"] - timedelta(days=2)
+        shares = [irng.uniform(0.5, 2.0) for _ in range(6)]
+        total = int(dom[rid] * irng.uniform(0.5, 1.5))
+        parts = [int(total * x / sum(shares)) for x in shares]
+        url = "https://web.archive.org/web/2019/sample.invalid/" + rid
+        markets.append({"release_id": rid, "country_code": "00", "country": "Foreign total", "distributor": None,
+                        "release_date": opened, "opening": int(total * 0.25), "total": sum(parts), "as_of": None,
+                        "is_final": True, "page": "foreign_tab", "capture_url": url})
+        for k, part in enumerate(parts):
+            markets.append({"release_id": rid, "country_code": f"S{k}", "country": f"Sample Land {k + 1}",
+                            "distributor": STUDIOS[k % len(STUDIOS)][:4], "release_date": opened + timedelta(days=7 * (k % 3)),
+                            "opening": int(part * 0.3), "total": part, "as_of": None, "is_final": True,
+                            "page": "foreign_tab", "capture_url": url})
+        to_date, weights = 0, [0.5 ** k for k in range(8)]
+        for k, w in enumerate(weights):
+            gross = int(sum(parts) * w / sum(weights))
+            to_date += gross
+            abroad.append({"release_id": rid, "weekend_start": opened + timedelta(weeks=k),
+                           "weekend_end": opened + timedelta(weeks=k, days=2), "week": k + 1, "rank": k + 1,
+                           "weekend_gross": gross, "territories": 30 - 3 * k, "to_date": to_date, "capture_url": url})
+
     # A made-up trade paper's all-time list of rentals: made-up old pictures, and two sample films.
     sample_ids = [t for t in titles if t["title_id"].startswith("sample_")][:2]
     trade = [{"publication": "Sample Weekly", "list_date": date(1981, 1, 7), "list_title": "All-Time Sample Grossers",
@@ -308,6 +338,8 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
         "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
         "daily": pl.DataFrame(days, schema=DAILY_SCHEMA).sort("release_id", "day"),
+        "intl_markets": pl.DataFrame(markets, schema=INTL_MARKETS_SCHEMA),
+        "intl_weekends": pl.DataFrame(abroad, schema=INTL_WEEKENDS_SCHEMA),
         "releases": pl.DataFrame(releases, schema=RELEASES_OUT_SCHEMA),
         "titles": pl.DataFrame(titles, schema=TITLE_SCHEMA),
         "people": pl.DataFrame(people, schema=PEOPLE_SCHEMA),

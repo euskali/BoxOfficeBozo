@@ -18,6 +18,8 @@ import filmCompaniesSql from './film_companies.sql?raw'
 import filmGenresSql from './film_genres.sql?raw'
 import filmCreditsSql from './film_credits.sql?raw'
 import filmDaysSql from './film_days.sql?raw'
+import filmIntlMarketsSql from './film_intl_markets.sql?raw'
+import filmIntlWeekendsSql from './film_intl_weekends.sql?raw'
 import filmFranchisesSql from './film_franchises.sql?raw'
 import filmRecordsSql from './film_records.sql?raw'
 import theaterGapsSql from './theater_gaps.sql?raw'
@@ -90,6 +92,8 @@ export const TABLES = [
   'ticket_prices',
   'daily',
   'weekly_ones',
+  'intl_markets',
+  'intl_weekends',
 ] as const
 export type TableName = (typeof TABLES)[number]
 
@@ -403,6 +407,18 @@ export function dayChart(o: { onDate: Day | null }): Query {
 /** A film's daily grosses, every release that has them, oldest first (film_days.sql). */
 export function filmDays(o: { titleId: string }): Query {
   return { name: 'film_days', sql: filmDaysSql, params: [o.titleId], tables: ['daily', 'releases'] }
+}
+
+// Overseas grosses, from the old Box Office Mojo site's Foreign tabs as the Wayback Machine archived them.
+
+/** A film's overseas run, weekend by weekend, every release that has one, oldest first (film_intl_weekends.sql). */
+export function filmIntlWeekends(o: { titleId: string }): Query {
+  return { name: 'film_intl_weekends', sql: filmIntlWeekendsSql, params: [o.titleId], tables: ['intl_weekends', 'releases'] }
+}
+
+/** A film's overseas markets: each release's Foreign total, then its markets, biggest first (film_intl_markets.sql). */
+export function filmIntlMarkets(o: { titleId: string }): Query {
+  return { name: 'film_intl_markets', sql: filmIntlMarketsSql, params: [o.titleId], tables: ['intl_markets', 'releases'] }
 }
 
 /** Multiply a cume_cpi value (1982-84 dollars) by the result's factor for dollars of onDate's month. */

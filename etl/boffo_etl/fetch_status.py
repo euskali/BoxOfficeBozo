@@ -26,8 +26,9 @@ anything is left that another pass could fetch:
   never archived don't count);
 * a missing report (the step didn't run).
 
-Archived release pages aren't on the list: they are fetched a batch per run by design, so
-there are nearly always some left, and the site is complete without them.
+Archived release pages aren't on the list, nor the old site's Foreign tabs and overseas weekend
+pages (``sources/international.py``): they are fetched a batch per run by design, so there are
+nearly always some left, and the site is complete without them.
 
 Run with ``python -m boffo_etl.fetch_status``. It prints what's left, and when ``GITHUB_OUTPUT``
 is set it writes ``complete=true`` or ``complete=false`` there for the workflow. It exits 0 either
