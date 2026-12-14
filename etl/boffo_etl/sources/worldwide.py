@@ -67,10 +67,12 @@ import polars as pl
 from rapidfuzz import fuzz
 
 from .. import archives, htmltables, match, paths
+from ..manual import load_manual
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import distributors
 
 REPORT = "worldwide_report.json"
+LINKS = "worldwide_links.csv"
 OLD_FIRST, OLD_LAST = 1989, 2018
 NEW_FIRST = 2019
 OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
@@ -120,6 +122,8 @@ METHODS = {
                   "with a title sharing words with the chart's (Ocean's 8, Ocean's Eight)",
     "only_title": "the only release of the same title (or one inside the other, same numbers), year within "
                   "two, our last charted total no more than 2% over the domestic gross",
+    "manual_link": "linked by hand (data/manual/worldwide_links.csv): the same release under a title "
+                   "worded another way",
     "unmatched": "no title matched (often a film that never opened in the US)",
 }
 
@@ -460,21 +464,32 @@ def match_titles(rows: list[dict], releases: pl.DataFrame, taken: set[str] | Non
                     break
 
 
-def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame) -> None:
-    """Fill title_id, release_id and match_method on every row, in place."""
-    legacy = {k: (rid, tid) for k, rid, tid in releases.select("source_key", "release_id", "title_id").iter_rows()
+def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame,
+               links: list[dict] = ()) -> list[str]:
+    """Fill title_id, release_id and match_method on every row, in place. Returns the links
+    (worldwide_links.csv) that matched nothing: no such chart row, or no such release."""
+    by_key = {k: (rid, tid) for k, rid, tid in releases.select("source_key", "release_id", "title_id").iter_rows()
               if k}
+    linked = {(link["chart_year"], link["mojo_key"]): link for link in links}
+    used = set()
     known = set(titles["title_id"].to_list())
     for row in rows:
         row.update(title_id=None, release_id=None, match_method="unmatched")
-        if row["site"] == "old" and row["mojo_key"] in legacy:
-            rid, tid = legacy[row["mojo_key"]]
+        link = linked.get((row["chart_year"], row["mojo_key"])) if row["chart"] == YEAR else None
+        if row["site"] == "old" and row["mojo_key"] in by_key:
+            rid, tid = by_key[row["mojo_key"]]
             row.update(release_id=rid, title_id=tid, match_method="legacy_id")
+        elif link and link["source_key"] in by_key:
+            rid, tid = by_key[link["source_key"]]
+            row.update(release_id=rid, title_id=tid, match_method="manual_link")
+            used.add((row["chart_year"], row["mojo_key"]))
         elif row["chart"] == LIFETIME and row["mojo_key"] in known:
             row.update(title_id=row["mojo_key"], match_method="imdb_id")
     yearly = [r for r in rows if r["chart"] == YEAR]
     pending = [r for r in yearly if r["match_method"] == "unmatched"]
     match_titles(pending, releases, {r["release_id"] for r in yearly if r["release_id"]})
+    return [f"{k[0]} {k[1]} ({link['chart_title']} -> {link['source_key']})"
+            for k, link in linked.items() if k not in used]
 
 
 def newest_lifetime_rows(rows: list[dict]) -> list[dict]:
@@ -547,7 +562,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
         raise FetchDisabledError("no worldwide chart is cached in data/raw/ (data is fetched in CI)")
     releases = release_frame(site_dir)
     titles = pl.read_parquet(site_dir / "titles.parquet", columns=["title_id"])
-    match_rows(rows, releases, titles)
+    unused = match_rows(rows, releases, titles, load_manual(LINKS))
     df = pl.DataFrame([{k: r.get(k) for k in SCHEMA} for r in rows], schema=SCHEMA)
     df = distributors.apply(df, distributors.names_table(), column="studio", charted=None)
     out = site_dir / "worldwide.parquet"
@@ -560,6 +575,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     report = {
         "as_of": today.isoformat(), "rows": len(rows), "pages": report_pages, "page_status": dict(status),
         "match_methods": dict(methods), "stopped": stopped,
+        "links_unused": unused,
         "unmatched_no_domestic": methods.get("unmatched", 0) - len(missed),
         "unmatched_with_domestic": missed,
         # Complete: nothing left that another pass could fetch (pages never archived don't count).
@@ -572,6 +588,8 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
           f"({', '.join(f'{n} {s}' for s, n in sorted(status.items()))}); {matched} matched to a title "
           f"({', '.join(f'{m} {n}' for m, n in sorted(methods.items()))})"
           + (f"; stopped: {stopped}" if stopped else ""))
+    if unused:
+        print(f"  worldwide: {len(unused)} of {LINKS}'s links matched nothing: {'; '.join(unused)}")
     if methods.get("unmatched"):
         print(f"  worldwide unmatched: {methods['unmatched'] - len(missed)} with no domestic gross; "
               f"{len(missed)} with one (chart, year, rank, key, domestic, title):")

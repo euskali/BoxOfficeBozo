@@ -331,3 +331,27 @@ def test_looser_tiers_take_only_a_single_candidate():
     assert [(r["release_id"], r["match_method"]) for r in rows] == [
         ("1", "same_gross"), ("2", "only_title"), ("3", "only_title"), (None, "unmatched"), (None, "unmatched"),
         (None, "unmatched"), (None, "unmatched"), (None, "unmatched")]
+
+
+def test_a_hand_link_matches_a_row_the_rules_cant(repo, monkeypatch):
+    """worldwide_links.csv names a chart row by its year and key and the release it is; a link to
+    a row or release that isn't there is reported, not applied."""
+    monkeypatch.setenv("BOFFO_FETCH", "1")
+    site = paths.site_data()
+    site.mkdir(parents=True, exist_ok=True)
+    published(site, extra=[("bom:rl9", "tt0000009", "rl9", "Test Train", None, date(2025, 4, 25), 47_700_000)])
+    (paths.data_manual() / ww.LINKS).write_text(
+        "chart_year,mojo_key,chart_title,source_key,title,source,source_url,notes\n"
+        "2024,gr999,Test Anime: The Movie: Test Train,rl9,Test Train,Test chart,https://example.org/,Same film\n"
+        "2024,gr000,Not On The Chart,rl9,Test Train,Test chart,https://example.org/,No such row\n",
+        encoding="utf-8")
+    fake = FakeArchive()
+    fake.add_wayback(NEW_2024, "20261115000000", new_worldwide_page(2024, [
+        {"rank": 1, "gr": "gr999", "title": "Test Anime: The Movie: Test Train", "ww": 90_000_000, "dom": 49_505_008,
+         "intl": 40_494_992}]))
+    fetcher = Fetcher(httpx.Client(transport=httpx.MockTransport(fake)), min_interval=0, sleep=lambda s: None)
+    [out] = ww.run(fetcher, TODAY)
+    row = pl.read_parquet(out).row(0, named=True)
+    assert (row["release_id"], row["title_id"], row["match_method"]) == ("bom:rl9", "tt0000009", "manual_link")
+    report = json.loads((paths.data_build() / ww.REPORT).read_text())
+    assert report["links_unused"] == ["2024 gr000 (Not On The Chart -> rl9)"]
