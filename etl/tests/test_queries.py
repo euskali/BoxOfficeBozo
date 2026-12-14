@@ -24,7 +24,8 @@ NAMES = ("leaderboard", "champions", "film_rank_timeline", "person_totals", "wee
          "company_films", "film_companies", "genre_totals", "genre", "genre_films", "film_genres",
          "franchise_totals", "franchise", "franchise_films", "film_franchises",
          "record_entries", "records", "film_records", "theater_gaps",
-         "rentals_leaderboard", "film_rental_timeline", "film_rental_steps", "day_chart", "film_days")
+         "rentals_leaderboard", "film_rental_timeline", "film_rental_steps", "day_chart", "film_days",
+         "weekly_ones", "weekly_ones_years", "film_weekly_ones")
 ALL = ("test_alpha", "test_bravo", "test_charlie", "test_delta", "test_echo", "test_foxtrot")
 
 
@@ -511,19 +512,20 @@ def test_checks_unmatched_lists_biggest_first(con):
 # --- Blank Check mode and the Box Office Game ------------------------------------------------
 
 def test_optional_tables_match_the_builds_schemas(con, tmp_path):
-    from boffo_etl import cume, genres, studios, trade_lists
+    from boffo_etl import cume, genres, studios, trade_lists, weekly_ones
     from boffo_etl.sources import blank_check, credits, daily, tmdb, worldwide
     optional = queries.optional_tables()
     assert set(optional) == {"blank_check", "film_info", "worldwide", "trade_lists", "release_cume", "studios",
                              "companies", "title_companies", "genres", "title_genres", "franchises",
-                             "title_franchises", "daily"}
+                             "title_franchises", "daily", "weekly_ones"}
     for name, schema in (("blank_check", blank_check.SCHEMA), ("film_info", tmdb.SCHEMA),
                          ("worldwide", worldwide.SCHEMA), ("trade_lists", trade_lists.SCHEMA),
                          ("release_cume", cume.RELEASE_CUME_SCHEMA), ("studios", studios.SCHEMA),
                          ("companies", credits.COMPANIES_SCHEMA), ("title_companies", credits.TITLE_COMPANIES_SCHEMA),
                          ("genres", genres.SCHEMA), ("title_genres", genres.TITLE_GENRES_SCHEMA),
                          ("franchises", credits.FRANCHISES_SCHEMA),
-                         ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA), ("daily", daily.SCHEMA)):
+                         ("title_franchises", credits.TITLE_FRANCHISES_SCHEMA), ("daily", daily.SCHEMA),
+                         ("weekly_ones", weekly_ones.SCHEMA)):
         empty = queries.connect(tmp_path, (name,))
         assert [d[0] for d in empty.execute(f"SELECT * FROM {name}").description] == list(schema)
         assert [d[0] for d in con.execute(f"SELECT * FROM {name}").description] == list(schema)
@@ -1312,3 +1314,26 @@ def test_film_days_list_every_release_s_days_with_the_day_before_and_a_week_befo
     assert (sunday["is_estimate"], sunday["holiday"]) == (True, "Test Day Off")
     assert queries.film_days(dcon, "no_such_film") == []
     assert queries.film_days(con, "test_alpha") == []
+
+
+# --- weekly #1s before 1982 ----------------------------------------------------------------
+
+def test_weekly_ones_years_count_issues_films_and_empty_weeks(con):
+    assert [(r["year"], r["issues"], r["films"], r["no_number_one"]) for r in queries.weekly_ones_years(con)] == [
+        (1975, 4, 1, 1), (1976, 1, 1, 0)]
+
+
+def test_weekly_ones_runs_break_on_a_week_with_no_number_one(con):
+    rows = queries.weekly_ones(con, 1975)
+    assert [(str(r["issue_date"]), r["title"], r["film_title"], r["run_week"]) for r in rows] == [
+        ("1975-01-01", "Test Film Echo", "Test Film Echo", 1), ("1975-01-08", "Test Film Echo", "Test Film Echo", 2),
+        ("1975-01-15", None, None, None), ("1975-01-22", "Test Film Echo", "Test Film Echo", 1)]
+    unmatched = queries.weekly_ones(con, 1976)
+    assert [(r["title"], r["title_id"], r["run_week"]) for r in unmatched] == [("Old Test Picture", None, 1)]
+    assert queries.weekly_ones(con, 1990) == []
+
+
+def test_film_weekly_ones_oldest_first(con):
+    assert [str(r["issue_date"]) for r in queries.film_weekly_ones(con, "test_echo")] == [
+        "1975-01-01", "1975-01-08", "1975-01-22"]
+    assert queries.film_weekly_ones(con, "test_alpha") == []

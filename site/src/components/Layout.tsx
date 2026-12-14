@@ -35,6 +35,7 @@ const BROWSE = [
   { to: '/quiz', label: 'Quiz: name the all-time top 5' },
   { to: '/films', label: 'Films A to Z' },
   { to: '/lists', label: "Variety's all-time lists, 1949–80" },
+  { to: '/number-ones', label: "Variety's weekly #1s, 1946–64" },
 ]
 
 /** The Blank Check mode switch, with the mode's own pages. */

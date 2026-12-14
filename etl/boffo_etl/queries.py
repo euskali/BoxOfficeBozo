@@ -19,7 +19,7 @@ import duckdb
 SQL_DIR = Path(__file__).resolve().parents[2] / "site" / "src" / "queries"
 TABLES = ("titles", "releases", "snapshots", "title_cume", "credits", "people", "cpi", "blank_check",
           "film_info", "worldwide", "trade_lists", "release_cume", "studios", "companies", "title_companies",
-          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices", "daily")
+          "genres", "title_genres", "franchises", "title_franchises", "ticket_prices", "daily", "weekly_ones")
 MEASURES = ("nominal", "cpi", "admissions")
 # The actor rollup rule (person_totals.sql): the films whose Wikipedia Starring list names the actor,
 # and for a film with no Starring list, its top FALLBACK_BILLED billed.
@@ -343,6 +343,18 @@ def trade_list(con, publication: str, list_date: date | str) -> list[dict]:
 
 def film_trade_lists(con, title_id: str) -> list[dict]:
     return run(con, "film_trade_lists", [title_id])
+
+
+def weekly_ones_years(con) -> list[dict]:
+    return run(con, "weekly_ones_years", [])
+
+
+def weekly_ones(con, year: int) -> list[dict]:
+    return run(con, "weekly_ones", [year])
+
+
+def film_weekly_ones(con, title_id: str) -> list[dict]:
+    return run(con, "film_weekly_ones", [title_id])
 
 
 def list_champions(con) -> list[dict]:

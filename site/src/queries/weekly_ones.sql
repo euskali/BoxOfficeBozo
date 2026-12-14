@@ -6,13 +6,16 @@
 -- weeks in a row at #1 counting this one (a week with no #1 breaks a run). A week the paper named
 -- no #1 has no title.
 --   $1 year   INTEGER
-WITH numbered AS (
+WITH flagged AS (
     SELECT w.*,
-           -- issues in a row with the same film: a new group starts at each change of film
-           sum(CASE WHEN w.film_key IS NOT DISTINCT FROM lag(w.film_key) OVER (PARTITION BY w.publication ORDER BY w.issue_date)
-                         AND w.film_key IS NOT NULL THEN 0 ELSE 1 END)
-               OVER (PARTITION BY w.publication ORDER BY w.issue_date) AS run_id
+           -- 1 where a new run starts: a change of film, or a week with no #1
+           CASE WHEN w.film_key IS NOT NULL
+                     AND w.film_key IS NOT DISTINCT FROM lag(w.film_key) OVER (PARTITION BY w.publication ORDER BY w.issue_date)
+                THEN 0 ELSE 1 END AS starts
     FROM weekly_ones AS w
+), numbered AS (
+    SELECT f.*, sum(f.starts) OVER (PARTITION BY f.publication ORDER BY f.issue_date) AS run_id
+    FROM flagged AS f
 )
 SELECT n.publication, n.issue_date, n.chart_title, n.title, n.company, n.headline, n.page, n.source,
        n.source_url, n.notes, t.title_id, t.title AS film_title,
