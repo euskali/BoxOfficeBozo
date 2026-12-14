@@ -293,3 +293,41 @@ def test_a_film_still_running_matches_its_total_on_the_capture_day(repo, monkeyp
     [out] = ww.run(fetcher, date(2025, 7, 15))
     row = pl.read_parquet(out).row(0, named=True)
     assert (row["release_id"], row["match_method"]) == ("bom:rl8", "title_gross")
+
+
+def _releases(rows: list[tuple]) -> pl.DataFrame:
+    """(release_id, title, label, year, total): one weekend each, on New Year's Day of its year."""
+    return pl.DataFrame([{"release_id": r[0], "title_id": f"tt{r[0]}", "source_key": r[0], "title": r[1],
+                          "label": r[2], "year": r[3], "days": [date(r[3], 1, 1)], "totals": [r[4]]} for r in rows])
+
+
+def _chart_row(title: str, year: int, dom: int) -> dict:
+    return {"title": title, "chart_year": year, "domestic": dom, "is_rounded": False, "captured": date(2026, 12, 1),
+            "match_method": "unmatched", "release_id": None, "title_id": None}
+
+
+def test_looser_tiers_take_only_a_single_candidate():
+    releases = _releases([
+        ("1", "Test Heist: Episode Two - The Vault", None, 2017, 620_178_595),
+        ("2", "Test Far Away Hit", None, 2026, 214_534),  # opened here two years after the chart's year
+        ("3", "Test Cartoon 0: The Movie", None, 2022, 29_693_448),
+        ("4", "Afraid", None, 2024, 6_724_102),
+        ("5", "Test Dog Movie", "2021 Re-release", 2021, 850_000),
+        ("6", "Test Twin", None, 2019, 20_000), ("7", "Test Twin", None, 2020, 25_000),
+        ("8", "Test Small Picture", None, 2015, 101_542),
+        ("9", "Test Claimed", None, 2018, 15_000),
+    ])
+    rows = [
+        _chart_row("Test Heist: The Vault", 2017, 620_200_000),  # same figure, title shares its words
+        _chart_row("Test Far Away Hit", 2024, 214_534),
+        _chart_row("Test Cartoon 0", 2021, 34_542_754),  # the start of ours; we caught most of its run
+        _chart_row("Beau Is Afraid", 2023, 8_176_562),  # ours is only the end of it: no
+        _chart_row("Test Dog Movie", 2020, 2_188_425),  # ours is a re-release, this isn't: no
+        _chart_row("Test Twin", 2019, 60_000),  # two of that name: no
+        _chart_row("Ghost Train: The New Movie", 2015, 101_000),  # same figure, another title: no
+        _chart_row("Test Claimed", 2018, 40_000),  # another row's release: no
+    ]
+    ww.match_titles(rows, releases, taken={"9"})
+    assert [(r["release_id"], r["match_method"]) for r in rows] == [
+        ("1", "same_gross"), ("2", "only_title"), ("3", "only_title"), (None, "unmatched"), (None, "unmatched"),
+        (None, "unmatched"), (None, "unmatched"), (None, "unmatched")]
