@@ -57,5 +57,11 @@ def test_committed_weeks_are_wednesdays_one_row_each():
     rows = load_manual(weekly_ones.CSV, REAL_REPO_ROOT / "data" / "manual")
     assert rows
     assert all(r["issue_date"].weekday() == 2 for r in rows)
-    assert all(r["source_url"].startswith("https://lantern.mediahist.org/catalog/variety") for r in rows)
+    for r in rows:
+        if r["source_url"].startswith("https://archive.org/details/sim_variety_"):
+            # MHDL holds no volumes for Sep 1959 to Feb 1960; those weeks cite the Internet Archive's scans
+            assert "1959-09-01" <= r["issue_date"].isoformat() <= "1960-02-29"
+            assert "Internet Archive scan" in r["source"]
+        else:
+            assert r["source_url"].startswith("https://lantern.mediahist.org/catalog/variety")
     assert all(r["title"] or r["notes"] for r in rows)
