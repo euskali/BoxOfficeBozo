@@ -16,6 +16,7 @@ import Genres from './pages/Genres'
 import Home from './pages/Home'
 import Leaderboard from './pages/Leaderboard'
 import Lists from './pages/Lists'
+import NumberOnes from './pages/NumberOnes'
 import NotFound from './pages/NotFound'
 import People from './pages/People'
 import Records from './pages/Records'
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="search" element={<Search />} />
         <Route path="worldwide" element={<Worldwide />} />
         <Route path="lists" element={<Lists />} />
+        <Route path="number-ones" element={<NumberOnes />} />
         <Route path="blankcheck" element={<BlankCheck />} />
         <Route path="game" element={<Game />} />
         <Route path="game/:titleId" element={<Game />} />

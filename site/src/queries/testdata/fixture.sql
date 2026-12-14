@@ -296,3 +296,19 @@ INSERT INTO title_franchises VALUES
 -- No daily grosses here (the record charts' fixture has them): the table as an empty build has it.
 CREATE TABLE daily (release_id VARCHAR, day DATE, day_num INTEGER, gross BIGINT, theaters INTEGER, to_date BIGINT,
                     rank INTEGER, is_estimate BOOLEAN, label VARCHAR, source VARCHAR, capture_url VARCHAR);
+
+-- weekly #1s (weekly_ones.sql): Echo two weeks running, a week with no #1, Echo again, then an unmatched film
+CREATE TABLE weekly_ones (publication VARCHAR, issue_date DATE, chart_title VARCHAR, title VARCHAR, company VARCHAR,
+                          headline VARCHAR, page INTEGER, source VARCHAR, source_url VARCHAR, notes VARCHAR,
+                          title_id VARCHAR, wikidata_qid VARCHAR, match_method VARCHAR, film_key VARCHAR);
+INSERT INTO weekly_ones VALUES
+    ('Test Weekly', DATE '1975-01-01', 'Test Survey', 'Test Film Echo', 'Fict', '''Echo'' No. 1', 3,
+     'A fictional citation, p. 3', 'https://example.invalid/w1', NULL, 'test_echo', NULL, 'title_year', 'test_echo'),
+    ('Test Weekly', DATE '1975-01-08', 'Test Survey', 'Test Film Echo', 'Fict', '''Echo'' Still 1st', 5,
+     'A fictional citation, p. 5', 'https://example.invalid/w2', NULL, 'test_echo', NULL, 'title_year', 'test_echo'),
+    ('Test Weekly', DATE '1975-01-15', 'Test Survey', NULL, NULL, 'No Champ', 3,
+     'A fictional citation, p. 3', 'https://example.invalid/w3', 'The survey names no #1.', NULL, NULL, NULL, NULL),
+    ('Test Weekly', DATE '1975-01-22', 'Test Survey', 'Test Film Echo', 'Fict', '''Echo'' Back On Top', 3,
+     'A fictional citation, p. 3', 'https://example.invalid/w4', NULL, 'test_echo', NULL, 'title_year', 'test_echo'),
+    ('Test Weekly', DATE '1976-01-07', 'Test Survey', 'Old Test Picture', 'Imag', '''Old'' Leads', 7,
+     'A fictional citation, p. 7', 'https://example.invalid/w5', 'Reissue.', NULL, NULL, 'unmatched', 'oldtestpicture');
