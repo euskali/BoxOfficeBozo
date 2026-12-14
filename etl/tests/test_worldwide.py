@@ -355,3 +355,18 @@ def test_a_hand_link_matches_a_row_the_rules_cant(repo, monkeypatch):
     assert (row["release_id"], row["title_id"], row["match_method"]) == ("bom:rl9", "tt0000009", "manual_link")
     report = json.loads((paths.data_build() / ww.REPORT).read_text())
     assert report["links_unused"] == ["2024 gr000 (Not On The Chart -> rl9)"]
+
+
+def test_a_legacy_id_read_another_way_still_matches():
+    """stat695data keeps some legacy ids URL-escaped or with the ".HTM" on (Elizabeth's
+    ``elizabeth%A0``), where the old chart's link gives them plainly: the same film."""
+    releases = _releases([("testqueen%A0", "Test Queen", None, 1998, 30_000_000),
+                          ("TESTSCORE2929.HTM", "Test Score 29-29", None, 2008, 260_000),
+                          ("testtwin", "Test Twin", None, 2001, 5), ("TestTwin", "Test Twin", None, 2002, 6)])
+    titles = pl.DataFrame({"title_id": releases["title_id"]})
+    rows = [{**_chart_row(t, y, d), "site": "old", "chart": ww.YEAR, "mojo_key": k} for k, t, y, d in (
+        ("testqueen\xa0", "Test Queen", 1998, 30_082_699), ("TESTSCORE2929", "Test Score 29-29", 2008, 268_431),
+        ("TESTTWIN", "Some Other Picture", 2001, 999_999))]  # two of ours read that way: no
+    ww.match_rows(rows, releases, titles)
+    assert [(r["release_id"], r["match_method"]) for r in rows] == [
+        ("testqueen%A0", "legacy_id"), ("TESTSCORE2929.HTM", "legacy_id"), (None, "unmatched")]

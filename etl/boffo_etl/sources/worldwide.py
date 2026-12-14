@@ -70,6 +70,7 @@ from .. import archives, htmltables, match, paths
 from ..manual import load_manual
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import distributors
+from .bom_pages import legacy_key
 
 REPORT = "worldwide_report.json"
 LINKS = "worldwide_links.csv"
@@ -470,14 +471,21 @@ def match_rows(rows: list[dict], releases: pl.DataFrame, titles: pl.DataFrame,
     (worldwide_links.csv) that matched nothing: no such chart row, or no such release."""
     by_key = {k: (rid, tid) for k, rid, tid in releases.select("source_key", "release_id", "title_id").iter_rows()
               if k}
+    # The same legacy id read another way (stat695data's ``elizabeth%A0`` is the chart's ``elizabeth``):
+    # compared in one form, where that form names one release.
+    loose: dict[str, list[tuple[str, str]]] = {}
+    for k, v in by_key.items():
+        loose.setdefault(legacy_key(k), []).append(v)
+    one_loose = {k: vs[0] for k, vs in loose.items() if len(vs) == 1}
     linked = {(link["chart_year"], link["mojo_key"]): link for link in links}
     used = set()
     known = set(titles["title_id"].to_list())
     for row in rows:
         row.update(title_id=None, release_id=None, match_method="unmatched")
         link = linked.get((row["chart_year"], row["mojo_key"])) if row["chart"] == YEAR else None
-        if row["site"] == "old" and row["mojo_key"] in by_key:
-            rid, tid = by_key[row["mojo_key"]]
+        found = by_key.get(row["mojo_key"]) or one_loose.get(legacy_key(row["mojo_key"]))
+        if row["site"] == "old" and found:
+            rid, tid = found
             row.update(release_id=rid, title_id=tid, match_method="legacy_id")
         elif link and link["source_key"] in by_key:
             rid, tid = by_key[link["source_key"]]
