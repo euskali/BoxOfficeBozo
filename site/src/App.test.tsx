@@ -704,6 +704,45 @@ describe('All-time quiz', () => {
   })
 })
 
+describe('Weekly #1s', () => {
+  it('shows the first year, with runs, a week with no #1 and the films with a page linked', async () => {
+    renderAt('/number-ones')
+    const table = await screen.findByRole('table', { name: /Each week.s #1 as Variety named it/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r))).toEqual([
+      ['Jan 1 1975', 'Test Film Echo', 'Fict', '1', "'Echo' No. 1", '3'],
+      ['Jan 8 1975', 'Test Film Echo', 'Fict', '2', "'Echo' Still 1st", '5'],
+      ['Jan 15 1975', 'None named1', '', '', 'No Champ', '3'],
+      ['Jan 22 1975', 'Test Film Echo', 'Fict', '1', "'Echo' Back On Top", '3'],
+    ])
+    expect(within(table).getAllByRole('link', { name: 'Test Film Echo' })[0]).toHaveAttribute('href', '/film/test_echo')
+    expect(within(table).getByRole('link', { name: '5' })).toHaveAttribute('href', 'https://example.invalid/w2')
+    expect(screen.getByText('Jan 15 1975: The survey names no #1.')).toBeInTheDocument()
+    const picker = screen.getByRole('navigation', { name: 'Years' })
+    expect(picker).toHaveTextContent('1975 | 1976')
+    expect(within(picker).getByRole('link', { name: '1976' })).toHaveAttribute('href', '/number-ones?year=1976')
+  })
+
+  it('shows another year, and says when a year is missing', async () => {
+    renderAt('/number-ones?year=1976')
+    const table = await screen.findByRole('table', { name: /Each week.s #1 as Variety named it/ }, TIMEOUT)
+    expect(bodyRows(table).map((r) => cells(r)[1])).toEqual(['Old Test Picture1'])
+    expect(within(table).queryByRole('link', { name: 'Old Test Picture' })).toBeNull()
+  })
+
+  it('says when there is no such year', async () => {
+    renderAt('/number-ones?year=1990')
+    expect(await screen.findByText(/We don.t have that year/, {}, TIMEOUT)).toBeInTheDocument()
+  })
+
+  it('puts a film\'s weeks at #1 in its facts', async () => {
+    renderAt('/film/test_echo')
+    const facts = await screen.findByRole('table', { name: 'Film facts' }, TIMEOUT)
+    const row = await within(facts).findByRole('row', { name: /Weekly #1/ }, TIMEOUT)
+    expect(cells(row)[1]).toBe("3 weeks in Variety\u2019s survey, Jan 1 1975 to Jan 22 1975")
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/number-ones?year=1975')
+  })
+})
+
 describe('Old all-time lists', () => {
   it('shows the newest list as printed, linking the films with a page', async () => {
     renderAt('/lists')

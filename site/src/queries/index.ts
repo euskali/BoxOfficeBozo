@@ -30,6 +30,7 @@ import filmReleasesSql from './film_releases.sql?raw'
 import filmSql from './film.sql?raw'
 import filmTradeListsSql from './film_trade_lists.sql?raw'
 import filmWeekendsSql from './film_weekends.sql?raw'
+import filmWeeklyOnesSql from './film_weekly_ones.sql?raw'
 import filmographySql from './filmography.sql?raw'
 import franchiseFilmsSql from './franchise_films.sql?raw'
 import franchiseSql from './franchise.sql?raw'
@@ -55,6 +56,8 @@ import studioTotalsSql from './studio_totals.sql?raw'
 import tradeListSql from './trade_list.sql?raw'
 import tradeListsSql from './trade_lists.sql?raw'
 import weekendChartSql from './weekend_chart.sql?raw'
+import weeklyOnesSql from './weekly_ones.sql?raw'
+import weeklyOnesYearsSql from './weekly_ones_years.sql?raw'
 import worldwideAlltimeSql from './worldwide_alltime.sql?raw'
 import worldwideFilmSql from './worldwide_film.sql?raw'
 import worldwideYearSql from './worldwide_year.sql?raw'
@@ -88,6 +91,7 @@ export const TABLES = [
   'title_franchises',
   'ticket_prices',
   'daily',
+  'weekly_ones',
   'intl_markets',
   'intl_weekends',
 ] as const
@@ -611,6 +615,21 @@ export function tradeList(o: { publication: string; listDate: Day }): Query {
 /** The all-time lists a film is on, oldest first, with its rank and figure. */
 export function filmTradeLists(titleId: string): Query {
   return { name: 'film_trade_lists', sql: filmTradeListsSql, params: [titleId], tables: ['trade_lists'] }
+}
+
+/** The years of the trade papers' weekly #1s before 1982, oldest first (weekly_ones_years.sql). */
+export function weeklyOnesYears(): Query {
+  return { name: 'weekly_ones_years', sql: weeklyOnesYearsSql, params: [], tables: ['weekly_ones'] }
+}
+
+/** One year of weekly #1s, oldest issue first (weekly_ones.sql). */
+export function weeklyOnes(year: number): Query {
+  return { name: 'weekly_ones', sql: weeklyOnesSql, params: [year], tables: ['weekly_ones', 'titles'] }
+}
+
+/** The weeks a film was #1 in the trade papers' weekly surveys (film_weekly_ones.sql). */
+export function filmWeeklyOnes(titleId: string): Query {
+  return { name: 'film_weekly_ones', sql: filmWeeklyOnesSql, params: [titleId], tables: ['weekly_ones'] }
 }
 
 /** The #1 of each trade paper all-time list, oldest first, numbered into runs (list_champions.sql). */

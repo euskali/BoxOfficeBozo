@@ -81,12 +81,12 @@ Q: Where do a film's overseas figures come from?
 A: From the Foreign tab of its page on the old Box
    Office Mojo site, as the Wayback Machine saved it
    before the site moved in 2019: each country's
-   opening and total, and where it was saved too,
-   the overseas run weekend by weekend. Films that opened
-   after 2019 don't have them, nor films whose page
-   was never saved. The pages are read a batch at a
-   time, biggest films first, so the rest fill in
-   over the following weeks.
+   opening and total, and, where that was saved too,
+   the overseas run weekend by weekend. Films that
+   opened after 2019 don't have them, nor films
+   whose page was never saved. The pages are read a
+   batch at a time, biggest films first, so the rest
+   fill in over the following weeks.
 
 Q: Where do the numbers come from, and on what terms?
 A: Nearly every box office figure is Box Office Mojo's,

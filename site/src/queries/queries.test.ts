@@ -37,6 +37,7 @@ import {
   filmRentalTimeline,
   filmTradeLists,
   filmWeekends,
+  filmWeeklyOnes,
   franchise,
   franchiseFilms,
   franchiseRank,
@@ -65,6 +66,8 @@ import {
   tradeList,
   tradeLists,
   weekendChart,
+  weeklyOnes,
+  weeklyOnesYears,
   worldwideAlltime,
   worldwideFilm,
   worldwideYear,
@@ -623,6 +626,24 @@ describe('trade papers’ all-time lists', () => {
       ['1965-01-06', 1, 'The Old Test Picture', null, null],
       ['1970-01-07', 2, 'Test Film Echo', 'test_echo', 'The Old Test Picture'],
       ['1980-01-02', 2, 'Test Film Echo', 'test_echo', null],
+    ])
+  })
+
+  it('counts the weekly #1 years, and breaks a run at a week with no #1', () => {
+    expect(pick(run(weeklyOnesYears()), 'year', 'issues', 'films', 'no_number_one')).toEqual([
+      [1975, 4, 1, 1],
+      [1976, 1, 1, 0],
+    ])
+    expect(pick(run(weeklyOnes(1975)), 'issue_date', 'title_id', 'run_week')).toEqual([
+      ['1975-01-01', 'test_echo', 1],
+      ['1975-01-08', 'test_echo', 2],
+      ['1975-01-15', null, null],
+      ['1975-01-22', 'test_echo', 1],
+    ])
+    expect(pick(run(filmWeeklyOnes('test_echo')), 'issue_date', 'page')).toEqual([
+      ['1975-01-01', 3],
+      ['1975-01-08', 5],
+      ['1975-01-22', 3],
     ])
   })
 

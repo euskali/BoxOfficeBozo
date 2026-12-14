@@ -16,13 +16,14 @@ import { useQuery } from '../db/useQuery'
 import { count, longDay, MEASURE_LONG, MEASURE_NAMES, measureValue, money, ordinal, pctChange, shortDay } from '../lib/format'
 import { useAsOf, useCpiDollars, useView } from '../lib/view'
 import { FIRST_DAILY_DAY, FIRST_DAY, FIRST_LIST_DAY } from '../lib/dates'
-import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmDays, filmFranchises, filmIntlMarkets, filmIntlWeekends, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
+import { FALLBACK_BILLED, film, filmCompanies, filmCredits, filmDays, filmFranchises, filmIntlMarkets, filmIntlWeekends, filmGenres, filmRankTimeline, filmRecords, filmReleases, filmRentalSteps, filmRentalTimeline, filmTradeLists, filmWeekends, filmWeeklyOnes, leaderboard, rentalsLeaderboard, worldwideFilm, type Day, type Measure, type RecordChart } from '../queries'
 import { chartDef, chartQuery, chartTitle, figure, type Split } from '../lib/records'
 import { wwMoney } from '../lib/worldwide'
 import { LETTERS } from '../components/LetterBar'
 import { EpisodeMark } from '../components/BcMark'
 import { FEED_NAMES, useEpisodes } from '../lib/blankCheck'
 import { listHref } from './Lists'
+import { numberOnesHref } from './NumberOnes'
 import ListRanks from '../components/ListRanks'
 
 const RankChart = lazy(() => import('../components/RankChart'))
@@ -72,6 +73,7 @@ function Facts({
   genres,
   franchises,
   lists,
+  ones,
   cpiToday,
 }: {
   f: Row
@@ -80,6 +82,7 @@ function Facts({
   genres: Row[] | undefined
   franchises: Row[] | undefined
   lists: Row[] | undefined
+  ones: Row[] | undefined
   cpiToday: ReturnType<typeof useCpiDollars>
 }) {
   const directors = credits?.filter((c) => c.role === 'director') ?? []
@@ -171,6 +174,19 @@ function Facts({
           ))}
         </>
       ),
+    ])
+  }
+  if (ones?.length) {
+    const first = String(ones[0]!.issue_date)
+    const last = String(ones[ones.length - 1]!.issue_date)
+    rows.push([
+      'Weekly #1',
+      <>
+        <Link to={numberOnesHref(Number(first.slice(0, 4)))}>
+          {ones.length} week{ones.length === 1 ? '' : 's'} in Variety&rsquo;s survey
+        </Link>
+        {ones.length === 1 ? `, ${shortDay(first)}` : `, ${shortDay(first)} to ${shortDay(last)}`}
+      </>,
     ])
   }
   if (episodes) {
@@ -572,6 +588,7 @@ export default function Film() {
   const weekends = useQuery(f ? filmWeekends({ titleId }) : null)
   const releases = useQuery(f ? filmReleases({ titleId }) : null)
   const lists = useQuery(f ? filmTradeLists(titleId) : null)
+  const ones = useQuery(f ? filmWeeklyOnes(titleId) : null)
   // The daily grosses are of releases from 2002 on that grossed $1 million or more (film_days.sql).
   const dailyRuns = releases.rows?.filter(
     (r) => (str(r.last_weekend) ?? '') >= FIRST_DAILY_DAY && (num(r.total_gross) ?? 0) >= 1_000_000,
@@ -663,7 +680,7 @@ export default function Film() {
 
       {f && (
         <>
-          <Facts f={f} credits={creditsQ.rows} companies={companiesQ.rows} franchises={franchisesQ.rows} genres={genresQ.rows} lists={lists.rows} cpiToday={cpiToday} />
+          <Facts f={f} credits={creditsQ.rows} companies={companiesQ.rows} franchises={franchisesQ.rows} genres={genresQ.rows} lists={lists.rows} ones={ones.rows} cpiToday={cpiToday} />
 
           <SectionBar>Time machine</SectionBar>
           {asOf && latest ? (

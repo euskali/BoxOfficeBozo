@@ -13,7 +13,7 @@ from typing import Callable
 
 import polars as pl
 
-from . import cume, genres, match, paths, studios, trade_lists
+from . import cume, genres, match, paths, studios, trade_lists, weekly_ones
 from .fetch import FetchDisabledError
 from .manual import validate_manual_dir
 from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, first_runs, international,
@@ -266,6 +266,9 @@ def main(argv: list[str] | None = None) -> int:
         # fetching: it reads the manual CSV, the published titles and the Wikidata snapshot.
         print("step trade_lists: running")
         tables += [_table_entry(p) for p in trade_lists.run()]
+        # Phase 3: the trade papers' weekly #1s before 1982 (data/manual), matched the same way.
+        print("step weekly_ones: running")
+        tables += [_table_entry(p) for p in weekly_ones.run()]
         # The Box Office Game's hints, for the games blank_check and the chart tables give.
         # Without a TMDB token it builds from what's cached (maybe nothing), so it never fails the build.
         if any(t["name"] == "blank_check" for t in tables) and any(t["name"] == "title_cume" for t in tables):

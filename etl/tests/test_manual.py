@@ -314,3 +314,29 @@ def test_first_run_exclusions_rows(repo):
                 "tt0000010,Test Spiral,158085,Too small,TODO,https://example.org/spiral,"):
         write(repo, "first_run_exclusions.csv", bad)
         assert errors(validate_manual_dir(path)), bad
+
+
+def week(issue: str, title: str = "Test Film", page: str = "3", notes: str = "") -> str:
+    return f'Variety,{issue},National Boxoffice Survey,{title},Fict,No. 1,{page},"Variety, {issue}, p. {page}",https://example.org/{issue},{notes}'
+
+
+def test_weekly_number_ones_rows(repo):
+    path = repo / "data" / "manual"
+    write(repo, "weekly_number_ones.csv", week("1950-01-04"), week("1950-01-11", title="", notes="No #1 named."))
+    assert validate_manual_dir(path) == []
+    rows = load_manual("weekly_number_ones.csv", path)
+    assert [(str(r["issue_date"]), r["title"], r["page"]) for r in rows] == [
+        ("1950-01-04", "Test Film", 3), ("1950-01-11", None, 3)]
+    for bad in (week("1982-01-06"), week("1950-01-04", page=""), week("1950-01-04", page="0"),
+                week("1950-01-04", title=""), week("1950-13-04")):
+        write(repo, "weekly_number_ones.csv", bad)
+        assert errors(validate_manual_dir(path)), bad
+
+
+def test_weekly_number_ones_gap_is_a_warning(repo):
+    path = repo / "data" / "manual"
+    write(repo, "weekly_number_ones.csv", week("1950-01-04"), week("1950-01-18"), week("1951-01-03"))
+    issues = validate_manual_dir(path)
+    assert errors(issues) == []
+    assert [(i.severity, i.message) for i in issues] == [
+        ("warning", "Variety: 14 days since the issue of 1950-01-04 (a week not read yet)")]

@@ -55,6 +55,8 @@ class Schema:
     primary_key_desc: str
     row_checks: tuple[Checker, ...] = field(default_factory=tuple)
     file_checks: tuple[FileChecker, ...] = field(default_factory=tuple)
+    # Same shape, but what they find is flagged as a warning (a gap to fill), not an error.
+    file_warnings: tuple[FileChecker, ...] = field(default_factory=tuple)
 
 
 # --- cell-level helpers --------------------------------------------------
@@ -275,6 +277,35 @@ def _baseline_pk(row: Row) -> tuple:
     return ("title", row.get("title", "").strip().lower(), row.get("release_year", "").strip())
 
 
+def _weekly_row(row: Row) -> str | None:
+    raw = row["issue_date"].strip()
+    try:
+        issued = date.fromisoformat(raw)
+    except ValueError:
+        return f"issue_date must be an ISO date (YYYY-MM-DD), got {raw!r}"
+    if issued > date(1981, 12, 31):
+        return f"issue_date must be <= 1981-12-31 (the weekend charts take over in 1982), got {raw}"
+    if not row["page"].strip():
+        return "page is required: the page of the issue the survey is printed on"
+    return _int_in(row, "page", 1, None)
+
+
+def _weekly_issues(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
+    """One #1 per issue of a paper, and issues a week apart give or take a day: Variety came out
+    every Wednesday, so a gap of more than a week means a survey hasn't been read yet (a week whose
+    survey named no #1 is a row too, with no title, and notes that say so)."""
+    out: list[tuple[int, str]] = []
+    by_paper: dict[str, list[tuple[date, int]]] = {}
+    for line, row in rows:
+        by_paper.setdefault(row["publication"].strip(), []).append((date.fromisoformat(row["issue_date"].strip()), line))
+    for pub, issues in by_paper.items():
+        issues.sort()
+        for (a, _), (b, line) in zip(issues, issues[1:]):
+            if (b - a).days > 8 and a.year == b.year:
+                out.append((line, f"{pub}: {(b - a).days} days since the issue of {a} (a week not read yet)"))
+    return out
+
+
 SCHEMAS: dict[str, Schema] = {
     s.filename: s
     for s in (
@@ -361,6 +392,26 @@ SCHEMAS: dict[str, Schema] = {
             (_alltime_lists,),
         ),
         Schema(
+            # The trade papers' weekly #1 before the weekend charts (Variety's National Boxoffice
+            # Survey from 1946), one row per issue: the film the survey's headline puts first,
+            # its title and company as the survey's text prints them, the issue and its page.
+            # A week whose survey named no #1 has a row with no title, and notes that say so; a week
+            # not read yet has no row, and the gap is flagged as a warning. Phase 3:
+            # boffo_etl/weekly_ones.py publishes them for the site.
+            "weekly_number_ones.csv",
+            ("publication", "issue_date", "chart_title", "title", "company", "headline", "page",
+             "source", "source_url", "notes"),
+            ("publication", "issue_date", "chart_title", "page", "source", "source_url"),
+            {"publication": "str", "issue_date": "date", "chart_title": "str", "title": "str", "company": "str",
+             "headline": "str", "page": "int", "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["publication"].strip(), r["issue_date"].strip()),
+            "(publication, issue_date)",
+            (_weekly_row, _check_source, _check_source_url,
+             lambda r: None if r["title"].strip() or r["notes"].strip()
+             else "title is blank: the notes must say why (the survey named no #1)"),
+            file_warnings=(_weekly_issues,),
+        ),
+        Schema(
             # A title as an all-time list prints it (a misprint, a short form, a wrong year) that
             # is the same film as a title other lists print (publication, title and year exactly
             # as each is printed in trade_alltime_lists.csv). trade_lists.py counts the rows
@@ -376,6 +427,23 @@ SCHEMAS: dict[str, Schema] = {
             "(publication, title, year)",
             (_title_link_row, _check_source, _check_source_url),
             (_title_links,),
+        ),
+        Schema(
+            # A worldwide chart row (boffo_etl/sources/worldwide.py) that is one of our releases
+            # though the matching can't tell: a title worded another way and figures too far apart
+            # (Demon Slayer: Kimetsu no Yaiba - The Movie: Mugen Train is our Demon Slayer: Mugen
+            # Train). chart_year and mojo_key name the row (its yearly chart and the key the chart
+            # links it by: the old site's film id or the new site's release group); source_key
+            # is the release's (its legacy or rl id). source is the chart; notes say why they're
+            # the same release.
+            "worldwide_links.csv",
+            ("chart_year", "mojo_key", "chart_title", "source_key", "title", "source", "source_url", "notes"),
+            ("chart_year", "mojo_key", "chart_title", "source_key", "source", "source_url", "notes"),
+            {"chart_year": "int", "mojo_key": "str", "chart_title": "str", "source_key": "str", "title": "str",
+             "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["chart_year"].strip(), r["mojo_key"].strip()),
+            "(chart_year, mojo_key)",
+            (lambda r: _int_in(r, "chart_year", 1989, None), _check_source, _check_source_url),
         ),
         Schema(
             # Distributor names that count toward another studio's total (boffo_etl/studios.py):
@@ -541,6 +609,8 @@ def validate_file(path: Path) -> list[Issue]:
                 valid.append((line, row))
     for file_check in schema.file_checks:
         issues.extend(Issue("error", name, line, msg) for line, msg in file_check(valid))
+    for file_warning in schema.file_warnings:
+        issues.extend(Issue("warning", name, line, msg) for line, msg in file_warning(valid))
     return issues
 
 

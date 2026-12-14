@@ -35,6 +35,7 @@ from .sources.stat695 import SNAPSHOT_SCHEMA
 from .sources.tmdb import SCHEMA as FILM_INFO_SCHEMA
 from .sources.worldwide import SCHEMA as WORLDWIDE_SCHEMA
 from .trade_lists import SCHEMA as TRADE_LISTS_SCHEMA
+from .weekly_ones import SCHEMA as WEEKLY_ONES_SCHEMA
 
 SEED = 1999
 FIRST_SUNDAY = date(1982, 1, 3)
@@ -316,10 +317,24 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
     for row in trade:
         row["film_key"] = row["title_id"] or row["title"].lower()
 
+    # A made-up trade paper's weekly #1s for a few weeks of 1981: an old picture, then a sample film twice.
+    picks = [None, "Sample: Old Picture 1", sample_ids[0] if sample_ids else None, sample_ids[0] if sample_ids else None]
+    weeks = []
+    for k, pick in enumerate(picks):
+        t = pick if isinstance(pick, dict) else None
+        title = t["title"] if t else pick
+        weeks.append({"publication": "Sample Weekly", "issue_date": date(1981, 1, 7) + timedelta(weeks=k),
+                      "chart_title": "Sample Survey", "title": title, "company": "Samp" if title else None,
+                      "headline": "Sample No. 1" if title else None, "page": 3, "source": NOTE, "source_url": None,
+                      "notes": None if title else "Sample: no #1 named.", "title_id": t["title_id"] if t else None,
+                      "wikidata_qid": None, "match_method": ("sample" if t else "unmatched") if title else None,
+                      "film_key": (t["title_id"] if t else title.lower()) if title else None})
+
     return {
         "blank_check": pl.DataFrame(covered, schema=BLANK_CHECK_SCHEMA),
         "worldwide": worldwide,
         "trade_lists": pl.DataFrame(trade, schema=TRADE_LISTS_SCHEMA),
+        "weekly_ones": pl.DataFrame(weeks, schema=WEEKLY_ONES_SCHEMA),
         "film_info": pl.DataFrame(info, schema=FILM_INFO_SCHEMA),
         "snapshots": snaps,
         "daily": pl.DataFrame(days, schema=DAILY_SCHEMA).sort("release_id", "day"),
