@@ -173,7 +173,8 @@ export default function NumberOnes() {
               <Weeks rows={rows} />
               <p className="text-small">
                 Source: Variety&rsquo;s National Boxoffice Survey, each issue&rsquo;s page as given. Courtesy of the{' '}
-                <a href="https://mediahist.org/">Media History Digital Library</a>.
+                <a href="https://mediahist.org/">Media History Digital Library</a>; September 1959 to February 1960 from
+                the <a href="https://archive.org/">Internet Archive</a>&rsquo;s scans.
               </p>
             </>
           )}
