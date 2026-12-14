@@ -533,3 +533,76 @@ def title_page(title: str, year: int, releases: list[dict], *, earliest: str | N
     return (f"<!doctype html><html><head><title>{title} - Box Office Mojo</title></head><body><main>"
             f'<h1 class="a-size-extra-large">{title}<span class="a-size-large a-color-secondary"> ({year})</span></h1>'
             f'{summary}<h2>All Releases</h2><h3>By Release</h3>{table}<h3>By Region</h3></main></body></html>')
+
+
+# --- the old site's Foreign tab and overseas weekend page (synthetic; the figures are invented) ---
+
+def _old_intl_head(key: str, title: str) -> str:
+    return (f"<html><head><title>{title} - International Box Office Results - Box Office Mojo</title></head><body>"
+            '<table width="100%"><tr><td><table><tr><td><table><tr><td><table>'
+            f'<tr><td><font size="2">Domestic Total Gross: <b>$1</b></font></td></tr>'
+            '<tr><td>Distributor: <a href="/studio/chart/?studio=x.htm">X</a></td><td>Release Date: x</td></tr>'
+            "<tr><td>Genre: x</td><td>Runtime: x</td></tr><tr><td>MPAA Rating: x</td><td>Budget: x</td></tr>"
+            "</table></td></tr></table></td></tr></table></td></tr></table>")
+
+
+def _intl_market_rows(key: str, markets: list[dict], cols: list[str]) -> str:
+    out = []
+    for m in markets:
+        code = m["code"]
+        name = "FOREIGN TOTAL" if code == "00" else m["country"]
+        cells = [f'<td><font size="2"><a href="/movies/?page=intl&amp;country={code}&amp;id={key}.htm">'
+                 f"<b>{name}</b></a></font></td>"]
+        for c in cols:
+            cells.append(f'<td align="right"><font size="2">{m.get(c, "-")}</font></td>')
+        out.append("<tr>" + "".join(cells) + "</tr>")
+        if code == "00":
+            out.append(f'<tr><td colspan="{len(cols) + 1}">&nbsp;</td></tr>')
+    return "".join(out)
+
+
+_INTL_HEADS = {"dist": "Dist.", "date": "Release Date", "opening": "Opening Wknd", "pct": "% of Total",
+               "total": "Total Gross", "as_of": "As Of"}
+
+
+def old_intl_tab(key: str, title: str, markets: list[dict], *,
+                 cols: tuple[str, ...] = ("dist", "date", "opening", "pct", "total", "as_of")) -> str:
+    """The old site's Foreign tab, ``/movies/?page=intl&id=<key>.htm``. Market keys: code ("00" for
+    the FOREIGN TOTAL row), country, and the cells as text: dist, date, opening, pct, total, as_of."""
+    head = ['<td><font size="2"><a href="/movies/?page=intl&amp;id=' + key
+            + '.htm&amp;sort=country&amp;order=ASC&amp;p=.htm">Country</a> (click to view weekend breakdown)</font></td>']
+    head += [f'<td align="right"><font size="2"><a href="/movies/?page=intl&amp;id={key}.htm&amp;sort={c}&amp;'
+             f'order=DESC&amp;p=.htm">{_INTL_HEADS[c]}</a></font></td>' for c in cols]
+    return (_old_intl_head(key, title) + '<table border="0" cellpadding="5"><tr bgcolor="#dcdcdc">' + "".join(head)
+            + "</tr>" + _intl_market_rows(key, markets, list(cols)) + "</table></body></html>")
+
+
+def old_intl_weekends(key: str, title: str, markets: list[dict], weekends: list[dict], *,
+                      chart: str = "/intl/weekend/") -> str:
+    """The old site's overseas weekend page, ``/movies/?page=intl&country=00&id=<key>.htm``: the
+    market table (country, release date, total) and one table a year of weekends. Weekend keys:
+    text ("Dec. 18–20"), yr, wk, rank, gross, chg, terr, tchg, avg, to_date, week (cells as text)."""
+    page = old_intl_tab(key, title, markets, cols=("date", "total"))
+    tables, year = [], None
+    for w in weekends:
+        if w["yr"] != year:
+            year = w["yr"]
+            tables.append([])
+        tables[-1].append(w)
+    sort = f"/movies/?page=&amp;country=00&amp;id={key}.htm&amp;sort="
+    head = ("<tr>" + f'<td><a href="{sort}Date&amp;order=DESC&amp;p=.htm">Date</a> (click to view chart)</td>'
+            + f'<td><a href="{sort}rank">Rank</a></td>'
+            + f'<td colspan="2"><a href="{sort}wkndgross">Weekend Gross</a> / % Change</td>'
+            + f'<td><a href="{sort}theaters">Territories</a></td><td colspan="2">Change / Avg.</td>'
+            + "<td>Gross-to-Date</td><td>Week #</td></tr>")
+    body = []
+    for t in tables:
+        body.append(f'<font size="4"><b>{t[0]["yr"]}</b></font><table border="0">{head}')
+        for w in t:
+            body.append(
+                f'<tr><td><a href="{chart}?yr={w["yr"]}&amp;wk={w["wk"]}&amp;p=new">{w["text"]}</a></td>'
+                + "".join(f'<td align="right">{w.get(k, "-")}</td>'
+                          for k in ("rank", "gross", "chg", "terr", "tchg", "avg", "to_date", "week"))
+                + "</tr>")
+        body.append("</table>")
+    return page.replace("</body></html>", "".join(body) + "</body></html>")

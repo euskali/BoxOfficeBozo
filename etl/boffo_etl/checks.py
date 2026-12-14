@@ -1186,6 +1186,85 @@ def check_daily_report() -> list[Issue]:
     return issues
 
 
+INTL_REPORT = "intl_report.json"
+
+
+def check_intl_report() -> list[Issue]:
+    """The overseas step (old Foreign tabs and overseas weekend pages): what was read, releases whose
+    archived pages couldn't be read. Releases not read yet are a backfill, a batch a build: noted,
+    not warned about."""
+    r = _report(INTL_REPORT)
+    if r is None:
+        return []
+    print(f"intl: {r['read']} of {r['releases']} releases read ({r['with_weekends']} with overseas weekends, "
+          f"{r['markets']} market rows, {r['weekends']} weekends) {r['statuses']}; {r['cdx_queries']} CDX queries, "
+          f"{r['requests']} requests in {r['minutes']} min"
+          + (f"; {r['unfetched']} left for later builds, first {r['first_unfetched']}" if r.get("unfetched") else ""))
+    issues: list[Issue] = []
+    if r["statuses"].get("no_page"):
+        n = r["statuses"]["no_page"]
+        whose = "release's" if n == 1 else "releases'"
+        issues.append(Issue("warning", INTL_REPORT, 0, f"{n} {whose} archived Foreign tabs "
+                            "aren't readable (an error or outage page), so their film pages have no overseas figures, "
+                            + _examples([m for m in r["missing_examples"] if m["status"] == "no_page"],
+                                        lambda m: f"{m['title'] or m['release_id']} ({m['legacy_id']})")))
+    return issues
+
+
+INTL_WEEKENDS_COLUMNS = ("release_id", "weekend_start", "weekend_end", "week", "rank", "weekend_gross",
+                         "territories", "to_date", "capture_url")
+
+
+def check_intl() -> list[Issue]:
+    """The overseas weekends (intl_weekends.parquet). Broken keys are errors. Flagged, not fixed: an
+    overseas gross to date that goes down from one weekend to the next (Box Office Mojo revised a
+    market's figure); the film pages show the figures as the page gave them."""
+    path = _site_table("intl_weekends")
+    if path is None:
+        return []
+    name = "intl_weekends.parquet"
+    con = _connect()
+    _view(con, "w", path)
+    cols = [r[0] for r in con.execute("DESCRIBE w").fetchall()]
+    missing_cols = [c for c in INTL_WEEKENDS_COLUMNS if c not in cols]
+    if missing_cols:
+        con.close()
+        return [Issue("error", name, 0, f"missing columns {missing_cols}")]
+    issues: list[Issue] = []
+    nulls = con.execute("SELECT count(*) FROM w WHERE release_id IS NULL OR weekend_start IS NULL").fetchall()[0][0]
+    if nulls:
+        issues.append(Issue("error", name, 0, f"{nulls} rows have no release_id or weekend_start"))
+    dups = con.execute("SELECT release_id, weekend_start, count(*) FROM w GROUP BY ALL HAVING count(*) > 1 "
+                       "ORDER BY ALL").fetchall()
+    if dups:
+        issues.append(Issue("error", name, 0, f"{len(dups)} (release_id, weekend_start) pairs appear more than once, "
+                            + _examples(dups, lambda r: f"{r[0]} on {r[1]} x{r[2]}")))
+    rel = _site_table("releases")
+    if rel is not None:
+        _view(con, "r", rel)
+    else:
+        con.execute("CREATE VIEW r AS SELECT NULL::VARCHAR AS release_id, NULL::VARCHAR AS title WHERE false")
+    down = con.execute("""
+        WITH s AS (
+            SELECT release_id, weekend_end, to_date,
+                   lag(to_date) OVER (PARTITION BY release_id ORDER BY weekend_start) AS before
+            FROM w)
+        SELECT coalesce(any_value(r.title), s.release_id), min(s.weekend_end), count(*)
+        FROM s LEFT JOIN r USING (release_id)
+        WHERE s.to_date < s.before
+        GROUP BY s.release_id ORDER BY 1""").fetchall()
+    if down:
+        whose = "release's" if len(down) == 1 else "releases'"
+        issues.append(Issue("warning", name, 0, f"{len(down)} {whose} overseas gross "
+                            "to date goes down from one weekend to the next (as Box Office Mojo's page gave it; "
+                            "shown as given), " + _examples(down, lambda r: f"{r[0]} first on {r[1]} "
+                                                                           f"({r[2]} weekend{'' if r[2] == 1 else 's'})")))
+    n, n_rel = con.execute("SELECT count(*), count(DISTINCT release_id) FROM w").fetchall()[0]
+    con.close()
+    print(f"intl: {n} overseas weekends of {n_rel} releases")
+    return issues
+
+
 FINALS_REPORT = "finals_report.json"
 
 
@@ -1535,6 +1614,8 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_theaters_report,
     check_daily_report,
     check_daily,
+    check_intl_report,
+    check_intl,
     check_finals_report,
     check_first_runs_report,
     check_studios_report,
