@@ -28,8 +28,13 @@ F = Fetcher()
 OUT: list[str] = []
 
 
+PATH = sys.argv[1] if len(sys.argv) > 1 else "dump.txt"
+
+
 def say(*parts) -> None:
     OUT.append(" ".join(str(p) for p in parts))
+    with open(PATH, "w", encoding="utf-8") as fh:  # written as it goes, so a timeout still shows it
+        fh.write("\n".join(OUT))
 
 
 def cdx(target: str, extra=(), match_prefix=False, limit=None):
@@ -70,7 +75,9 @@ def main(out_path: str) -> None:
     # Part 1: offline, from the restored cache.
     fetch_flag = os.environ.pop("BOFFO_FETCH", None)
     stat695.run()
+    print("stat695 done", flush=True)
     finals.run(log=say)
+    print("finals done", flush=True)
     if fetch_flag:
         os.environ["BOFFO_FETCH"] = fetch_flag
     rel = pl.read_parquet(paths.data_build() / "stat695_releases.parquet")
@@ -88,8 +95,9 @@ def main(out_path: str) -> None:
     sample = [k for k in missing["source_key"].to_list()[:12]]
     for k in ("shallwedance", "kansascity", "strawberryandchocolate"):
         sample += [s for s in missing["source_key"].to_list() if s.lower().startswith(k) and s not in sample]
-    for key in sample[:18]:
+    for key in sample[:16]:
         caps = cdx(f"www.boxofficemojo.com/movies/?id={key}.htm", match_prefix=True)
+        print(key, len(caps), flush=True)
         forms = Counter(re.sub(r".*\?", "", c.original) for c in caps)
         say(f"\n### {key}: {len(caps)} captures; forms {dict(forms)}")
         newest: dict[str, archives.Capture] = {}
@@ -100,18 +108,6 @@ def main(out_path: str) -> None:
                 newest[kind] = c
         for kind, c in newest.items():
             dump(c, f"{key} {kind}", max_rows=40)
-
-    # Part 3: how many Weekend tabs are archived at all, and how many of the missing films have one.
-    miss = {k.lower() for k in missing["source_key"].to_list()}
-    total, hit = 0, 0
-    for ch in "abcdefghijklmnopqrstuvwxyz0123456789":
-        caps = cdx(f"www.boxofficemojo.com/movies/?id={ch}*",
-                   extra=[("filter", "original:.*page=weekend.*"), ("collapse", "urlkey")], limit=50000)
-        ids = {re.sub(r".*id=([^&]+?)\.htm.*", r"\1", c.original).lower() for c in caps}
-        total += len(ids)
-        hit += len(ids & miss)
-        say(f"weekend tabs {ch}: {len(ids)} ids, {len(ids & miss)} of them missing films")
-    say(f"weekend tabs total: {total} ids; {hit} of {len(miss)} missing films have one")
 
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(OUT))
