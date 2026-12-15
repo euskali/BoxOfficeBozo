@@ -4,7 +4,7 @@ import { byRelease, CompanyLink, companyNote, FilmLink, FranchiseLink, franchise
 import DayRun from '../components/DayRun'
 import { OverseasMarkets, OverseasOn, OverseasRun, overseasOn } from '../components/Overseas'
 import ErrorBox from '../components/ErrorBox'
-import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, RentalMark } from '../components/Flags'
+import { BaselineMark, EstimateMark, FinalMark, FlagLegend, HolidayMark, NoChartsMark, RentalMark } from '../components/Flags'
 import RentalsTable, { ListLink } from '../components/RentalsTable'
 import LoadingBox from '../components/LoadingBox'
 import PageHead from '../components/PageHead'
@@ -118,13 +118,25 @@ function Facts({
     [
       'Total gross',
       num(f.cume_nominal) === null ? (
-        'not charted'
+        num(f.uncharted_gross) === null ? (
+          'not charted'
+        ) : (
+          <>
+            {money(num(f.uncharted_gross)!)}
+            <span className="text-muted"> (no weekend charts, so it isn&rsquo;t ranked)</span>
+          </>
+        )
       ) : (
         <>
           {money(num(f.cume_nominal)!)}
           <BaselineMark baseline={f.baseline} rental={f.baseline_is_rental} />
           {str(f.last_as_of) && <span className="text-muted"> through {shortDay(str(f.last_as_of)!)}</span>}
           {f.later_runs_only === true && <span className="text-muted">, its runs since 1982 only</span>}
+          {num(f.uncharted_gross) !== null && (
+            <span className="text-muted">
+              , plus {money(num(f.uncharted_gross)!)} from a release with no weekend charts (not counted)
+            </span>
+          )}
         </>
       ),
     ],
@@ -134,7 +146,7 @@ function Facts({
     [
       'Charted',
       num(f.weekends)
-        ? `${num(f.weekends)} weekend${num(f.weekends) === 1 ? '' : 's'}, ${num(f.releases)} release${num(f.releases) === 1 ? '' : 's'}`
+        ? `${num(f.weekends)} weekend${num(f.weekends) === 1 ? '' : 's'}, ${num(f.charted_releases)} release${num(f.charted_releases) === 1 ? '' : 's'}`
         : '–',
     ],
     [
@@ -435,8 +447,12 @@ const afterChart = (r: Row) => {
   return final !== null && charted !== null && final > charted ? final - charted : null
 }
 
+/** A release that never reached a weekend chart: Box Office Mojo had only its total. */
+const uncharted = (r: Row) => str(r.source) === 'yearly_chart'
+
 function Releases({ rows }: { rows: Row[] }) {
   const finals = rows.filter((r) => afterChart(r) !== null)
+  const unchartedRows = rows.filter(uncharted)
   return (
     <>
       <TableBox label="Releases">
@@ -468,7 +484,16 @@ function Releases({ rows }: { rows: Row[] }) {
                 </td>
                 <td className="num">{num(r.weekends) ?? '–'}</td>
                 <td className="num">
-                  {num(r.total_gross) === null ? '–' : money(num(r.total_gross)!)}
+                  {uncharted(r) && num(r.final_gross) !== null ? (
+                    <>
+                      {money(num(r.final_gross)!)}
+                      <NoChartsMark show />
+                    </>
+                  ) : num(r.total_gross) === null ? (
+                    '–'
+                  ) : (
+                    money(num(r.total_gross)!)
+                  )}
                   <FinalMark short={afterChart(r) !== null} />
                 </td>
               </tr>
@@ -476,6 +501,16 @@ function Releases({ rows }: { rows: Row[] }) {
           </tbody>
         </table>
       </TableBox>
+      {unchartedRows.length > 0 && (
+        <ul className="legend">
+          <li>
+            <span aria-hidden="true">n</span> Box Office Mojo had no weekend figures for{' '}
+            {unchartedRows.length > 1 ? 'these releases' : 'this release'}, only {unchartedRows.length > 1 ? 'their totals' : 'its total'}{' '}
+            on its yearly chart. No source says when the money came in, so {unchartedRows.length > 1 ? 'they count' : 'it counts'} in no
+            ranking. Source: {[...new Set(unchartedRows.map((r) => str(r.final_source)))].join('; ')}.
+          </li>
+        </ul>
+      )}
       {finals.length > 0 && (
         <ul className="legend">
           <li>
@@ -879,7 +914,10 @@ export default function Film() {
                 <FlagLegend estimate={weekends.rows.some((r) => r.is_estimate === true)} />
               </>
             ) : (
-              <p>This film has no weekend charts in our data{f.baseline === true ? ' (its total comes from before 1982)' : ''}.</p>
+              <p>
+                This film has no weekend charts in our data{f.baseline === true ? ' (its total comes from before 1982)' : ''}.
+                {num(f.uncharted_gross) !== null && ' Box Office Mojo had none for it either, only its total.'}
+              </p>
             )
           ) : (
             !error && <LoadingBox what="the weekend charts" minHeight={500} />

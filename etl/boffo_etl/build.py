@@ -120,8 +120,15 @@ def publish_tables() -> list[dict]:
     if rels:
         links_path = paths.data_build() / "bom_weekend_links.parquet"
         links = pl.read_parquet(links_path) if links_path.is_file() else None
-        releases = assemble_releases(pl.concat(rels, how="diagonal_relaxed"), snapshots, links,
-                                     distributors.names_table())
+        combined = pl.concat(rels, how="diagonal_relaxed")
+        # Films on the old yearly charts that never reached a weekend chart: film pages, no rankings.
+        uncharted, report = finals.uncharted_releases(finals.table(), combined, stat695.RELEASE_SCHEMA)
+        print(f"  uncharted: {report['added']} films on the yearly charts with no weekend chart added as releases"
+              f" ({report.get('before_1982', 0)} from before 1982 left out, {report.get('no_open_date', 0)} with no"
+              f" opening day left out{': ' + '; '.join(report['no_open_date_examples']) if report.get('no_open_date') else ''})")
+        if uncharted.height:
+            combined = pl.concat([combined, uncharted], how="diagonal_relaxed")
+        releases = assemble_releases(combined, snapshots, links, distributors.names_table())
         matched = match.apply(releases, snapshots)
         outputs = {"snapshots": matched.snapshots, "releases": matched.releases.select(list(RELEASES_OUT_SCHEMA)),
                    "titles": matched.titles}

@@ -18,7 +18,12 @@
 -- holds only its own), and its totals don't start on 1 Jan 1982 (a late run whose weeks counter
 -- goes back before 1982, as Jaws' one weekend of December 2024 does to June 1975, carries its
 -- lifetime total, which cume dates 1 Jan 1982 when the release itself isn't dated back then).
--- It is NULL for a film that never charted or has no date.
+-- It is NULL for a film that never charted or has no date. charted_releases leaves out the releases
+-- that never reached a weekend chart.
+-- uncharted_gross is the total of its releases that never reached a weekend chart (releases.source
+-- 'yearly_chart': Box Office Mojo had no weekend figures for them, only the total on its yearly
+-- chart), and uncharted_source where that's from; they count in no ranking, so cume_nominal leaves
+-- them out. NULL when it has none.
 -- No row when the title doesn't exist.
 WITH cume AS (
     SELECT title_id, min(as_of) AS first_as_of, max(as_of) AS last_as_of,
@@ -31,11 +36,15 @@ WITH cume AS (
     GROUP BY title_id
 ),
 rel AS (
-    SELECT title_id, count(*) AS releases, CAST(sum(weekends) AS BIGINT) AS weekends,
+    SELECT title_id, count(*) AS releases,
+           count(*) FILTER (WHERE source IS DISTINCT FROM 'yearly_chart') AS charted_releases,
+           CAST(sum(weekends) AS BIGINT) AS weekends,
            min(first_weekend) AS first_weekend, max(last_weekend) AS last_weekend,
            min(release_date) AS earliest_release,
            min(first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_first,
-           arg_min(last_weekend, first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_last
+           arg_min(last_weekend, first_weekend) FILTER (WHERE NOT coalesce(is_rerelease, false)) AS original_last,
+           CAST(sum(final_gross) FILTER (WHERE source = 'yearly_chart') AS BIGINT) AS uncharted_gross,
+           string_agg(DISTINCT final_source, '; ') FILTER (WHERE source = 'yearly_chart') AS uncharted_source
     FROM releases
     WHERE title_id = CAST($1 AS VARCHAR)
     GROUP BY title_id
@@ -43,12 +52,12 @@ rel AS (
 SELECT t.title_id, t.wikidata_qid, t.title, t.year, t.release_date, t.distributor, st.studio_id, t.genres,
        t.mpaa, t.pre1982_baseline_gross, t.baseline_is_rental, t.baseline_source,
        c.first_as_of, c.last_as_of, c.cume_nominal, c.cume_cpi, c.cume_admissions, c.baseline,
-       r.releases, r.weekends, r.first_weekend, r.last_weekend,
+       r.releases, r.charted_releases, r.weekends, r.first_weekend, r.last_weekend, r.uncharted_gross, r.uncharted_source,
        CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 10 DAY
             THEN r.original_first END AS opening_weekend,
        CASE WHEN t.release_date IS NULL OR r.original_first <= t.release_date + INTERVAL 1 YEAR
             THEN r.original_last END AS first_run_end,
-       CASE WHEN r.releases > 0
+       CASE WHEN r.charted_releases > 0
             THEN coalesce(t.release_date, make_date(t.year, 1, 1)) < DATE '1982-01-01'
                  AND t.pre1982_baseline_gross IS NULL
                  AND NOT coalesce(r.earliest_release
