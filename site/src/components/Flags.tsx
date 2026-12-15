@@ -61,6 +61,17 @@ export function FinalMark({ short }: { short: boolean }) {
   )
 }
 
+/** n: a release's total from Box Office Mojo's yearly chart, with no weekend charts behind it. */
+export function NoChartsMark({ show }: { show: boolean }) {
+  if (!show) return null
+  return (
+    <sup className="flag">
+      <span aria-hidden="true">n</span>
+      <span className="sr-only"> (its total only: Box Office Mojo had no weekend figures for it; see below)</span>
+    </sup>
+  )
+}
+
 export function FlagLegend({
   baseline,
   rental,

@@ -130,3 +130,37 @@ def test_a_step_that_rewrites_a_table_replaces_its_manifest_entry(tmp_path):
     pl.DataFrame({"x": [1, 2, 3]}).write_parquet(a)
     build._put_entry(tables, a)
     assert [(t["name"], t["rows"]) for t in tables] == [("titles", 3), ("people", 2)]
+
+
+def test_a_film_on_no_weekend_chart_is_published_with_its_total(repo, monkeypatch, capsys):
+    """A film the finals step found on the old yearly chart but on none of the weekend charts becomes a
+    release with no snapshots, its total from the chart (a film page, no ranking)."""
+    from datetime import date
+
+    from boffo_etl.sources import finals
+    directory, digest = Fetcher._stem(stat695.URL)
+    directory.mkdir(parents=True)
+    path = write_fixture_rda(directory / f"{digest}.rda")
+    monkeypatch.setattr(stat695, "BLOB_SHA1", git_blob_sha1(path.read_bytes()))
+    build_dir = repo / "data/build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    url = "https://web.archive.org/web/20180516000000/http://www.boxofficemojo.com/yearly/chart/?yr=1997&p=.htm"
+    pl.DataFrame([{"source_key": "testdance97", "page": finals.YEARLY, "title": "Test Dance?",
+                   "final_gross": 9_499_091, "run_end": None, "captured": date(2018, 5, 16), "capture_url": url,
+                   "chart_year": 1997, "chart_page": 2, "distributor": "Mira.", "open_date": date(1997, 7, 11)}],
+                 schema=finals.SCHEMA).write_parquet(build_dir / finals.TABLE)
+
+    assert build.main([]) == 0
+    out = capsys.readouterr().out
+    assert "uncharted: 1 films on the yearly charts with no weekend chart added as releases" in out
+    rels = pl.read_parquet(repo / "site/public/data/releases.parquet")
+    dance = rels.filter(pl.col("release_id") == "yearly_chart:testdance97").row(0, named=True)
+    assert (dance["source"], dance["release_date"], dance["weekends"], dance["first_weekend"], dance["final_gross"]) \
+        == ("yearly_chart", date(1997, 7, 11), 0, None, 9_499_091)
+    assert dance["final_source"] == ("Box Office Mojo, 1997 domestic grosses (yearly chart, page 2), Wayback Machine "
+                                     f"capture of 16 May 2018 ({url})")
+    titles = pl.read_parquet(repo / "site/public/data/titles.parquet")
+    row = titles.filter(pl.col("title_id") == dance["title_id"]).row(0, named=True)
+    assert (row["title"], row["year"], row["release_date"]) == ("Test Dance?", 1997, date(1997, 7, 11))
+    snaps = pl.read_parquet(repo / "site/public/data/snapshots.parquet")
+    assert snaps.filter(pl.col("release_id") == dance["release_id"]).height == 0

@@ -616,6 +616,14 @@ def apply_final_totals(releases: pl.DataFrame, finals: list[dict]) -> tuple[pl.D
     return out, problems
 
 
+def _date_uncharted(rels: list[dict]) -> None:
+    """A release with no weekend chart (a film only on the old yearly charts) is matched and dated by
+    its opening day: the matcher's first-weekend stand-in, in these dicts only."""
+    for r in rels:
+        if r.get("first_weekend") is None and r.get("release_date") is not None:
+            r["first_weekend"] = r["release_date"]
+
+
 def build_titles(rels: list[dict], assign: dict[str, Assign], films: FilmIndex,
                  baseline: list[dict]) -> pl.DataFrame:
     """One row per title_id: the original release's facts, or Wikidata's for re-release-only titles
@@ -752,6 +760,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     opened = late_runs(snapshots)
     for r in rels:
         r["opened"] = opened.get(r["release_id"])
+    _date_uncharted(rels)
     result = match_releases(rels, films, release_pages(build_dir), overrides)
     a = result.assign
 
@@ -772,6 +781,7 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     final = out_releases.join(gross, on="release_id", how="left").to_dicts()
     for r in final:
         r["opened"] = opened.get(r["release_id"])
+    _date_uncharted(final)
     titles = build_titles(final, a, films, baseline)
 
     report = _report(rels, result, len(films), wd_report)

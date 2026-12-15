@@ -79,12 +79,18 @@ def cache_as_daily_does(fetcher: Fetcher, rl: str) -> None:
 
 def test_parse_yearly_reads_each_film_s_total_and_the_page_count():
     page = fi.parse_yearly(old_yearly_page(1992, ROWS_1992, pages=4), 1992)
-    assert page == {"pages": 4, "rows": [{"key": "testgenie", "title": "Test Genie", "gross": 217_000_000},
-                                         {"key": "TestBodyguard", "title": "The Test Bodyguard", "gross": 121_900_000}]}
+    assert page == {"pages": 4, "rows": [
+        {"key": "testgenie", "title": "Test Genie", "gross": 217_000_000, "studio": "Uni.", "open": "6/11"},
+        {"key": "TestBodyguard", "title": "The Test Bodyguard", "gross": 121_900_000, "studio": "WB", "open": "6/11"}]}
     # A later page, with a Close column (2010's chart has one): the same rows. (Only the first page's
-    # count is used: a later one doesn't link to itself.)
-    assert fi.parse_yearly(old_yearly_page(2010, ROWS_1992_P2, page=3, pages=3, close=True), 2010)["rows"] == [
-        {"key": "testsmall", "title": "Test Small Picture", "gross": 1_250_000}]
+    # count is used: a later one doesn't link to itself.) An Open that isn't a day reads as none.
+    assert fi.parse_yearly(old_yearly_page(2010, [{**ROWS_1992_P2[0], "open": "7/11"}, {
+        "rank": 102, "id": "testnodate", "title": "Test No Date", "gross": 5_000, "open": "-"}],
+        page=3, pages=3, close=True), 2010)["rows"] == [
+        {"key": "testsmall", "title": "Test Small Picture", "gross": 1_250_000, "studio": "Uni.", "open": "7/11"},
+        {"key": "testnodate", "title": "Test No Date", "gross": 5_000, "studio": "Uni.", "open": None}]
+    assert fi.open_date("7/11", 1997) == date(1997, 7, 11)
+    assert fi.open_date("2/30", 1997) is None and fi.open_date(None, 1997) is None
     assert fi.page_count(old_yearly_page(2010, ROWS_1992_P2, pages=6), 2010) == 6
     assert fi.page_count(old_yearly_page(2010, ROWS_1992_P2), 2010) == 1
 
@@ -223,7 +229,7 @@ def test_apply_takes_a_figure_only_past_the_charts_and_after_the_run():
     for rid in ("legacy:testsame", "legacy:testbelow", "legacy:dup", "bom:dup", "legacy:testnochart", "bom:rl200"):
         assert got[rid] == (None, None), rid
     assert {k: v for k, v in report.items() if k != "below_examples"} == {
-        "read": 10, "applied": 3, "same": 1, "below": 1, "mid_run": 1, "cited": 1, "ambiguous": 1,
+        "read": 10, "applied": 3, "uncharted": 0, "same": 1, "below": 1, "mid_run": 1, "cited": 1, "ambiguous": 1,
         "no_charted_total": 1, "no_release": 1, "over_charted": 18_845_035 + 250 + 217_600}
     assert [(b["release_id"], b["final"], b["charted"]) for b in report["below_examples"]] == [
         ("legacy:testbelow", 4_950, 5_000)]
@@ -250,3 +256,46 @@ def test_apply_finds_a_legacy_id_read_another_way():
     built = pl.DataFrame([chart_row("testqueen\xa0", 30_082_699)], schema=fi.SCHEMA)
     out, report = fi.apply(releases, built, charted)
     assert out["final_gross"].to_list() == [30_082_699] and report["applied"] == 1
+
+
+def chart_film(key: str, title: str, gross: int, opened: date | None, year: int = 1997, studio: str = "Mira.") -> dict:
+    return {**chart_row(key, gross), "title": title, "chart_year": year, "distributor": studio, "open_date": opened}
+
+
+REL_SCHEMA = {"release_id": pl.String, "title_id": pl.String, "label": pl.String, "release_date": pl.Date,
+              "source_key": pl.String, "source": pl.String, "title": pl.String, "distributor": pl.String,
+              "genres": pl.String, "mpaa": pl.String, "first_weekend": pl.Date, "last_weekend": pl.Date,
+              "weekends": pl.Int32, "is_rerelease": pl.Boolean, "rerelease_reason": pl.String,
+              "parent_release_id": pl.String, "group_source": pl.String}
+
+
+def test_films_on_no_weekend_chart_become_releases_with_the_chart_s_total():
+    """Shall We Dance? (1997) is on the 1997 yearly chart at $9,499,091 and on none of the weekend
+    charts: Box Office Mojo had no weekend figures for it."""
+    ours = pl.DataFrame({"release_id": ["legacy:testqueen%A0"], "source_key": ["testqueen%A0"]})
+    built = pl.DataFrame([
+        chart_film("testdance97", "Test Dance?", 9_499_091, date(1997, 7, 11)),
+        chart_film("testqueen\xa0", "Test Queen", 30_082_699, date(1998, 11, 6), 1998),  # ours already
+        chart_film("testwindow83", "Test Window (Re-issue) (1983)", 9_084_420, date(1983, 10, 7), 1983, "Uni."),
+        chart_film("testold", "Test Old", 7_000, date(1981, 3, 1), 1981),  # closed before our charts begin
+        chart_film("testnodate", "Test No Date", 5_000, None),
+    ], schema=fi.SCHEMA)
+    out, report = fi.uncharted_releases(built, ours, REL_SCHEMA)
+    assert report == {"added": 2, "before_1982": 1, "no_open_date": 1,
+                      "no_open_date_examples": ["1997 testnodate 'Test No Date'"]}
+    got = {r["release_id"]: r for r in out.to_dicts()}
+    dance, window = got["yearly_chart:testdance97"], got["yearly_chart:testwindow83"]
+    assert (dance["title_id"], dance["title"], dance["release_date"], dance["distributor"], dance["source"],
+            dance["first_weekend"], dance["weekends"], dance["is_rerelease"]) == (
+        "bb_yearly_testdance97", "Test Dance?", date(1997, 7, 11), "Mira.", fi.UNCHARTED, None, 0, False)
+    assert (window["is_rerelease"], window["label"], window["rerelease_reason"]) == (True, "1983 Re-issue", "title_keyword")
+
+    # apply gives it the chart's figure, with nothing charted to compare.
+    rels = out.with_columns(pl.lit(None, dtype=pl.Int64).alias("final_gross"),
+                            pl.lit(None, dtype=pl.String).alias("final_source"))
+    charted = pl.DataFrame(schema={"release_id": pl.String, "gross": pl.Int64, "last": pl.Date})
+    applied, rep = fi.apply(rels, built, charted)
+    assert dict(zip(applied["release_id"], applied["final_gross"])) == {
+        "yearly_chart:testdance97": 9_499_091, "yearly_chart:testwindow83": 9_084_420}
+    assert rep["uncharted"] == 2 and rep["over_charted"] == 0
+    assert fi.uncharted_releases(None, ours, REL_SCHEMA)[1] == {"added": 0}

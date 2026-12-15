@@ -49,6 +49,7 @@ from .. import archives, htmltables, paths
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import daily
 from .bom_pages import legacy_key
+from .stat695 import provisional_title_ids, split_title
 
 TABLE = "final_totals.parquet"
 REPORT = "finals_report.json"
@@ -56,7 +57,7 @@ REPORT = "finals_report.json"
 OLD_FIRST, OLD_LAST = 1980, 2016  # our weekend charts begin in 1982; the new site's release pages from 2017
 OLD_SITE_END = "20191010"  # the old site's URLs redirect to the new site after this
 CAPTURES_TRIED = 3  # the newest captures tried for a page before giving up on it
-PARSE_VERSION = 1  # bump when the parsers change, so cached captures are read again
+PARSE_VERSION = 2  # bump when the parsers change, so cached captures are read again
 OWN_MINUTES = 90  # this step's own time budget a build (the first full read is about 340 requests)
 RUN_OVER = timedelta(days=90)  # a capture this long after a release's last weekend chart has its final total
 EXAMPLES = 20
@@ -75,6 +76,8 @@ SCHEMA = {
     "capture_url": pl.String,  # the page as archived (Wayback view URL)
     "chart_year": pl.Int32,  # the yearly chart's year
     "chart_page": pl.Int32,  # ...and its page
+    "distributor": pl.String,  # the yearly chart's Studio, abbreviated as the old site did ("Mira."; null on a release page)
+    "open_date": pl.Date,  # the yearly chart's Open (month and day) in its year (null on a release page)
 }
 
 # Page statuses.
@@ -101,6 +104,21 @@ _MONEY = re.compile(r"^\$[\d,]+$")
 _LEGACY_RE = re.compile(r"/movies/\?id=(?P<id>[^&#]+?)\.htm", re.I)
 _HREF = re.compile(r"""href\s*=\s*["']([^"']*yearly/chart/\?[^"']*)["']""", re.I)
 PAGER_KEYS = {"page", "view", "view2", "yr", "p"}
+
+
+_MONTH_DAY = re.compile(r"^\d{1,2}/\d{1,2}$")
+
+
+def open_date(text: str | None, year: int) -> date | None:
+    """The yearly chart's Open column ("7/11") as a date in the chart's year (it lists the films that
+    opened that year); None when it gives none or no real day."""
+    if not text or not _MONTH_DAY.match(text):
+        return None
+    month, day = (int(x) for x in text.split("/"))
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
 
 
 def money(text: str) -> int | None:
@@ -140,11 +158,12 @@ def parse_yearly(html: str, year: int) -> dict:
         if head is None:
             continue
         col = 0
-        total_at = None
+        total_at = open_at = None
         for c in head.cells:
             if c.text.lower().startswith("total gross"):
                 total_at = col
-                break
+            elif c.text.strip().lower() == "open":
+                open_at = col
             col += c.colspan
         if total_at is None:
             continue
@@ -154,8 +173,11 @@ def parse_yearly(html: str, year: int) -> dict:
                 continue
             key = next((m["id"] for href, _ in cells[1].links if (m := _LEGACY_RE.search(href))), None)
             gross = money(cells[total_at].text)
+            opened = cells[open_at].text.strip() if open_at is not None and len(cells) > open_at else ""
             if key and gross:
-                rows.append({"key": key, "title": cells[1].text, "gross": gross})
+                rows.append({"key": key, "title": cells[1].text, "gross": gross,
+                             "studio": cells[2].text.strip() or None if len(cells) > 2 else None,
+                             "open": opened if _MONTH_DAY.match(opened) else None})
         if rows:
             break
     if not rows:
@@ -264,7 +286,7 @@ def read_release_page(fetcher: Fetcher, rl: str, last_weekend: date, today: date
             continue
         return {"source_key": rl, "page": RELEASE_PAGE, "title": None, "final_gross": gross, "run_end": end,
                 "captured": c.timestamp.date(), "capture_url": archives.wayback_view_url(c),
-                "chart_year": None, "chart_page": None}
+                "chart_year": None, "chart_page": None, "distributor": None, "open_date": None}
     return None
 
 
@@ -315,7 +337,8 @@ def run(fetcher: Fetcher | None = None, deadline: float | None = None, today: da
                 for r in res["rows"]:
                     keep({"source_key": r["key"], "page": YEARLY, "title": r["title"], "final_gross": r["gross"],
                           "run_end": None, "captured": captured, "capture_url": res["capture_url"],
-                          "chart_year": year, "chart_page": page})
+                          "chart_year": year, "chart_page": page, "distributor": r.get("studio"),
+                          "open_date": open_date(r.get("open"), year)})
                 if page == 1:
                     n = res["pages"]
             page += 1
@@ -381,6 +404,63 @@ def source_text(f: dict) -> str:
     return f"Box Office Mojo, {where}, Wayback Machine capture of {_day(f['captured'])} ({f['capture_url']})"
 
 
+UNCHARTED = "yearly_chart"  # releases.source of a film on the yearly chart and on no weekend chart
+FIRST_UNCHARTED_YEAR = 1982  # our weekend charts begin then: films that closed before it aren't ours
+
+
+def uncharted_releases(built: pl.DataFrame | None, releases: pl.DataFrame,
+                       release_schema: dict) -> tuple[pl.DataFrame, dict]:
+    """A release for each film on the old site's yearly charts (1982 on) that never reached our
+    weekend charts: Box Office Mojo had no weekend figures for it (its weekend charts before 1999
+    list only 15 to 30 films, and its film pages for Shall We Dance? and Kansas City say "No weekend
+    data available"). Its title, distributor (as abbreviated) and opening day (the chart's Open, in
+    the chart's year) come from the chart; ``apply`` gives it the chart's total as ``final_gross``.
+    It has no snapshots, so it counts in no ranking (``cume`` leaves it out), but it has a film page
+    and the worldwide step can match it. A row with no opening day is listed, not added.
+
+    ``releases``: every source's releases, to leave out the films already there (by legacy id, in
+    ``bom_pages.legacy_key``'s form). Returns the releases (``release_schema``) and a report."""
+    empty = pl.DataFrame(schema=release_schema)
+    if built is None or not built.height or "open_date" not in built.columns:
+        return empty, {"added": 0}
+    have = {legacy_key(k) for k in releases["source_key"].drop_nulls().to_list()}
+    rows, no_date, early = [], [], 0
+    seen: set[str] = set()
+    yearly = built.filter(pl.col("page") == YEARLY).sort("chart_year", "source_key")
+    for f in yearly.iter_rows(named=True):
+        key = legacy_key(f["source_key"])
+        if not key or key in have or key in seen:
+            continue
+        if f["chart_year"] < FIRST_UNCHARTED_YEAR:
+            early += 1
+            continue
+        if f["open_date"] is None:
+            no_date.append(f"{f['chart_year']} {f['source_key']} {f['title']!r}")
+            continue
+        seen.add(key)
+        title = f["title"] or f["source_key"]
+        tag = re.match(r"^(?P<rest>.*\S)\s*\((?P<year>(?:19|20)\d{2})\)\s*$", title)  # "Rear Window (Re-issue) (1983)"
+        base, suffix, kind = split_title(tag["rest"] if tag else title)
+        if kind != "reissue" and tag:
+            base, suffix, kind = split_title(title)
+        reissue = kind == "reissue"
+        rows.append({
+            "release_id": f"{UNCHARTED}:{f['source_key'].strip()}", "title_id": None,
+            "label": (suffix if re.search(r"\b(19|20)\d{2}\b", suffix) else f"{f['open_date'].year} {suffix}")
+            if reissue and suffix else None,
+            "release_date": f["open_date"], "source_key": f["source_key"].strip(), "source": UNCHARTED,
+            "title": f["title"], "distributor": f["distributor"], "genres": None, "mpaa": None,
+            "first_weekend": None, "last_weekend": None, "weekends": 0, "is_rerelease": reissue,
+            "rerelease_reason": "title_keyword" if reissue else None, "parent_release_id": None,
+            "group_source": None})
+    ids = provisional_title_ids([r["source_key"] for r in rows])
+    for r in rows:
+        r["title_id"] = "bb_yearly_" + ids[r["source_key"]].removeprefix("bb_")
+    out = pl.DataFrame(rows, schema=release_schema) if rows else empty
+    return out, {"added": len(rows), "before_1982": early, "no_open_date": len(no_date),
+                 "no_open_date_examples": no_date[:EXAMPLES]}
+
+
 def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFrame) -> tuple[pl.DataFrame, dict]:
     """Fill ``final_gross`` and ``final_source`` from this step's figures where a release has no cited
     one. ``charted``: release_id, its highest charted total (``gross``) and its last weekend (``last``).
@@ -391,7 +471,8 @@ def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFr
     if built is None or not built.height:
         return releases, {"read": 0}
     by_key: dict[str, list[dict]] = {}
-    for r in releases.select("release_id", "source_key", "title", "final_gross").iter_rows(named=True):
+    cols = [c for c in ("release_id", "source_key", "title", "final_gross", "source") if c in releases.columns]
+    for r in releases.select(cols).iter_rows(named=True):
         if r["source_key"]:
             by_key.setdefault(legacy_key(r["source_key"]), []).append(r)
     chart = {rid: (g, last) for rid, g, last in charted.select("release_id", "gross", "last").iter_rows()}
@@ -406,6 +487,10 @@ def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFr
             counts["ambiguous"] += 1
         elif rels[0]["final_gross"] is not None:
             counts["cited"] += 1  # release_final_totals.csv has it
+        elif g is None and rels[0].get("source") == UNCHARTED and f["page"] == YEARLY:
+            counts["uncharted"] += 1  # a film with no weekend chart: the yearly chart's total is all there is
+            rid = rels[0]["release_id"]
+            gross[rid], source[rid] = f["final_gross"], source_text(f)
         elif g is None:
             counts["no_charted_total"] += 1
         elif f["captured"] < last + RUN_OVER and not (f["run_end"] and f["run_end"] <= f["captured"]):
@@ -428,5 +513,5 @@ def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFr
         .alias("final_source"))
     below.sort(key=lambda b: b["final"] - b["charted"])
     return out, {"read": built.height, **{k: counts[k] for k in (
-        "applied", "same", "below", "mid_run", "cited", "ambiguous", "no_charted_total", "no_release")},
+        "applied", "uncharted", "same", "below", "mid_run", "cited", "ambiguous", "no_charted_total", "no_release")},
         "over_charted": over, "below_examples": below[:EXAMPLES]}

@@ -383,3 +383,10 @@ def test_weekends_in_an_interpolated_cpi_month_are_counted():
     b = cume.build(s, releases(s), titles(), cpi(c, {D(2025, 10, 1)}), tickets({2025: 10.0}))
     assert [r[2] for r in rows(b, "tt1")] == [100.0, 200.0]
     assert (b.report["deltas_at_interpolated_cpi"], b.report["gross_at_interpolated_cpi"]) == (1, 200)
+
+
+def test_a_release_with_no_weekend_chart_counts_in_no_ranking():
+    """A film only on the old yearly chart has a total but nothing to say when it came in."""
+    releases = pl.DataFrame({"release_id": ["legacy:x", "yearly_chart:y"], "final_gross": [500, 900],
+                             "source": ["stat695", "yearly_chart"]})
+    assert cume.final_totals(releases) == {"legacy:x": 500}

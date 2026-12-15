@@ -136,7 +136,10 @@ INSERT INTO releases VALUES
      'Imaginary Films', DATE '1995-06-04', DATE '1995-06-04', 1, true, 'bom_weekend', 'release_page', 1200,
      'Test release summary'),
     ('rel_india', 'bb_india', NULL, DATE '1990-01-05', 'Unmatched India Picture', 'Nowhere Films',
-     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'unmatched', NULL, NULL);
+     DATE '1990-01-07', DATE '1990-01-14', 2, false, 'stat695', 'unmatched', NULL, NULL),
+    -- On the old yearly chart and no weekend chart: a total, no snapshots, in no ranking.
+    ('rel_golf', 'test_golf', NULL, DATE '1996-08-16', 'The Golf Picture', 'Nowhere Films',
+     NULL, NULL, 0, false, 'yearly_chart', 'title_year', 900, 'Test yearly chart');
 
 CREATE TABLE snapshots (weekend_end DATE, release_id VARCHAR, title_id VARCHAR, rank INTEGER,
                         weekend_gross BIGINT, theaters INTEGER, total_gross BIGINT, weeks INTEGER,

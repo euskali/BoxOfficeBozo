@@ -77,6 +77,7 @@ from . import match, paths
 from .fetch import FetchDisabledError
 from .manual import load_manual
 from .sources import cpi as cpi_source
+from .sources import finals as archived_finals
 
 BASELINE_DATE = date(1982, 1, 1)
 CPI_BASE = 100.0  # CPI-U's 1982-84 reference period
@@ -147,6 +148,8 @@ def final_totals(releases: pl.DataFrame | None) -> dict[str, int]:
     if releases is None or "final_gross" not in releases.columns:
         return {}
     f = releases.filter(pl.col("final_gross").is_not_null())
+    if "source" in f.columns:  # a film with no weekend chart counts in no ranking: nothing says when its money came in
+        f = f.filter(pl.col("source").fill_null("") != archived_finals.UNCHARTED)
     return dict(zip(f["release_id"].to_list(), f["final_gross"].to_list()))
 
 

@@ -355,8 +355,11 @@ def test_film_gives_the_titles_row_and_latest_totals(con):
     # the last chart of its first run (the time machine's link): none without an original release
     assert [queries.film(con, t)["first_run_end"] for t in ("test_alpha", "test_charlie", "test_delta", "test_golf")] == [
         date(1990, 1, 14), date(1991, 1, 13), None, None]
-    golf = queries.film(con, "test_golf")  # never charted
+    golf = queries.film(con, "test_golf")  # never charted: only a total from the old yearly chart
     assert (golf["title"], golf["cume_nominal"], golf["first_as_of"]) == ("The Golf Picture", None, None)
+    assert (golf["uncharted_gross"], golf["uncharted_source"], golf["releases"], golf["charted_releases"]) == (
+        900, "Test yearly chart", 1, 0)
+    assert alpha["uncharted_gross"] is None and alpha["charted_releases"] == 1
     assert queries.film(con, "no_such_title") is None
 
 
