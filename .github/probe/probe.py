@@ -1,44 +1,42 @@
-"""Throwaway probe (removed before the PR): Wikidata's P577 dates for the 36 yearly-chart films with no Open."""
-import re
-import polars as pl
-from boffo_etl import paths
-from boffo_etl.sources import wikidata
-from boffo_etl.match import norm
+"""Throwaway probe (removed before the PR): AFI Catalog pages (Wayback captures) for the 36 films' US release dates."""
+import html, re
+from urllib.parse import urlencode
+from boffo_etl import archives
+from boffo_etl.fetch import Fetcher, FetchError
 
-KEYS = {"exposed": ("Exposed", 1982), "eddiemaconsrun": ("Eddie Macon's Run", 1983), "enigma83": ("Enigma", 1983),
- "overthebrooklynbridge": ("Over the Brooklyn Bridge", 1983), "letoiledunord": ("L'Etoile du Nord", 1983),
- "wickedlady": ("The Wicked Lady", 1983), "massappeal": ("Mass Appeal", 1984), "escape2000": ("Escape 2000", 1984),
- "givemyregardstobroadst": ("Give My Regards to Broad Street", 1984), "goodwife": ("The Good Wife", 1986),
- "menage": ("Menage", 1986), "cop": ("Cop", 1987), "withnailandi": ("Withnail and I", 1987), "anna87": ("Anna", 1987),
- "outing": ("The Outing", 1987), "maninlove": ("A Man in Love", 1987), "nowheretohide": ("Nowhere to Hide", 1987),
- "permanentrecord": ("Permanent Record", 1988), "kiss": ("The Kiss", 1988), "platoonleader": ("Platoon Leader", 1988),
- "lostangels": ("Lost Angels", 1988), "boost": ("The Boost", 1988), "cage": ("Cage", 1988),
- "mysterytrain": ("Mystery Train", 1989), "littlethief": ("The Little Thief", 1989), "lalectrice": ("La Lectrice", 1989),
- "warparty": ("War Party", 1989), "overexposed": ("Overexposed", 1990), "intothesun": ("Into the Sun", 1991),
- "lovers": ("Lovers", 1992), "sankofa": ("Sankofa", 1993), "gofish": ("Go Fish", 1994),
- "bhajionthebeach": ("Bhaji on the Beach", 1994), "suture": ("Suture", 1994),
- "littleindianbigcity": ("Little Indian, Big City", 1996), "20012014": ("2001: A Space Odyssey", 2014)}
-
-wikidata.run()
-films = pl.read_parquet(paths.data_build() / "wikidata_films.parquet").to_dicts()
-by_bom, by_title = {}, {}
-for f in films:
-    for b in f["bom_ids"] or []:
-        by_bom.setdefault(b, []).append(f)
-    for t in [f["label"], *(f["aliases"] or [])]:
-        if t:
-            by_title.setdefault(norm(t), []).append(f)
-def show(tag, key, f):
-    ds = "; ".join(f"{d['date'] or d['year']}/p{d['precision']}/{d['place']}" for d in f["dates"] or [])
-    print(f"WD\t{key}\t{tag}\t{f['qid']}\t{f['label']}\t{f['tt']}\t{f['bom_ids']}\t{ds}", flush=True)
-for key, (title, year) in KEYS.items():
-    hits = by_bom.get(key, [])
-    for f in hits:
-        show("bom", key, f)
-    for f in by_title.get(norm(title), []):
-        if f in hits:
+SLUGS = {"exposed": "EXPOSED", "eddiemaconsrun": "EDDIE-MACON", "enigma83": "ENIGMA", "overthebrooklynbridge": "OVER-THE-BROOKLYN",
+ "letoiledunord": "ETOILE-DU-NORD", "wickedlady": "WICKED-LADY", "massappeal": "MASS-APPEAL", "escape2000": "ESCAPE-2000",
+ "escape2000b": "TURKEY-SHOOT", "givemyregardstobroadst": "GIVE-MY-REGARDS", "goodwife": "GOOD-WIFE", "menage": "MENAGE",
+ "cop": "COP", "withnailandi": "WITHNAIL", "anna87": "ANNA", "outing": "OUTING", "maninlove": "MAN-IN-LOVE",
+ "nowheretohide": "NOWHERE-TO-HIDE", "permanentrecord": "PERMANENT-RECORD", "kiss": "KISS", "platoonleader": "PLATOON-LEADER",
+ "lostangels": "LOST-ANGELS", "boost": "BOOST", "cage": "CAGE", "mysterytrain": "MYSTERY-TRAIN", "littlethief": "LITTLE-THIEF",
+ "lalectrice": "LECTRICE", "warparty": "WAR-PARTY", "overexposed": "OVEREXPOSED", "intothesun": "INTO-THE-SUN",
+ "lovers": "LOVERS", "sankofa": "SANKOFA", "gofish": "GO-FISH", "bhajionthebeach": "BHAJI", "suture": "SUTURE",
+ "littleindianbigcity": "LITTLE-INDIAN"}
+f = Fetcher()
+for key, slug in SLUGS.items():
+    q = urlencode([("url", "catalog.afi.com/Film/"), ("matchType", "prefix"), ("output", "json"),
+                   ("fl", "timestamp,original,statuscode,mimetype,length"), ("filter", "statuscode:200"),
+                   ("filter", f"original:(?i).*/film/[0-9]+-{slug}(-[0-9]{{4}})?([?#].*)?$"), ("collapse", "urlkey"), ("limit", "40")])
+    try:
+        caps = archives.parse_wayback_cdx(f.fetch(f"{archives.WAYBACK_CDX}?{q}", suffix=".json").read_bytes())
+    except FetchError as e:
+        print(f"AFI\t{key}\tCDXERR {str(e)[:200]}", flush=True); continue
+    if not caps:
+        print(f"AFI\t{key}\tNONE", flush=True); continue
+    seen = set()
+    for c in caps:
+        m = re.search(r"/film/(\d+)-", c.original, re.I)
+        if not m or m[1] in seen:
             continue
-        if any(abs(d["year"] - year) <= 2 for d in f["dates"] or []):
-            show("title", key, f)
-    if not hits:
-        print(f"WD\t{key}\tNOBOM", flush=True)
+        seen.add(m[1])
+        if len(seen) > 6:
+            break
+        try:
+            text = archives.decode_html(f.fetch(archives.wayback_raw_url(c), suffix=".html").read_bytes())
+        except FetchError as e:
+            print(f"AFI\t{key}\t{c.original}\tERR {str(e)[:150]}", flush=True); continue
+        t = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
+        plain = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", text)).split())
+        bits = [plain[max(0, m.start() - 20): m.start() + 160] for m in re.finditer(r"Release Date|Premiere Information|Year:|Released", plain)][:4]
+        print(f"AFI\t{key}\t{archives.wayback_view_url(c)}\t{(t[1].strip() if t else '')[:80]}\t{' || '.join(bits)}", flush=True)
