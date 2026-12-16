@@ -370,3 +370,14 @@ def test_a_legacy_id_read_another_way_still_matches():
     ww.match_rows(rows, releases, titles)
     assert [(r["release_id"], r["match_method"]) for r in rows] == [
         ("testqueen%A0", "legacy_id"), ("TESTSCORE2929.HTM", "legacy_id"), (None, "unmatched")]
+
+
+def test_near_misses_list_the_likeliest_releases():
+    releases = _releases([
+        ("1", "Test Opera: La Test", None, 2018, 1_333_159),
+        ("2", "Test Opera: La Test", None, 2010, 900_000),  # too many years off
+        ("3", "Something Else Entirely", None, 2018, 1_900_000),
+    ]).with_columns(pl.lit(None, pl.Int64).alias("final_gross"))
+    missed = [{"title": "MET Test Opera: La Test", "year": 2018}]
+    ww.near_misses(missed, releases)
+    assert [(n["source_key"], n["total"]) for n in missed[0]["near"]] == [("1", 1_333_159)]
