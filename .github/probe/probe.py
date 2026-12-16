@@ -1,42 +1,93 @@
-"""Throwaway probe (removed before the PR): AFI Catalog pages (Wayback captures) for the 36 films' US release dates."""
-import html, re
+"""Throwaway probe (removed before the PR): archived reviews and catalog entries for the US opening days."""
+import html, re, sys
 from urllib.parse import urlencode
 from boffo_etl import archives
 from boffo_etl.fetch import Fetcher, FetchError
 
-SLUGS = {"exposed": "EXPOSED", "eddiemaconsrun": "EDDIE-MACON", "enigma83": "ENIGMA", "overthebrooklynbridge": "OVER-THE-BROOKLYN",
- "letoiledunord": "ETOILE-DU-NORD", "wickedlady": "WICKED-LADY", "massappeal": "MASS-APPEAL", "escape2000": "ESCAPE-2000",
- "escape2000b": "TURKEY-SHOOT", "givemyregardstobroadst": "GIVE-MY-REGARDS", "goodwife": "GOOD-WIFE", "menage": "MENAGE",
- "cop": "COP", "withnailandi": "WITHNAIL", "anna87": "ANNA", "outing": "OUTING", "maninlove": "MAN-IN-LOVE",
- "nowheretohide": "NOWHERE-TO-HIDE", "permanentrecord": "PERMANENT-RECORD", "kiss": "KISS", "platoonleader": "PLATOON-LEADER",
- "lostangels": "LOST-ANGELS", "boost": "BOOST", "cage": "CAGE", "mysterytrain": "MYSTERY-TRAIN", "littlethief": "LITTLE-THIEF",
- "lalectrice": "LECTRICE", "warparty": "WAR-PARTY", "overexposed": "OVEREXPOSED", "intothesun": "INTO-THE-SUN",
- "lovers": "LOVERS", "sankofa": "SANKOFA", "gofish": "GO-FISH", "bhajionthebeach": "BHAJI", "suture": "SUTURE",
- "littleindianbigcity": "LITTLE-INDIAN"}
+EXACT = [
+ ("eddiemaconsrun", "https://catalog.afi.com/Film/57940-EDDIE-MACONSRUN"),
+ ("warparty", "https://catalog.afi.com/Film/58348-WAR-PARTY"),
+ ("kiss", "catalog.afi.com/Catalog/MovieDetails/58817"),
+ ("kiss", "https://www.nytimes.com/1988/10/14/movies/review-film-oral-fixation-in-the-extreme.html"),
+ ("outing", "catalog.afi.com/Catalog/MovieDetails/57693"),
+ ("outing", "https://www.latimes.com/archives/la-xpm-1987-09-16-ca-5302-story.html"),
+ ("enigma83", "https://www.nytimes.com/1983/01/28/movies/enigma-with-martin-sheen.html"),
+ ("enigma83", "http://www.tcm.com/tcmdb/title/74123/Enigma/"),
+ ("withnailandi", "https://www.nytimes.com/1987/03/27/movies/withnail-and-i-a-comedy.html"),
+ ("littlethief", "https://www.nytimes.com/1989/08/25/movies/review-film-a-woman-in-rebellion-and-the-life-she-hates.html"),
+ ("gofish", "https://www.nytimes.com/1994/06/10/movies/review-film-girl-meets-girl-laughter-included.html"),
+ ("sankofa", "https://www.nytimes.com/1994/04/08/movies/review-film-reliving-a-past-of-slavery.html"),
+ ("sankofa", "https://www.latimes.com/archives/la-xpm-1995-05-12-ca-65304-story.html"),
+ ("bhajionthebeach", "https://www.latimes.com/archives/la-xpm-1994-06-22-ca-7049-story.html"),
+ ("bhajionthebeach", "https://www.nytimes.com/1994/03/19/movies/review-film-festival-cultures-and-sexes-clashing-in-england.html"),
+ ("overexposed", "https://www.latimes.com/archives/la-xpm-1990-05-14-ca-80-story.html"),
+ ("overexposed", "http://www.tcm.com/tcmdb/title/86055/Overexposed/"),
+ ("boost", "https://www.tcm.com/tcmdb/title/69359/the-boost"),
+ ("littleindianbigcity", "https://www.washingtonpost.com/archive/lifestyle/1996/04/02/little-indian-big-mistake/be40c0e7-fbb7-42ba-aa35-8481c485f29a/"),
+ ("anna87", "https://www.latimes.com/archives/la-xpm-1987-11-13-ca-13942-story.html"),
+]
+# (key, CDX prefix, regex on the original URL)
+PREFIX = [
+ ("wickedlady", "catalog.afi.com/Film/5", r".*WICKED-LADY.*"),
+ ("overthebrooklynbridge", "catalog.afi.com/Film/5", r".*BROOKLYN-BRIDGE.*"),
+ ("escape2000", "catalog.afi.com/Film/5", r".*(ESCAPE-2000|TURKEY-SHOOT).*"),
+ ("givemyregardstobroadst", "catalog.afi.com/Film/5", r".*REGARDS.*"),
+ ("nowheretohide", "catalog.afi.com/Film/5", r".*NOWHERE-TO-HIDE.*"),
+ ("boost", "catalog.afi.com/Film/5", r".*-BOOST.*"),
+ ("cage", "catalog.afi.com/Film/5", r".*/5[0-9]+-CAGE([?#].*)?$"),
+ ("overexposed", "catalog.afi.com/Film/5", r".*OVEREXPOSED.*"),
+ ("suture", "catalog.afi.com/Film/6", r".*SUTURE.*"),
+ ("gofish", "catalog.afi.com/Film/6", r".*GO-FISH.*"),
+ ("sankofa", "catalog.afi.com/Film/6", r".*SANKOFA.*"),
+ ("withnailandi", "catalog.afi.com/Film/5", r".*WITHNAIL.*"),
+ ("givemyregardstobroadst", "nytimes.com/1984/10/", r".*/movies/.*"),
+ ("wickedlady", "nytimes.com/1983/", r".*/movies/.*wicked.*"),
+ ("overthebrooklynbridge", "nytimes.com/1984/", r".*/movies/.*brooklyn.*"),
+ ("letoiledunord", "nytimes.com/198", r".*/movies/.*etoile.*"),
+ ("menage", "nytimes.com/198", r".*/movies/.*menage.*"),
+ ("maninlove", "nytimes.com/198", r".*/movies/.*man-in-love.*"),
+ ("lalectrice", "nytimes.com/1989/", r".*/movies/.*lectrice.*"),
+ ("lovers", "nytimes.com/1992/", r".*/movies/.*lovers.*"),
+ ("suture", "nytimes.com/1994/", r".*/movies/.*suture.*"),
+ ("goodwife", "nytimes.com/198", r".*/movies/.*good-wife.*"),
+ ("nowheretohide", "nytimes.com/1987/", r".*/movies/.*nowhere.*"),
+ ("cage", "nytimes.com/1989/", r".*/movies/.*cage.*"),
+ ("escape2000", "nytimes.com/198", r".*/movies/.*escape-2000.*"),
+]
+WORDS = r"(?i)opens today|opening today|opens tomorrow|opened (yesterday|today|friday)|Release Date|Premiere Information|is at the|at the [A-Z][\w'.]+ (Theater|Cinema)|theaters? (today|Friday)"
 f = Fetcher()
-for key, slug in SLUGS.items():
-    q = urlencode([("url", "catalog.afi.com/Film/"), ("matchType", "prefix"), ("output", "json"),
+
+def show(key, c):
+    try:
+        text = archives.decode_html(f.fetch(archives.wayback_raw_url(c), suffix=".html").read_bytes())
+    except FetchError as e:
+        print(f"GOT\t{key}\t{c.original}\tERR {str(e)[:150]}", flush=True); return
+    plain = " ".join(html.unescape(re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]*>", " ", text, flags=re.S | re.I)).split())
+    t = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
+    bits = [plain[max(0, m.start() - 160): m.start() + 200] for m in re.finditer(WORDS, plain)][:5]
+    print(f"GOT\t{key}\t{archives.wayback_view_url(c)}\t{(t[1].strip() if t else '')[:90]}\t{' || '.join(bits)}", flush=True)
+
+def newest(caps):
+    caps = [c for c in caps if c.status in (None, 200)]
+    return sorted(caps, key=lambda c: c.timestamp, reverse=True)
+
+for key, url in EXACT:
+    try:
+        caps = newest(archives.parse_wayback_cdx(f.fetch(archives.wayback_cdx_url(url), suffix=".json").read_bytes()))
+    except FetchError as e:
+        print(f"GOT\t{key}\t{url}\tCDXERR {str(e)[:120]}", flush=True); continue
+    if not caps:
+        print(f"GOT\t{key}\t{url}\tNOCAPTURE", flush=True); continue
+    show(key, caps[0])
+
+for key, prefix, rx in PREFIX:
+    q = urlencode([("url", prefix), ("matchType", "prefix"), ("output", "json"),
                    ("fl", "timestamp,original,statuscode,mimetype,length"), ("filter", "statuscode:200"),
-                   ("filter", f"original:(?i).*/film/[0-9]+-{slug}(-[0-9]{{4}})?([?#].*)?$"), ("collapse", "urlkey"), ("limit", "40")])
+                   ("filter", f"original:(?i){rx}"), ("collapse", "urlkey"), ("limit", "15")])
     try:
         caps = archives.parse_wayback_cdx(f.fetch(f"{archives.WAYBACK_CDX}?{q}", suffix=".json").read_bytes())
     except FetchError as e:
-        print(f"AFI\t{key}\tCDXERR {str(e)[:200]}", flush=True); continue
-    if not caps:
-        print(f"AFI\t{key}\tNONE", flush=True); continue
-    seen = set()
-    for c in caps:
-        m = re.search(r"/film/(\d+)-", c.original, re.I)
-        if not m or m[1] in seen:
-            continue
-        seen.add(m[1])
-        if len(seen) > 6:
-            break
-        try:
-            text = archives.decode_html(f.fetch(archives.wayback_raw_url(c), suffix=".html").read_bytes())
-        except FetchError as e:
-            print(f"AFI\t{key}\t{c.original}\tERR {str(e)[:150]}", flush=True); continue
-        t = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
-        plain = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", text)).split())
-        bits = [plain[max(0, m.start() - 20): m.start() + 160] for m in re.finditer(r"Release Date|Premiere Information|Year:|Released", plain)][:4]
-        print(f"AFI\t{key}\t{archives.wayback_view_url(c)}\t{(t[1].strip() if t else '')[:80]}\t{' || '.join(bits)}", flush=True)
+        print(f"PFX\t{key}\t{prefix}\tCDXERR {str(e)[:100]}", flush=True); continue
+    print(f"PFX\t{key}\t{prefix}\t{[c.original for c in caps]}", flush=True)
+    for c in caps[:4]:
+        show(key, c)
