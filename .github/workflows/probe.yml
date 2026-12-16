@@ -1,0 +1,23 @@
+name: Probe (throwaway)
+on:
+  push:
+    branches: [claude/project-thread-6kuz4w]
+    paths: [.github/probe/**, .github/workflows/probe.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          python-version: "3.12"
+      - run: uv --directory etl sync --locked
+      - uses: actions/cache/restore@v6
+        with:
+          path: data/raw
+          key: raw-v1-never-matches
+          restore-keys: raw-v1-
+      - run: uv --directory etl run python ../.github/probe/probe.py
+        env:
+          BOFFO_FETCH: "1"
