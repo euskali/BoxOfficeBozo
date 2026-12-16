@@ -280,8 +280,8 @@ def test_films_on_no_weekend_chart_become_releases_with_the_chart_s_total():
         chart_film("testold", "Test Old", 7_000, date(1981, 3, 1), 1981),  # closed before our charts begin
         chart_film("testnodate", "Test No Date", 5_000, None),
     ], schema=fi.SCHEMA)
-    out, report = fi.uncharted_releases(built, ours, REL_SCHEMA)
-    assert report == {"added": 2, "before_1982": 1, "no_open_date": 1,
+    out, report = fi.uncharted_releases(built, ours, REL_SCHEMA, opens={})
+    assert report == {"added": 2, "cited_open_date": 0, "before_1982": 1, "no_open_date": 1,
                       "no_open_date_examples": ["1997 testnodate 'Test No Date'"]}
     got = {r["release_id"]: r for r in out.to_dicts()}
     dance, window = got["yearly_chart:testdance97"], got["yearly_chart:testwindow83"]
@@ -294,8 +294,36 @@ def test_films_on_no_weekend_chart_become_releases_with_the_chart_s_total():
     rels = out.with_columns(pl.lit(None, dtype=pl.Int64).alias("final_gross"),
                             pl.lit(None, dtype=pl.String).alias("final_source"))
     charted = pl.DataFrame(schema={"release_id": pl.String, "gross": pl.Int64, "last": pl.Date})
-    applied, rep = fi.apply(rels, built, charted)
+    applied, rep = fi.apply(rels, built, charted, opens={})
     assert dict(zip(applied["release_id"], applied["final_gross"])) == {
         "yearly_chart:testdance97": 9_499_091, "yearly_chart:testwindow83": 9_084_420}
     assert rep["uncharted"] == 2 and rep["over_charted"] == 0
     assert fi.uncharted_releases(None, ours, REL_SCHEMA)[1] == {"added": 0}
+
+
+def test_a_cited_opening_day_dates_a_film_whose_chart_row_gives_none():
+    """Withnail and I's row on the 1987 yearly chart has no Open, and its film page says only "1987":
+    a cited row of uncharted_open_dates.csv gives the day, and its citation joins final_source."""
+    ours = pl.DataFrame({"release_id": ["legacy:testother"], "source_key": ["testother"]})
+    built = pl.DataFrame([chart_film("testnail", "Test Nail", 1_544_889, None, 1987),
+                          chart_film("testnodate", "Test No Date", 5_000, None)], schema=fi.SCHEMA)
+    opens = {"testnail": {"source_key": "testnail", "open_date": date(1987, 6, 19),
+                          "source": "Test Catalog, Test Nail", "source_url": "https://example.org/testnail"}}
+    out, report = fi.uncharted_releases(built, ours, REL_SCHEMA, opens=opens)
+    assert (report["added"], report["cited_open_date"], report["no_open_date"]) == (1, 1, 1)
+    assert out.select("release_id", "release_date").rows() == [("yearly_chart:testnail", date(1987, 6, 19))]
+    rels = out.with_columns(pl.lit(None, dtype=pl.Int64).alias("final_gross"),
+                            pl.lit(None, dtype=pl.String).alias("final_source"))
+    charted = pl.DataFrame(schema={"release_id": pl.String, "gross": pl.Int64, "last": pl.Date})
+    applied, _ = fi.apply(rels, built, charted, opens=opens)
+    source = applied["final_source"][0]
+    assert source.startswith("Box Office Mojo, 1987 domestic grosses (yearly chart)")
+    assert source.endswith("; opening day 19 Jun 1987: Test Catalog, Test Nail (https://example.org/testnail)")
+
+
+def test_open_dates_reads_the_manual_csv(tmp_path):
+    (tmp_path / fi.OPEN_DATES).write_text(
+        "source_key,title,open_date,source,source_url,notes\n"
+        "TestNail,Test Nail,1987-06-19,Test Catalog,https://example.org/testnail,\n", encoding="utf-8")
+    got = fi.open_dates(tmp_path)
+    assert list(got) == ["testnail"] and got["testnail"]["open_date"] == date(1987, 6, 19)

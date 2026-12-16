@@ -168,6 +168,32 @@
       "hosts": [],
       "cited_as": ["Variety"],
       "citation_hosts": ["web.archive.org", "variety.com"]
+    },
+    {
+      "id": "afi-catalog",
+      "name": "AFI Catalog",
+      "label": "AFI Catalog of Feature Films",
+      "url": "https://catalog.afi.com/",
+      "terms": "published facts, each row cited",
+      "gives": "US opening days of films Box Office Mojo charted with no opening day, read in the Wayback Machine's copies of its entries.",
+      "footer_note": "opening days",
+      "notice": "Opening days of films with no weekend chart: the AFI Catalog and newspaper reviews",
+      "hosts": [],
+      "cited_as": ["AFI Catalog of Feature Films"],
+      "citation_hosts": ["web.archive.org"]
+    },
+    {
+      "id": "nytimes",
+      "name": "The New York Times",
+      "label": "The New York Times",
+      "url": "https://www.nytimes.com/",
+      "terms": "published facts, each row cited",
+      "gives": "the New York opening days of a few such films, from its reviews on the day they opened, read in the Wayback Machine's copies.",
+      "footer_note": "opening days",
+      "notice": "Opening days of films with no weekend chart: the AFI Catalog and newspaper reviews",
+      "hosts": [],
+      "cited_as": ["The New York Times"],
+      "citation_hosts": ["web.archive.org"]
     }
   ]
 }
