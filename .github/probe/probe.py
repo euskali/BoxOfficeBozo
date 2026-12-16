@@ -1,43 +1,44 @@
-"""Throwaway probe (removed before the PR): the yearly-chart films with no Open, and their old film pages' Release Date."""
-import re, time, html
-from boffo_etl import archives
-from boffo_etl.fetch import Fetcher, FetchError
-from boffo_etl.sources import finals
+"""Throwaway probe (removed before the PR): Wikidata's P577 dates for the 36 yearly-chart films with no Open."""
+import re
+import polars as pl
+from boffo_etl import paths
+from boffo_etl.sources import wikidata
+from boffo_etl.match import norm
 
-f = Fetcher()
-deadline = time.monotonic() + 10**6
-rows = {}
-for year in range(1982, finals.OLD_LAST + 1):
-    n, page = 1, 1
-    while page <= n:
-        res = finals.read_yearly(f, year, page, deadline)
-        if res["status"] == finals.OK:
-            for r in res["rows"]:
-                if r.get("open") is None:
-                    rows.setdefault(r["key"].strip().lower(), (year, r))
-            if page == 1:
-                n = res["pages"]
-        page += 1
-print(f"NOOPEN {len(rows)}", flush=True)
-for k, (year, r) in sorted(rows.items(), key=lambda x: x[1][0]):
-    print(f"ROW\t{year}\t{r['key']}\t{r['title']}\t{r['gross']}\t{r.get('studio')}", flush=True)
-for k, (year, r) in sorted(rows.items(), key=lambda x: x[1][0]):
-    url = f"http://www.boxofficemojo.com/movies/?id={r['key'].strip()}.htm"
-    try:
-        caps = archives.parse_wayback_cdx(f.fetch(archives.wayback_cdx_url(url, to="20191010"), suffix=".json").read_bytes())
-    except FetchError as e:
-        print(f"PAGE\t{r['key']}\tCDXERR {e}", flush=True); continue
-    caps = sorted((c for c in caps if c.status in (None, 200) and c.is_html), key=lambda c: c.timestamp, reverse=True)
-    if not caps:
-        print(f"PAGE\t{r['key']}\tNOCAPTURE", flush=True); continue
-    for c in caps[:2]:
-        try:
-            text = archives.decode_html(f.fetch(archives.wayback_raw_url(c), suffix=".html").read_bytes())
-        except FetchError as e:
-            print(f"PAGE\t{r['key']}\t{c.ts14}\tERR {e}", flush=True); continue
-        i = text.find("Release Date")
-        snip = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", text[i:i+250])).split()) if i >= 0 else "NO LABEL"
-        t = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
-        print(f"PAGE\t{r['key']}\t{archives.wayback_view_url(c)}\t{t[1].strip() if t else ''}\t{snip}", flush=True)
-        if i >= 0:
-            break
+KEYS = {"exposed": ("Exposed", 1982), "eddiemaconsrun": ("Eddie Macon's Run", 1983), "enigma83": ("Enigma", 1983),
+ "overthebrooklynbridge": ("Over the Brooklyn Bridge", 1983), "letoiledunord": ("L'Etoile du Nord", 1983),
+ "wickedlady": ("The Wicked Lady", 1983), "massappeal": ("Mass Appeal", 1984), "escape2000": ("Escape 2000", 1984),
+ "givemyregardstobroadst": ("Give My Regards to Broad Street", 1984), "goodwife": ("The Good Wife", 1986),
+ "menage": ("Menage", 1986), "cop": ("Cop", 1987), "withnailandi": ("Withnail and I", 1987), "anna87": ("Anna", 1987),
+ "outing": ("The Outing", 1987), "maninlove": ("A Man in Love", 1987), "nowheretohide": ("Nowhere to Hide", 1987),
+ "permanentrecord": ("Permanent Record", 1988), "kiss": ("The Kiss", 1988), "platoonleader": ("Platoon Leader", 1988),
+ "lostangels": ("Lost Angels", 1988), "boost": ("The Boost", 1988), "cage": ("Cage", 1988),
+ "mysterytrain": ("Mystery Train", 1989), "littlethief": ("The Little Thief", 1989), "lalectrice": ("La Lectrice", 1989),
+ "warparty": ("War Party", 1989), "overexposed": ("Overexposed", 1990), "intothesun": ("Into the Sun", 1991),
+ "lovers": ("Lovers", 1992), "sankofa": ("Sankofa", 1993), "gofish": ("Go Fish", 1994),
+ "bhajionthebeach": ("Bhaji on the Beach", 1994), "suture": ("Suture", 1994),
+ "littleindianbigcity": ("Little Indian, Big City", 1996), "20012014": ("2001: A Space Odyssey", 2014)}
+
+wikidata.run()
+films = pl.read_parquet(paths.data_build() / "wikidata_films.parquet").to_dicts()
+by_bom, by_title = {}, {}
+for f in films:
+    for b in f["bom_ids"] or []:
+        by_bom.setdefault(b, []).append(f)
+    for t in [f["label"], *(f["aliases"] or [])]:
+        if t:
+            by_title.setdefault(norm(t), []).append(f)
+def show(tag, key, f):
+    ds = "; ".join(f"{d['date'] or d['year']}/p{d['precision']}/{d['place']}" for d in f["dates"] or [])
+    print(f"WD\t{key}\t{tag}\t{f['qid']}\t{f['label']}\t{f['tt']}\t{f['bom_ids']}\t{ds}", flush=True)
+for key, (title, year) in KEYS.items():
+    hits = by_bom.get(key, [])
+    for f in hits:
+        show("bom", key, f)
+    for f in by_title.get(norm(title), []):
+        if f in hits:
+            continue
+        if any(abs(d["year"] - year) <= 2 for d in f["dates"] or []):
+            show("title", key, f)
+    if not hits:
+        print(f"WD\t{key}\tNOBOM", flush=True)
