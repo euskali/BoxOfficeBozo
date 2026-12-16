@@ -351,7 +351,8 @@ def read_page(fetcher: Fetcher, page: dict, deadline: float) -> dict:
 
 def release_frame(site_dir: Path) -> pl.DataFrame:
     """Each release with its title, year, re-release label, and its weekends on our charts with
-    its highest total by each (``days`` and ``totals``, oldest first)."""
+    its highest total by each (``days`` and ``totals``, oldest first), and its ``final_gross``
+    where it has one (a film on no weekend chart has only that)."""
     releases = pl.read_parquet(site_dir / "releases.parquet")
     weekly = (pl.scan_parquet(site_dir / "snapshots.parquet")
               .filter(pl.col("total_gross").is_not_null())
@@ -360,8 +361,10 @@ def release_frame(site_dir: Path) -> pl.DataFrame:
                    pl.col("total_gross").sort_by("weekend_end").cum_max().alias("totals"))
               .collect())
     year = pl.coalesce(pl.col("release_date"), pl.col("first_weekend")).dt.year()
+    final = pl.col("final_gross") if "final_gross" in releases.columns else pl.lit(None, pl.Int64).alias("final_gross")
     return (releases.join(weekly, on="release_id", how="left")
-            .select("release_id", "title_id", "source_key", "title", "label", year.alias("year"), "days", "totals"))
+            .select("release_id", "title_id", "source_key", "title", "label", year.alias("year"), "days", "totals",
+                    final))
 
 
 def _gross_at(c: dict, day: date) -> int | None:
@@ -525,6 +528,36 @@ def unmatched_rows(rows: list[dict]) -> list[dict]:
     return sorted(out, key=lambda r: (-r["domestic"], r["chart"], r["year"] or 0, r["title"]))
 
 
+NEAR_MIN = 70  # how alike a title must be (token-set ratio) to be listed as a near miss
+NEAR_YEARS = 3
+
+
+def near_misses(missed: list[dict], releases: pl.DataFrame, limit: int = 3) -> None:
+    """For each unmatched row in ``missed``, list (in place, as ``near``) our releases whose title
+    is most like its own, year within three, charted or not: for a person to decide whether one
+    is the same release and link it in worldwide_links.csv."""
+    cands = []
+    for r in releases.iter_rows(named=True):
+        names = {match.norm(r["title"])}
+        if r["label"]:
+            names.add(match.norm(f"{r['title']} {r['label']}"))
+        cands.append({**r, "names": names})
+    for m in missed:
+        name = match.norm(_TITLE_YEAR.sub("", m["title"]))
+        year = m["year"]
+        scored = []
+        for c in cands:
+            if year is not None and c["year"] is not None and abs(c["year"] - year) > NEAR_YEARS:
+                continue
+            score = max(fuzz.token_set_ratio(name, n) for n in c["names"])
+            if score >= NEAR_MIN:
+                total = c["totals"][-1] if c["totals"] else c.get("final_gross")
+                scored.append((score, c["source_key"], c["title"], c["label"], c["year"], total))
+        scored.sort(key=lambda s: (-s[0], s[1] or ""))
+        m["near"] = [{"score": round(s[0]), "source_key": s[1], "title": s[2], "label": s[3], "year": s[4],
+                      "total": s[5]} for s in scored[:limit]]
+
+
 def build_rows(results: list[tuple[dict, dict]]) -> list[dict]:
     out = []
     for page, res in results:
@@ -580,6 +613,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
     methods = Counter(r["match_method"] for r in rows)
     retry = ("not_fetched", "error", "not_cached")
     missed = unmatched_rows(rows)
+    near_misses(missed, releases)
     report = {
         "as_of": today.isoformat(), "rows": len(rows), "pages": report_pages, "page_status": dict(status),
         "match_methods": dict(methods), "stopped": stopped,
@@ -603,4 +637,8 @@ def run(fetcher: Fetcher | None = None, today: date | None = None, deadline: flo
               f"{len(missed)} with one (chart, year, rank, key, domestic, title):")
         for m in missed:
             print(f"    {m['chart']} {m['year']} #{m['rank']} {m['mojo_key']} ${m['domestic']:,} {m['title']}")
+            for n in m["near"]:
+                total = f"${n['total']:,}" if n["total"] is not None else "no total"
+                print(f"      near ({n['score']}): {n['source_key']} {n['title']}"
+                      + (f" [{n['label']}]" if n["label"] else "") + f" ({n['year']}) {total}")
     return [out]
