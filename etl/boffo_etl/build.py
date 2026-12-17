@@ -124,7 +124,8 @@ def publish_tables() -> list[dict]:
         # Films on the old yearly charts that never reached a weekend chart: film pages, no rankings.
         uncharted, report = finals.uncharted_releases(finals.table(), combined, stat695.RELEASE_SCHEMA)
         print(f"  uncharted: {report['added']} films on the yearly charts with no weekend chart added as releases"
-              f" ({report.get('before_1982', 0)} from before 1982 left out, {report.get('no_open_date', 0)} with no"
+              f" ({report.get('cited_open_date', 0)} dated by uncharted_open_dates.csv,"
+              f" {report.get('before_1982', 0)} from before 1982 left out, {report.get('no_open_date', 0)} with no"
               f" opening day left out{': ' + '; '.join(report['no_open_date_examples']) if report.get('no_open_date') else ''})")
         if uncharted.height:
             combined = pl.concat([combined, uncharted], how="diagonal_relaxed")

@@ -46,6 +46,7 @@ from urllib.parse import parse_qsl, urlsplit
 import polars as pl
 
 from .. import archives, htmltables, paths
+from ..manual import load_manual
 from ..fetch import Fetcher, FetchDisabledError, FetchError, default_fetcher
 from . import daily
 from .bom_pages import legacy_key
@@ -406,25 +407,41 @@ def source_text(f: dict) -> str:
 
 UNCHARTED = "yearly_chart"  # releases.source of a film on the yearly chart and on no weekend chart
 FIRST_UNCHARTED_YEAR = 1982  # our weekend charts begin then: films that closed before it aren't ours
+OPEN_DATES = "uncharted_open_dates.csv"  # cited opening days for the films whose chart row gives none
+
+
+def open_dates(manual_dir: Path | str | None = None) -> dict[str, dict]:
+    """The cited opening days (``data/manual/uncharted_open_dates.csv``), by legacy id ({} with no file)."""
+    if not (Path(manual_dir) if manual_dir is not None else paths.data_manual()).joinpath(OPEN_DATES).is_file():
+        return {}
+    return {legacy_key(r["source_key"]): r for r in load_manual(OPEN_DATES, manual_dir)}
+
+
+def open_citation(row: dict) -> str:
+    """The opening day's citation, as it joins a release's ``final_source``."""
+    return f"opening day {_day(row['open_date'])}: {row['source']} ({row['source_url']})"
 
 
 def uncharted_releases(built: pl.DataFrame | None, releases: pl.DataFrame,
-                       release_schema: dict) -> tuple[pl.DataFrame, dict]:
+                       release_schema: dict, opens: dict[str, dict] | None = None) -> tuple[pl.DataFrame, dict]:
     """A release for each film on the old site's yearly charts (1982 on) that never reached our
     weekend charts: Box Office Mojo had no weekend figures for it (its weekend charts before 1999
     list only 15 to 30 films, and its film pages for Shall We Dance? and Kansas City say "No weekend
     data available"). Its title, distributor (as abbreviated) and opening day (the chart's Open, in
     the chart's year) come from the chart; ``apply`` gives it the chart's total as ``final_gross``.
     It has no snapshots, so it counts in no ranking (``cume`` leaves it out), but it has a film page
-    and the worldwide step can match it. A row with no opening day is listed, not added.
+    and the worldwide step can match it. Where the chart's Open is blank (the film's own page gives
+    only a year or a month), a cited row of ``data/manual/uncharted_open_dates.csv`` gives the day
+    (``opens``, by legacy id; read from there when None). A row with no opening day is listed, not added.
 
     ``releases``: every source's releases, to leave out the films already there (by legacy id, in
     ``bom_pages.legacy_key``'s form). Returns the releases (``release_schema``) and a report."""
     empty = pl.DataFrame(schema=release_schema)
     if built is None or not built.height or "open_date" not in built.columns:
         return empty, {"added": 0}
+    opens = open_dates() if opens is None else opens
     have = {legacy_key(k) for k in releases["source_key"].drop_nulls().to_list()}
-    rows, no_date, early = [], [], 0
+    rows, no_date, early, cited = [], [], 0, 0
     seen: set[str] = set()
     yearly = built.filter(pl.col("page") == YEARLY).sort("chart_year", "source_key")
     for f in yearly.iter_rows(named=True):
@@ -434,7 +451,10 @@ def uncharted_releases(built: pl.DataFrame | None, releases: pl.DataFrame,
         if f["chart_year"] < FIRST_UNCHARTED_YEAR:
             early += 1
             continue
-        if f["open_date"] is None:
+        opened = f["open_date"]
+        if opened is None and key in opens:
+            opened, cited = opens[key]["open_date"], cited + 1
+        if opened is None:
             no_date.append(f"{f['chart_year']} {f['source_key']} {f['title']!r}")
             continue
         seen.add(key)
@@ -446,9 +466,9 @@ def uncharted_releases(built: pl.DataFrame | None, releases: pl.DataFrame,
         reissue = kind == "reissue"
         rows.append({
             "release_id": f"{UNCHARTED}:{f['source_key'].strip()}", "title_id": None,
-            "label": (suffix if re.search(r"\b(19|20)\d{2}\b", suffix) else f"{f['open_date'].year} {suffix}")
+            "label": (suffix if re.search(r"\b(19|20)\d{2}\b", suffix) else f"{opened.year} {suffix}")
             if reissue and suffix else None,
-            "release_date": f["open_date"], "source_key": f["source_key"].strip(), "source": UNCHARTED,
+            "release_date": opened, "source_key": f["source_key"].strip(), "source": UNCHARTED,
             "title": f["title"], "distributor": f["distributor"], "genres": None, "mpaa": None,
             "first_weekend": None, "last_weekend": None, "weekends": 0, "is_rerelease": reissue,
             "rerelease_reason": "title_keyword" if reissue else None, "parent_release_id": None,
@@ -457,19 +477,23 @@ def uncharted_releases(built: pl.DataFrame | None, releases: pl.DataFrame,
     for r in rows:
         r["title_id"] = "bb_yearly_" + ids[r["source_key"]].removeprefix("bb_")
     out = pl.DataFrame(rows, schema=release_schema) if rows else empty
-    return out, {"added": len(rows), "before_1982": early, "no_open_date": len(no_date),
+    return out, {"added": len(rows), "cited_open_date": cited, "before_1982": early, "no_open_date": len(no_date),
                  "no_open_date_examples": no_date[:EXAMPLES]}
 
 
-def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFrame) -> tuple[pl.DataFrame, dict]:
+def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFrame,
+          opens: dict[str, dict] | None = None) -> tuple[pl.DataFrame, dict]:
     """Fill ``final_gross`` and ``final_source`` from this step's figures where a release has no cited
     one. ``charted``: release_id, its highest charted total (``gross``) and its last weekend (``last``).
+    A film dated by ``uncharted_open_dates.csv`` (``opens``, by legacy id; read from there when None)
+    has that row's citation added to its ``final_source``.
     Returns the releases and what happened to each figure, for the match report."""
     counts = Counter()
     below: list[dict] = []
     over = 0  # what the figures add over the releases' highest charted totals
     if built is None or not built.height:
         return releases, {"read": 0}
+    opens = open_dates() if opens is None else opens
     by_key: dict[str, list[dict]] = {}
     cols = [c for c in ("release_id", "source_key", "title", "final_gross", "source") if c in releases.columns]
     for r in releases.select(cols).iter_rows(named=True):
@@ -491,6 +515,8 @@ def apply(releases: pl.DataFrame, built: pl.DataFrame | None, charted: pl.DataFr
             counts["uncharted"] += 1  # a film with no weekend chart: the yearly chart's total is all there is
             rid = rels[0]["release_id"]
             gross[rid], source[rid] = f["final_gross"], source_text(f)
+            if f["open_date"] is None and (cite := opens.get(legacy_key(f["source_key"]))):
+                source[rid] += f"; {open_citation(cite)}"
         elif g is None:
             counts["no_charted_total"] += 1
         elif f["captured"] < last + RUN_OVER and not (f["run_end"] and f["run_end"] <= f["captured"]):

@@ -290,6 +290,17 @@ def _weekly_row(row: Row) -> str | None:
     return _int_in(row, "page", 1, None)
 
 
+def _uncharted_open_row(row: Row) -> str | None:
+    raw = row["open_date"].strip()
+    try:
+        opened = date.fromisoformat(raw)
+    except ValueError:
+        return f"open_date must be an ISO date (YYYY-MM-DD), got {raw!r}"
+    if not date(1980, 1, 1) <= opened <= date(2017, 12, 31):
+        return f"open_date must be in 1980-2017 (the old site's yearly charts), got {raw}"
+    return None
+
+
 def _weekly_issues(rows: list[tuple[int, Row]]) -> list[tuple[int, str]]:
     """One #1 per issue of a paper, and issues a week apart give or take a day: Variety came out
     every Wednesday, so a gap of more than a week means a survey hasn't been read yet (a week whose
@@ -492,6 +503,21 @@ SCHEMAS: dict[str, Schema] = {
                 _check_source,
                 _check_source_url,
             ),
+        ),
+        Schema(
+            # The US opening day of a film on Box Office Mojo's old yearly charts that never
+            # reached a weekend chart, where the chart's Open column is blank (and the film's own
+            # page gives only a year or a month). One row per film, by its legacy id (source_key);
+            # finals.uncharted_releases dates the film's release by it, and the citation joins the
+            # release's final_source. Cite where the date is printed (a catalog entry, a review).
+            "uncharted_open_dates.csv",
+            ("source_key", "title", "open_date", "source", "source_url", "notes"),
+            ("source_key", "title", "open_date", "source", "source_url"),
+            {"source_key": "str", "title": "str", "open_date": "date", "source": "str", "source_url": "str",
+             "notes": "str"},
+            lambda r: (r["source_key"].strip().lower(),),
+            "source_key",
+            (_uncharted_open_row, _check_source, _check_source_url),
         ),
         Schema(
             # A first run the first_runs step reads off a film's Box Office Mojo title page

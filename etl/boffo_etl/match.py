@@ -774,7 +774,8 @@ def apply(releases: pl.DataFrame, snapshots: pl.DataFrame, build_dir: Path | Non
     # Then the final totals read from archived pages (the finals step), where no cited row gives one.
     charted = snapshots.group_by("release_id").agg(pl.col("total_gross").max().alias("gross"),
                                                    pl.col("weekend_end").max().alias("last"))
-    out_releases, archived = archived_finals.apply(out_releases, archived_finals.table(build_dir), charted)
+    out_releases, archived = archived_finals.apply(out_releases, archived_finals.table(build_dir), charted,
+                                                   archived_finals.open_dates(manual_dir))
     out_snapshots = snapshots.with_columns(
         pl.col("release_id").replace_strict({k: v.title_id for k, v in a.items()}, default=None,
                                             return_dtype=pl.String).alias("title_id"))
