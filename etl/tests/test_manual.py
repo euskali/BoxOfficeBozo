@@ -340,3 +340,22 @@ def test_weekly_number_ones_gap_is_a_warning(repo):
     assert errors(issues) == []
     assert [(i.severity, i.message) for i in issues] == [
         ("warning", "Variety: 14 days since the issue of 1950-01-04 (a week not read yet)")]
+
+
+def test_snapshot_corrections_rows(repo):
+    path = repo / "data" / "manual"
+    good = "bom:rl2625537537,2017-04-16,The Salesman,3402067,2402067,Box Office Mojo release page,https://example.org/s,"
+    write(repo, "snapshot_corrections.csv", good)
+    assert validate_manual_dir(path) == []
+    row = load_manual("snapshot_corrections.csv", path)[0]
+    assert (row["weekend_end"].isoformat(), row["total_gross_usd"]) == ("2017-04-16", 2402067)
+    for bad in ("rl2625537537,2017-04-16,The Salesman,3402067,2402067,Cite,https://example.org/s,",  # no prefix
+                "bom:rl2625537537,2017-4-16,The Salesman,3402067,2402067,Cite,https://example.org/s,",
+                "bom:rl2625537537,2017-04-16,The Salesman,3402067,2402067.5,Cite,https://example.org/s,",
+                "bom:rl2625537537,2017-04-16,The Salesman,2402067,2402067,Cite,https://example.org/s,",  # no change
+                "bom:rl2625537537,2017-04-16,The Salesman,3402067,2402067,Cite,,",  # needs a link
+                "bom:rl2625537537,2017-04-16,The Salesman,3402067,2402067,TODO,https://example.org/s,"):
+        write(repo, "snapshot_corrections.csv", bad)
+        assert errors(validate_manual_dir(path)), bad
+    write(repo, "snapshot_corrections.csv", good, good)
+    assert any("duplicate" in e.message for e in errors(validate_manual_dir(path)))

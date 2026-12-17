@@ -164,3 +164,35 @@ def test_a_film_on_no_weekend_chart_is_published_with_its_total(repo, monkeypatc
     assert (row["title"], row["year"], row["release_date"]) == ("Test Dance?", 1997, date(1997, 7, 11))
     snaps = pl.read_parquet(repo / "site/public/data/snapshots.parquet")
     assert snaps.filter(pl.col("release_id") == dance["release_id"]).height == 0
+
+
+def test_correct_snapshots_puts_the_cited_total_on_its_chart_row():
+    from datetime import date
+    snaps = pl.DataFrame({"weekend_end": [date(2017, 4, 2), date(2017, 4, 16), date(2017, 4, 16)],
+                          "release_id": ["bom:rl1", "bom:rl1", "bom:rl2"],
+                          "total_gross": [2348507, 3402067, 500]},
+                         schema={"weekend_end": pl.Date, "release_id": pl.String, "total_gross": pl.Int64})
+    fix = {"weekend_end": date(2017, 4, 16), "title": "The Salesman", "charted_total_usd": 3402067,
+           "total_gross_usd": 2402067}
+    out, report = build.correct_snapshots(snaps, [
+        {**fix, "release_id": "bom:rl1"},
+        {**fix, "release_id": "bom:rl2"},  # the chart prints another total: left as it is
+        {**fix, "release_id": "bom:rl3"},  # no such chart row
+    ])
+    assert out.columns == snaps.columns and out.schema == snaps.schema
+    assert out["total_gross"].to_list() == [2348507, 2402067, 500]
+    assert [a["release_id"] for a in report["applied"]] == ["bom:rl1"]
+    assert [(u["release_id"], u["problem"]) for u in report["unapplied"]] == [
+        ("bom:rl2", "the chart gives 500, not 3,402,067"),
+        ("bom:rl3", "no chart row for this release on this weekend")]
+    same, none = build.correct_snapshots(snaps, [])
+    assert same.equals(snaps) and none == {"rows": 0, "applied": [], "unapplied": []}
+
+
+def test_committed_snapshot_corrections_cite_a_page():
+    from conftest import REAL_REPO_ROOT
+    from boffo_etl.manual import load_manual
+    rows = load_manual("snapshot_corrections.csv", REAL_REPO_ROOT / "data" / "manual")
+    salesman = next(r for r in rows if r["release_id"] == "bom:rl2625537537")
+    assert salesman["charted_total_usd"] - salesman["total_gross_usd"] == 1_000_000
+    assert "boxofficemojo.com/release/rl2625537537" in salesman["source_url"]
