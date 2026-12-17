@@ -15,7 +15,7 @@ import polars as pl
 
 from . import cume, genres, match, paths, studios, trade_lists, weekly_ones
 from .fetch import FetchDisabledError
-from .manual import validate_manual_dir
+from .manual import load_manual, validate_manual_dir
 from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, first_runs, international,
                       stat695, theaters, tmdb, wikidata, worldwide)
 
@@ -100,6 +100,40 @@ def assemble_releases(releases: pl.DataFrame, snapshots: pl.DataFrame, links: pl
     return out.select(list(PUBLISHED_RELEASE_SCHEMA)).cast(PUBLISHED_RELEASE_SCHEMA).sort("first_weekend", "release_id")
 
 
+SNAPSHOT_CORRECTIONS_REPORT = "snapshot_corrections_report.json"
+
+
+def correct_snapshots(snapshots: pl.DataFrame, corrections: list[dict]) -> tuple[pl.DataFrame, dict]:
+    """Put each cited total (``data/manual/snapshot_corrections.csv``) on its chart row, found by
+    release_id and weekend_end, where the archived chart misprints the total gross. A row is applied
+    only while the chart still gives the total it corrects (charted_total_usd): a chart row that's
+    gone, or that now gives another figure, is left as it is and listed for ``make check``."""
+    have = {(rid, we): g for rid, we, g in snapshots.select("release_id", "weekend_end", "total_gross").iter_rows()}
+    fixes: dict[tuple, int] = {}
+    applied, unapplied = [], []
+    for c in corrections:
+        key = (c["release_id"], c["weekend_end"])
+        entry = {"release_id": c["release_id"], "weekend_end": str(c["weekend_end"]), "title": c["title"],
+                 "charted": c["charted_total_usd"], "corrected": c["total_gross_usd"]}
+        if key not in have:
+            unapplied.append({**entry, "problem": "no chart row for this release on this weekend"})
+        elif have[key] != c["charted_total_usd"]:
+            unapplied.append({**entry, "problem": f"the chart gives {have[key]:,}, not {c['charted_total_usd']:,}"})
+        else:
+            fixes[key] = c["total_gross_usd"]
+            applied.append(entry)
+    if fixes:
+        fix = pl.DataFrame({"release_id": [k[0] for k in fixes], "weekend_end": [k[1] for k in fixes],
+                            "_fixed": list(fixes.values())},
+                           schema={"release_id": pl.String, "weekend_end": pl.Date, "_fixed": pl.Int64})
+        cols = snapshots.columns
+        snapshots = (snapshots.join(fix, on=["release_id", "weekend_end"], how="left")
+                     .with_columns(pl.coalesce("_fixed", "total_gross").cast(snapshots.schema["total_gross"])
+                                   .alias("total_gross"))
+                     .select(cols))
+    return snapshots, {"rows": len(corrections), "applied": applied, "unapplied": unapplied}
+
+
 def _parts(table: str) -> list[pl.DataFrame]:
     files = [paths.data_build() / f"{src}_{table}.parquet" for src in SNAPSHOT_SOURCES]
     return [pl.read_parquet(p) for p in files if p.is_file()]
@@ -116,6 +150,14 @@ def publish_tables() -> list[dict]:
     # stat695data's missing theater counts, read from the archived charts (the theaters step), and
     # where each was read: snapshots.theaters_capture_url.
     snapshots = theaters.apply(snapshots, theaters.fills_table())
+    # Chart totals the archived charts misprint, corrected from cited figures (data/manual).
+    snapshots, fixed = correct_snapshots(snapshots, load_manual("snapshot_corrections.csv"))
+    paths.data_build().mkdir(parents=True, exist_ok=True)
+    (paths.data_build() / SNAPSHOT_CORRECTIONS_REPORT).write_text(json.dumps(fixed, indent=2) + "\n", encoding="utf-8")
+    if fixed["rows"]:
+        print(f"  snapshot corrections: {len(fixed['applied'])} of {fixed['rows']} cited chart totals applied"
+              + "".join(f"; not applied: {u['release_id']} {u['weekend_end']} ({u['problem']})"
+                        for u in fixed["unapplied"]))
     outputs: dict[str, pl.DataFrame] = {"snapshots": snapshots}
     if rels:
         links_path = paths.data_build() / "bom_weekend_links.parquet"

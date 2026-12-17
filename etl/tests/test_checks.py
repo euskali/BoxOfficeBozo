@@ -897,3 +897,18 @@ def test_first_runs_report_lists_the_figures_and_what_was_left_out(repo, capsys)
     assert ("1 first runs left out: the films opened before 1948, the first year with an average ticket price, "
             "so their admissions can't be counted, e.g. tt0000009 Test Newsreel (1946): $900,000") in out
     assert "1 title pages not read yet for pre-1982 first runs, first tt0000009 (time budget)" in out
+
+
+def test_snapshot_corrections_report(repo, capsys):
+    applied = {"release_id": "bom:rl1", "weekend_end": "2017-04-16", "title": "The Salesman",
+               "charted": 3402067, "corrected": 2402067}
+    write_build_json(repo, "snapshot_corrections_report.json", {"rows": 1, "applied": [applied], "unapplied": []})
+    code, out = run(capsys)
+    assert code == 0, out
+    assert "snapshot corrections: 1 of 1 cited chart totals applied: bom:rl1 2017-04-16 3,402,067 -> 2,402,067" in out
+    write_build_json(repo, "snapshot_corrections_report.json", {"rows": 1, "applied": [], "unapplied": [
+        {**applied, "problem": "the chart gives 500, not 3,402,067"}]})
+    code, out = run(capsys)
+    assert code == 1
+    assert ("the correction for bom:rl1 2017-04-16 'The Salesman' (snapshot_corrections.csv) isn't applied: "
+            "the chart gives 500, not 3,402,067") in out

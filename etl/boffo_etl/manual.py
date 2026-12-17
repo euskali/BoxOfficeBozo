@@ -114,6 +114,25 @@ def _pattern(col: str, rx: re.Pattern[str], optional: bool = True) -> Checker:
     return check
 
 
+RELEASE_ID_RE = re.compile(r"^(legacy|bom):\S+$")
+
+
+def _snapshot_correction_row(row: Row) -> str | None:
+    if not RELEASE_ID_RE.match(row["release_id"].strip()):
+        return f"release_id {row['release_id'].strip()!r} does not match {RELEASE_ID_RE.pattern}"
+    raw = row["weekend_end"].strip()
+    try:
+        date.fromisoformat(raw)
+    except ValueError:
+        return f"weekend_end must be an ISO date (YYYY-MM-DD), got {raw!r}"
+    err = _int_in(row, "charted_total_usd", 0, None) or _int_in(row, "total_gross_usd", 0, None)
+    if err:
+        return err
+    if int(row["charted_total_usd"]) == int(row["total_gross_usd"]):
+        return "total_gross_usd is the same as charted_total_usd: nothing to correct"
+    return None
+
+
 def _ticket_row(row: Row) -> str | None:
     return _int_in(row, "year", 1900, 2100) or _pos_float(row, "avg_price_usd")
 
@@ -503,6 +522,23 @@ SCHEMAS: dict[str, Schema] = {
                 _check_source,
                 _check_source_url,
             ),
+        ),
+        Schema(
+            # A weekend chart row whose total gross the archived chart misprints (The Salesman's
+            # $3,402,067 on Box Office Mojo's 2017W15 chart, a million over its run's $2,402,067).
+            # One row per chart row, by release_id and weekend_end, with the total as the chart
+            # gives it (charted_total_usd) and the cited figure (total_gross_usd). build.py puts the
+            # cited figure on the row only while the chart still gives charted_total_usd, and
+            # lists it for make check either way.
+            "snapshot_corrections.csv",
+            ("release_id", "weekend_end", "title", "charted_total_usd", "total_gross_usd", "source", "source_url",
+             "notes"),
+            ("release_id", "weekend_end", "title", "charted_total_usd", "total_gross_usd", "source", "source_url"),
+            {"release_id": "str", "weekend_end": "date", "title": "str", "charted_total_usd": "int",
+             "total_gross_usd": "int", "source": "str", "source_url": "str", "notes": "str"},
+            lambda r: (r["release_id"].strip(), r["weekend_end"].strip()),
+            "release_id, weekend_end",
+            (_snapshot_correction_row, _check_source, _check_source_url),
         ),
         Schema(
             # The US opening day of a film on Box Office Mojo's old yearly charts that never

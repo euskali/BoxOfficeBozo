@@ -1101,6 +1101,22 @@ def check_distributors_report() -> list[Issue]:
     return issues
 
 
+SNAPSHOT_CORRECTIONS_REPORT = "snapshot_corrections_report.json"
+
+
+def check_snapshot_corrections_report() -> list[Issue]:
+    """Cited chart totals (data/manual/snapshot_corrections.csv) that weren't put on their chart row."""
+    r = _report(SNAPSHOT_CORRECTIONS_REPORT)
+    if r is None or not r["rows"]:
+        return []
+    print(f"snapshot corrections: {len(r['applied'])} of {r['rows']} cited chart totals applied: "
+          + "; ".join(f"{a['release_id']} {a['weekend_end']} {a['charted']:,} -> {a['corrected']:,}"
+                      for a in r["applied"]))
+    return [Issue("error", SNAPSHOT_CORRECTIONS_REPORT, 0,
+                  f"the correction for {u['release_id']} {u['weekend_end']} {u['title']!r} "
+                  f"(snapshot_corrections.csv) isn't applied: {u['problem']}") for u in r["unapplied"]]
+
+
 THEATERS_REPORT = "theaters_report.json"
 
 
@@ -1611,6 +1627,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_blank_check_report,
     check_tmdb_report,
     check_distributors_report,
+    check_snapshot_corrections_report,
     check_theaters_report,
     check_daily_report,
     check_daily,
