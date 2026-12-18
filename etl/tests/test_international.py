@@ -312,3 +312,13 @@ def test_checks_flag_overseas_totals_that_go_down(setup, capsys):
     assert "1 release's archived Foreign tabs aren't readable" in issues[0].message
     assert "Test Broken (testbroken)" in issues[0].message
     assert "intl: 4 of 6 releases read" in capsys.readouterr().out
+
+
+def test_the_time_budget_can_be_set(monkeypatch):
+    monkeypatch.delenv(intl.MINUTES_FLAG, raising=False)
+    assert intl.own_minutes() == intl.OWN_MINUTES
+    monkeypatch.setenv(intl.MINUTES_FLAG, "240")
+    assert intl.own_minutes() == 240
+    for bad in ("", "0", "-5", "soon"):
+        monkeypatch.setenv(intl.MINUTES_FLAG, bad)
+        assert intl.own_minutes() == intl.OWN_MINUTES

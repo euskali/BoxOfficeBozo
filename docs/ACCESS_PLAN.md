@@ -53,7 +53,7 @@ The pages are `/auth/login` (the "members only" page) and `/auth/start` (sets th
 - The deploy step pins wrangler's version (4.170.0), so each deploy uses a known one without adding it to `npm ci`.
 - Until the `CLOUDFLARE_ACCOUNT_ID` repository variable exists, the step is skipped, so merging PR 1 changes nothing live.
 - The Cloudflare API token reaches only the deploy step. It sits in a `production` environment limited to `main`, and it has only the "Edit Cloudflare Workers" permission on this one account.
-- Deploys still happen only on push to `main`, the Monday schedule, and by hand; PR CI never deploys.
+- Deploys still happen only on push to `main`, the daily schedule (Monday until Dec 2026), and by hand; PR CI never deploys.
 - The `deploy` job and its Pages permissions are removed from `deploy.yml`.
 - `workers.dev` and preview URLs are turned off in `wrangler.toml`. They have to be turned off there: a change made only in the dashboard is undone by the next deploy. Cloudflare's per-deployment URLs can't be turned off, but they reach the same Worker, which checks the login before anything else.
 
