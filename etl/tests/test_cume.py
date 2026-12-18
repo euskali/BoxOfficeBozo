@@ -327,6 +327,16 @@ def test_ticket_prices_interpolate_gaps_and_carry_the_last_year_forward():
     assert cume.ticket_prices([], 2026).height == 0
 
 
+def test_ticket_prices_after_the_last_sourced_year_follow_cpi():
+    """1975 is the last sourced year, at $2.03 with CPI averaging 50 that year. 1976 averages 55
+    (two months, 50 and 60): $2.03 x 55 / 50 = $2.23. 1977 has no CPI, so it carries 1975 forward."""
+    c = cpi({**flat_cpi(D(1975, 1, 1), D(1975, 12, 1), 50.0), D(1976, 1, 1): 50.0, D(1976, 2, 1): 60.0})
+    t = cume.ticket_prices(tickets({1974: 1.89, 1975: 2.03}), 1977, c)
+    assert t.filter(pl.col("year") == 1976).row(0) == (1976, 2.23, "estimated from 1975 by CPI-U", True)
+    assert t.filter(pl.col("year") == 1977).row(0) == (1977, 2.03, "carried forward from 1975", True)
+    assert t.filter(pl.col("year") == 1975).row(0) == (1975, 2.03, "Test source", False)
+
+
 def test_the_real_ticket_price_csv_is_sourced_and_covers_1982_on(repo):
     from boffo_etl.manual import load_manual
     from conftest import REAL_REPO_ROOT

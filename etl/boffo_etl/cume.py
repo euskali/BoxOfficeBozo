@@ -99,9 +99,11 @@ AFTER = timedelta(weeks=1)  # after-chart money counts on the weekend after the 
 
 # --- ticket prices -----------------------------------------------------------------
 
-def ticket_prices(rows: list[dict], through_year: int) -> pl.DataFrame:
+def ticket_prices(rows: list[dict], through_year: int, cpi: pl.DataFrame | None = None) -> pl.DataFrame:
     """Sourced years from ``ticket_prices.csv``; years between two sourced ones interpolated
-    linearly, and years after the last one carried forward, both flagged ``is_interpolated``."""
+    linearly; years after the last one estimated from it by CPI-U (the year's average index over the
+    last sourced year's), or carried forward where there's no CPI for them. Every year that isn't
+    sourced is flagged ``is_interpolated``."""
     reported: dict[int, tuple[float, str]] = {}
     for r in rows:
         src = str(r["source"]) + (f" ({r['source_url']})" if r.get("source_url") else "")
@@ -109,18 +111,30 @@ def ticket_prices(rows: list[dict], through_year: int) -> pl.DataFrame:
     if not reported:
         return pl.DataFrame(schema=TICKET_SCHEMA)
     years = sorted(reported)
+    last, last_price = years[-1], reported[years[-1]][0]
+    yearly = _yearly_cpi(cpi)
     out = []
-    for y in range(years[0], max(years[-1], through_year) + 1):
+    for y in range(years[0], max(last, through_year) + 1):
         if y in reported:
             out.append((y, reported[y][0], reported[y][1], False))
-        elif y < years[-1]:
+        elif y < last:
             i = bisect.bisect(years, y)
             y0, y1 = years[i - 1], years[i]
             p0, p1 = reported[y0][0], reported[y1][0]
             out.append((y, p0 + (p1 - p0) * (y - y0) / (y1 - y0), f"interpolated between {y0} and {y1}", True))
+        elif last in yearly and y in yearly:
+            out.append((y, round(last_price * yearly[y] / yearly[last], 2), f"estimated from {last} by CPI-U", True))
         else:
-            out.append((y, reported[years[-1]][0], f"carried forward from {years[-1]}", True))
+            out.append((y, last_price, f"carried forward from {last}", True))
     return pl.DataFrame(out, schema=TICKET_SCHEMA, orient="row")
+
+
+def _yearly_cpi(cpi: pl.DataFrame | None) -> dict[int, float]:
+    """Each year's average CPI-U over the months it has (the current year: so far)."""
+    if cpi is None or cpi.height == 0:
+        return {}
+    by_year = cpi.group_by(pl.col("month").dt.year().alias("year")).agg(pl.col("cpi").mean())
+    return {int(y): float(c) for y, c in by_year.iter_rows() if c is not None}
 
 
 # --- deltas ------------------------------------------------------------------------
@@ -404,7 +418,7 @@ def build(snapshots: pl.DataFrame, releases: pl.DataFrame, titles: pl.DataFrame,
           ticket_rows: list[dict], estimates: list[dict] | None = None) -> Built:
     d = deltas(snapshots, titles, late_runs(snapshots, releases), final_totals(releases))
     through = max([y.year for y in d.table["priced_on"].to_list()] + [cpi["month"].max().year if cpi.height else 0])
-    tickets = ticket_prices(ticket_rows, through)
+    tickets = ticket_prices(ticket_rows, through, cpi)
     p = price(d.table, cpi, tickets)
     p.table, applied = apply_estimates(p.table, estimates or [], cpi, tickets)
     cume = title_cume(p.table)
@@ -436,6 +450,7 @@ def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, rel
     reported = tickets.filter(~pl.col("is_interpolated"))["year"].to_list()
     carried_years = tickets.filter(pl.col("source").str.starts_with("carried forward"))["year"].to_list()
     interpolated = tickets.filter(pl.col("source").str.starts_with("interpolated"))["year"].to_list()
+    by_cpi = tickets.filter(pl.col("source").str.starts_with("estimated from"))["year"].to_list()
     base = titles.filter(pl.col("pre1982_baseline_gross").is_not_null())
     return {
         "cpi_base": cpi_source.BASE,
@@ -455,6 +470,7 @@ def _report(d: Deltas, p: Priced, tickets: pl.DataFrame, cume: pl.DataFrame, rel
         "ticket_years_reported": len(reported),
         "ticket_years_interpolated": interpolated,
         "ticket_years_carried_forward": carried_years,
+        "ticket_years_estimated_by_cpi": by_cpi,
         "gross_share_at_estimated_price": round(share(pl.col("price_estimated")), 4),
         "titles_without_admissions": len(no_adm),
         "titles_without_admissions_examples": no_adm[:LISTED],

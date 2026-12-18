@@ -900,7 +900,8 @@ def check_ticket_prices() -> list[Issue]:
         """SELECT min(year), max(year), count(*), count(DISTINCT year),
                   count(*) FILTER (avg_price IS NULL OR avg_price <= 0 OR is_interpolated IS NULL),
                   count(*) FILTER (is_interpolated <> (source LIKE 'interpolated between %'
-                                                       OR source LIKE 'carried forward from %'))
+                                                       OR source LIKE 'carried forward from %'
+                                                       OR source LIKE 'estimated from % by CPI-U'))
            FROM t""").fetchone()
     con.close()
     if n == 0:
@@ -924,7 +925,7 @@ def check_cume_report() -> list[Issue]:
     print(f"title_cume: {r['titles']} titles, {r['rows']} rows; CPI dollars in {r['cpi_base']} dollars through "
           f"{(r['latest_cpi_month'] or '')[:7]}; ticket prices {years[0]}-{years[1]} "
           f"({r['ticket_years_reported']} sourced years; {r['gross_share_at_estimated_price']:.1%} of gross priced at "
-          f"an interpolated or carried-forward price); {r['late_runs']} late runs and {r['carry_ins']} carry-ins "
+          f"an interpolated or estimated price); {r['late_runs']} late runs and {r['carry_ins']} carry-ins "
           f"(${r['covered']:,} already counted by the title's other releases, ${r['excess']:,} of earlier money "
           f"added); {r['baselines']} baselines ({r['baselines_rental']} rentals); "
           f"{r['negative_deltas']} weekly totals go down")
@@ -938,6 +939,10 @@ def check_cume_report() -> list[Issue]:
         y = r["ticket_years_carried_forward"]
         issues.append(Issue("warning", name, 0, f"ticket prices for {y[0]}-{y[-1]} are carried forward from the last "
                             "sourced year, so admissions for those years run high if prices rose"))
+    if r.get("ticket_years_estimated_by_cpi"):
+        y = r["ticket_years_estimated_by_cpi"]
+        issues.append(Issue("warning", name, 0, f"ticket prices for {y[0]}-{y[-1]} are estimated from the last "
+                            "sourced year by CPI-U (no published average yet)"))
     if r["ticket_years_interpolated"]:
         y = r["ticket_years_interpolated"]
         issues.append(Issue("warning", name, 0, f"{len(y)} years' ticket prices are interpolated between sourced "
