@@ -110,6 +110,48 @@ def test_numbers_must_agree_for_a_fuzzy_match():
     assert bc.match_rows([row], films, None)[0]["match_method"] == "unmatched"
 
 
+def wiki_row(title: str, year: int) -> dict:
+    return {"wiki_title": title, "year": year, "rating": "R", "runtime_minutes": 100}
+
+
+def test_a_film_that_opened_here_years_later_matches_by_its_first_release():
+    films = pl.DataFrame(
+        [{"qid": "Q10", "label": "Test Old Boy", "aliases": [],
+          "dates": [{"date": date(2005, 3, 25), "year": 2005, "precision": 11, "place": "Q30"},
+                    {"date": date(2003, 11, 21), "year": 2003, "precision": 11, "place": "Q884"}]},
+         {"qid": "Q11", "label": "Test Puppet", "aliases": [],
+          "dates": [{"date": date(2019, 12, 19), "year": 2019, "precision": 11, "place": "Q38"}]}],
+        schema={"qid": pl.String, "label": pl.String, "aliases": pl.List(pl.String),
+                "dates": pl.List(pl.Struct({"date": pl.Date, "year": pl.Int32, "precision": pl.Int8, "place": pl.String}))})
+    ts = titles(("t_oldboy", "Q10", "Test Old Boy", 2005), ("t_remake", None, "Test Old Boy", 2013),
+                ("t_puppet", "Q11", "Test Puppet", 2020))
+    out = bc.match_rows([wiki_row("Test Old Boy", 2003), wiki_row("Test Puppet", 2022)], ts, films)
+    assert [(r["title_id"], r["match_method"]) for r in out] == [("t_oldboy", "title_year"), (None, "unmatched")]
+    # without Wikidata's dates, two years apart is too far
+    assert bc.match_rows([wiki_row("Test Old Boy", 2003)], ts, None)[0]["match_method"] == "unmatched"
+
+
+def test_a_year_tag_and_a_trailing_1_are_dropped():
+    ts = titles(("t_star", None, "A Test Star", 2018), ("t_star_old", None, "A Test Star", 1976),
+                ("t_hotel", None, "Test Hotel", 2012), ("t_hotel2", None, "Test Hotel 2", 2015))
+    out = bc.match_rows([wiki_row("A Test Star (2018)", 2018), wiki_row("A Test Star (1976)", 1976),
+                         wiki_row("Test Hotel 1", 2012)], ts, None)
+    assert [r["title_id"] for r in out] == ["t_star", "t_star_old", "t_hotel"]
+
+
+def test_a_title_after_one_films_colon_matches():
+    ts = titles(("t_moon", None, "The Test Saga: New Test Moon", 2009),
+                ("t_dawn", None, "The Test Saga: Test Dawn Part 1", 2011),
+                ("t_a", None, "Test A: The Return", 2003), ("t_b", None, "Test B: The Return", 2003))
+    out = bc.match_rows([wiki_row("New Test Moon", 2009), wiki_row("Test Dawn — Part 1", 2011),
+                         wiki_row("The Return", 2003), wiki_row("New Test Moon", 2015)], ts, None)
+    assert [(r["title_id"], r["match_method"]) for r in out] == [
+        ("t_moon", "subtitle"), ("t_dawn", "subtitle"),
+        (None, "unmatched"),  # two films' subtitles: no telling which
+        (None, "unmatched"),  # years apart
+    ]
+
+
 class FakeWiki:
     def __init__(self):
         self.calls = 0
