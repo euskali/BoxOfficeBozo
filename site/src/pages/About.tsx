@@ -114,7 +114,7 @@ A: NOMINAL $     Gross in the dollars of the day.
                  (or the chosen date's).
    EST. TICKETS  Each weekend's gross divided by that
                  year's average ticket price. Years with
-                 no published price are interpolated.
+                 no published price are estimated.
 
 Q: Why do CPI dollars and tickets rank films
    differently?
@@ -207,8 +207,8 @@ A: * Films released before 1982 without a baseline
      own.
    * Years with no published average ticket price are
      interpolated, and years after the latest
-     published one reuse its price, so recent ticket
-     counts run high if prices rose.
+     published one (2022) take its price grown with
+     CPI-U, so recent ticket counts are estimates.
    * The latest weekends use the latest CPI month BLS
      has published, until the next one is out. A
      month BLS never published is filled in between

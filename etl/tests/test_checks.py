@@ -674,7 +674,7 @@ def test_clean_m5_tables_pass(repo, capsys):
     assert code == 0, out
     assert "cpi: BLS CUUR0000SA0 (1982-84=100) 1913-01-01 to 1990-02-01" in out
     assert "title_cume: 2 titles, 4 rows" in out
-    assert "carried forward" in out  # 1990 uses 1989's price
+    assert "ticket prices for 1990-1990 are estimated from the last sourced year by CPI-U" in out  # 1989 x CPI
 
 
 def test_m5_table_errors(repo, capsys):
@@ -713,7 +713,8 @@ def test_m6_admissions_estimates_are_listed_and_failures_are_errors(repo, capsys
 
 
 def test_m5_report_warnings(repo, capsys):
-    write_m5(repo, report={"ticket_years_interpolated": [2020, 2021], "deltas_after_latest_cpi": 2,
+    write_m5(repo, report={"ticket_years_interpolated": [2020, 2021], "ticket_years_carried_forward": [1990],
+                           "deltas_after_latest_cpi": 2,
                            "gross_after_latest_cpi": 1500, "titles_without_admissions": 1,
                            "titles_without_admissions_examples": ["tt0031381"], "releases_without_totals": 1,
                            "releases_without_totals_examples": [{"release_id": "legacy:venom", "title": "Venom"}],
