@@ -21,9 +21,13 @@ cached, older ones are deleted.
 
 Each row is matched to a title in ``titles.parquet`` by its title and year: the same normalized
 title (``match.norm``) as the title's own, its Wikidata label or an alias, released within a
-year; else a near-identical title (rapidfuzz ratio of at least ``FUZZY_MIN``, same numbers in
-it). A note in brackets under the title ("Mad Max 2 (The Road Warrior)") is tried as a title
-too. TV episodes and shorts (a TV rating, or under ``SHORT_MINUTES``) are never matched: they
+year of the title's chart year or of its first Wikidata publication date (the wiki gives a
+film's own year, and a foreign film often opened here a year or more later: Oldboy, 2003 and
+2005). The wiki's title is tried as printed, without a "(2018)" tag, and without a trailing
+" 1" ("Hotel Transylvania 1"); a note in brackets under it ("Mad Max 2 (The Road Warrior)") is
+tried as a title too. Else the wiki's title is the part after a colon of exactly one title's
+name ("New Moon", The Twilight Saga: New Moon), or a near-identical title (rapidfuzz ratio of
+at least ``FUZZY_MIN``, same numbers in it). TV episodes and shorts (a TV rating, or under ``SHORT_MINUTES``) are never matched: they
 had no box office.
 
 Writes ``site/public/data/blank_check.parquet`` and ``data/build/blank_check_report.json``.
@@ -71,8 +75,10 @@ SCHEMA = {
     "match_method": pl.String,
 }
 METHODS = {
-    "title_year": "same title as the film (its chart title, Wikidata label or an alias), within a year",
+    "title_year": "same title as the film (its chart title, Wikidata label or an alias), within a year "
+                  "of its chart year or first release",
     "note_title": "the bracketed note under the wiki's title is the film's title, within a year",
+    "subtitle": "the wiki's title is what follows the colon in one film's title (New Moon), within a year",
     "fuzzy": f"near-identical title (ratio >= {FUZZY_MIN}), same numbers, within a year",
     "tv": "a TV episode or TV movie (TV rating): not matched",
     "short": f"a short (under {SHORT_MINUTES} minutes): not matched",
@@ -271,35 +277,94 @@ def parse_list(html: str) -> list[dict]:
 @dataclass(frozen=True)
 class Candidate:
     title_id: str
-    year: int | None
+    years: tuple[int, ...]  # its chart year, and its first Wikidata publication year
     name: str  # normalized
+
+
+def _first_years(films: pl.DataFrame | None) -> dict[str, int]:
+    """qid -> the year of its earliest Wikidata publication date."""
+    if films is None or "dates" not in films.columns:
+        return {}
+    out = {}
+    for r in films.select("qid", "dates").to_dicts():
+        years = [d["year"] for d in r["dates"] or [] if d and d.get("year") is not None]
+        if years:
+            out[r["qid"]] = min(years)
+    return out
+
+
+def _named(titles: pl.DataFrame, films: pl.DataFrame | None) -> list[tuple[str, tuple[int, ...], list[str]]]:
+    """(title_id, years, names) for each title: its own title, then its Wikidata label and aliases."""
+    labels: dict[str, list[str]] = {}
+    if films is not None and films.height:
+        for r in films.select("qid", "label", "aliases").to_dicts():
+            labels[r["qid"]] = [r["label"], *(r["aliases"] or [])]
+    first = _first_years(films)
+    out = []
+    for r in titles.select("title_id", "wikidata_qid", "title", "year").to_dicts():
+        qid = r["wikidata_qid"] or ""
+        years = tuple(sorted({y for y in (r["year"], first.get(qid)) if y is not None}))
+        out.append((r["title_id"], years, [n for n in [r["title"], *labels.get(qid, [])] if n]))
+    return out
 
 
 def candidates(titles: pl.DataFrame, films: pl.DataFrame | None) -> dict[str, list[Candidate]]:
     """Normalized name -> titles called that: each title's own title, and its Wikidata label and aliases."""
     names: dict[str, list[Candidate]] = {}
-    labels: dict[str, list[str]] = {}
-    if films is not None and films.height:
-        for r in films.select("qid", "label", "aliases").to_dicts():
-            labels[r["qid"]] = [r["label"], *(r["aliases"] or [])]
-    for r in titles.select("title_id", "wikidata_qid", "title", "year").to_dicts():
+    for title_id, years, raw in _named(titles, films):
         seen = set()
-        for name in [r["title"], *labels.get(r["wikidata_qid"] or "", [])]:
-            n = match.base_title(name)[0] if name else ""
+        for name in raw:
+            n = match.base_title(name)[0]
             if n and n not in seen:
                 seen.add(n)
-                names.setdefault(n, []).append(Candidate(r["title_id"], r["year"], n))
+                names.setdefault(n, []).append(Candidate(title_id, years, n))
     return names
 
 
+def subtitles(titles: pl.DataFrame, films: pl.DataFrame | None) -> dict[str, list[Candidate]]:
+    """What follows the colon in a name ("new moon" for "The Twilight Saga: New Moon") -> its titles."""
+    out: dict[str, list[Candidate]] = {}
+    for title_id, years, raw in _named(titles, films):
+        seen = set()
+        for name in raw:
+            if ":" not in name:
+                continue
+            n = match.base_title(name.split(":", 1)[1])[0]
+            if n and n not in seen:
+                seen.add(n)
+                out.setdefault(n, []).append(Candidate(title_id, years, n))
+    return out
+
+
+def _distance(c: Candidate, year: int) -> int | None:
+    return min((abs(y - year) for y in c.years), default=None)
+
+
+def _near(found: list[Candidate], year: int | None) -> list[Candidate]:
+    if year is None:
+        return []
+    return [c for c in found if (d := _distance(c, year)) is not None and d <= 1]
+
+
 def _pick(found: list[Candidate], year: int | None) -> Candidate | None:
-    near = [c for c in found if year is not None and c.year is not None and abs(c.year - year) <= 1]
+    near = _near(found, year)
     if not near:
         return None
-    return min(near, key=lambda c: (abs(c.year - year), c.title_id))
+    return min(near, key=lambda c: (_distance(c, year), c.title_id))
 
 
-def match_row(row: dict, names: dict[str, list[Candidate]], keys: list[str]) -> tuple[str | None, str]:
+def _variants(title: str | None) -> list[str]:
+    """The wiki's title as printed, without a "(2018)" tag, and without a trailing " 1"."""
+    out = []
+    for n in (match.norm(title), match.base_title(title)[0] if title else ""):
+        for v in (n, re.sub(r" 1$", "", n)):
+            if v and v not in out:
+                out.append(v)
+    return out
+
+
+def match_row(row: dict, names: dict[str, list[Candidate]], keys: list[str],
+              subs: dict[str, list[Candidate]] | None = None) -> tuple[str | None, str]:
     rating = (row.get("rating") or "").upper()
     if rating.startswith("TV"):
         return None, "tv"
@@ -307,9 +372,14 @@ def match_row(row: dict, names: dict[str, list[Candidate]], keys: list[str]) -> 
         return None, "short"
     year = row.get("year")
     for field, method in (("wiki_title", "title_year"), ("note", "note_title")):
-        n = match.norm(row.get(field))
-        if n and (c := _pick(names.get(n, []), year)):
-            return c.title_id, method
+        for n in _variants(row.get(field)):
+            if c := _pick(names.get(n, []), year):
+                return c.title_id, method
+    if subs:
+        for n in _variants(row.get("wiki_title")):
+            near = {c.title_id for c in _near(subs.get(n, []), year)}
+            if len(near) == 1:
+                return near.pop(), "subtitle"
     n = match.norm(row.get("wiki_title"))
     if n and year is not None:
         best: tuple[float, Candidate] | None = None
@@ -328,9 +398,10 @@ def match_row(row: dict, names: dict[str, list[Candidate]], keys: list[str]) -> 
 def match_rows(rows: list[dict], titles: pl.DataFrame, films: pl.DataFrame | None) -> list[dict]:
     names = candidates(titles, films)
     keys = sorted(names)
+    subs = subtitles(titles, films)
     out = []
     for r in rows:
-        title_id, method = match_row(r, names, keys)
+        title_id, method = match_row(r, names, keys, subs)
         out.append({**r, "title_id": title_id, "match_method": method})
     return out
 
@@ -351,9 +422,16 @@ def _report(rows: list[dict], used: Cached, revid, stale: str | None, today: dat
         "films_matched": len({r["title_id"] for r in rows if r["title_id"]}),
         "match_methods": dict(methods),
         "unmatched_since_1982": len(unmatched),
-        "unmatched_since_1982_examples": [f"{r['wiki_title']} ({r['year']}), {r['episode']}" for r in unmatched[:50]],
+        "unmatched_since_1982_examples": [f"{r['wiki_title']} ({r['year']}), {r['episode']}" for r in unmatched],
         "pruned_cache_entries": pruned,
     }
+
+
+def _read_films(path: Path) -> pl.DataFrame | None:
+    if not path.is_file():
+        return None
+    cols = [c for c in ("qid", "label", "aliases", "dates") if c in pl.read_parquet_schema(path)]
+    return pl.read_parquet(path, columns=cols)
 
 
 def run(fetcher: Fetcher | None = None, today: date | None = None) -> list[Path]:
@@ -367,7 +445,7 @@ def run(fetcher: Fetcher | None = None, today: date | None = None) -> list[Path]
     rows = parse_list(doc["text"])
     titles = pl.read_parquet(site_dir / "titles.parquet")
     films_path = build_dir / "wikidata_films.parquet"
-    films = pl.read_parquet(films_path, columns=["qid", "label", "aliases"]) if films_path.is_file() else None
+    films = _read_films(films_path)
     matched = match_rows(rows, titles, films)
     pruned = prune(used) if stale is None else 0
     out = site_dir / "blank_check.parquet"
@@ -379,4 +457,6 @@ def run(fetcher: Fetcher | None = None, today: date | None = None) -> list[Path]
           f"{', stale: ' + stale if stale else ''}, revision {report['revid']}): {report['feeds']}; "
           f"{report['films_matched']} films matched; methods {report['match_methods']}; "
           f"{report['unmatched_since_1982']} from 1982 on unmatched")
+    for line in report["unmatched_since_1982_examples"]:
+        print(f"  blank_check unmatched: {line}")
     return [out]
