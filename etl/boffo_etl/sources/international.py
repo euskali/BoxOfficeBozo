@@ -27,8 +27,10 @@ breakdown at once (``...movies/?id=s*`` and ``...movies/?country=00&id=s*``, fil
 capture of each page is read (the next one if it isn't readable), and only captures from after the
 release's first weekend. Old captures don't change, so each CDX answer and page is fetched once; a
 page is cached reduced to what's read (bump ``PARSE_VERSION`` when the parsers change).
-Releases are read biggest first under this step's own time budget (``OWN_MINUTES``); what's left waits
-for the next build. Like the weekend step's release pages, it's a backfill, a batch a build, so
+Releases are read biggest first under this step's own time budget (``OWN_MINUTES``, or
+``BOFFO_INTL_MINUTES`` where set: ``deploy.yml``'s daily scheduled run gives it most of the job, since
+at about 13 s a request a 45-minute budget reads only about 115 releases); what's left waits for the
+next build. Like the weekend step's release pages, it's a backfill, a batch a build, so
 ``fetch_status`` doesn't ask for another pass for it: the site is complete without it. Box Office
 Mojo itself is never fetched.
 
@@ -46,6 +48,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
 import time
 from collections import Counter, defaultdict
@@ -77,6 +80,7 @@ MIN_GROSS = 1_000_000  # the releases read: a total of this much or more on our 
 PARSE_VERSION = 1  # bump when the parsers change, so cached captures are read again
 CAPTURES_TRIED = 2  # captures read for one page, newest first, until one is readable
 OWN_MINUTES = 45  # this step's own time budget a build (the first full read is a few thousand requests)
+MINUTES_FLAG = "BOFFO_INTL_MINUTES"  # overrides OWN_MINUTES (the scheduled builds give it more)
 LOG_EVERY = 250
 EXAMPLES = 20
 
@@ -504,12 +508,22 @@ def read_release(reader: Reader, t: Target) -> None:
 
 # --- the step --------------------------------------------------------------------------------------
 
+def own_minutes() -> float:
+    """This step's time budget: BOFFO_INTL_MINUTES if it's a number above 0, else OWN_MINUTES. The
+    build's own deadline (BOFFO_BUILD_MINUTES) still bounds it."""
+    try:
+        minutes = float(os.environ.get(MINUTES_FLAG, ""))
+    except ValueError:
+        return OWN_MINUTES
+    return minutes if minutes > 0 else OWN_MINUTES
+
+
 def run(fetcher: Fetcher | None = None, deadline: float | None = None, log=print) -> list[Path]:
     """Build step, after the releases, snapshots and worldwide tables are published: read each
     release's overseas markets and weekends (fetching what's missing), write the tables and reports."""
     fetcher = fetcher or default_fetcher
     started = time.monotonic()
-    own = started + OWN_MINUTES * 60
+    own = started + own_minutes() * 60
     deadline = own if deadline is None else min(own, deadline)
     site = paths.site_data()
     if not (site / "releases.parquet").is_file() or not (site / "snapshots.parquet").is_file():
