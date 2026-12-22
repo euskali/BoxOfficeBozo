@@ -10,7 +10,9 @@ from boffo_etl import archives, build, paths
 from boffo_etl.fetch import FetchError, default_fetcher
 from boffo_etl.sources import bom_weekend, daily, distributors, finals, stat695, theaters, wikidata
 
-for n, f in (("stat695", stat695.run), ("bom_weekend", bom_weekend.run), ("wikidata", wikidata.run),
+for d in (paths.data_build(), paths.site_data()):
+    d.mkdir(parents=True, exist_ok=True)
+for n, f in (("stat695", stat695.run), ("bom_weekend", lambda: bom_weekend.run(today=date(2026, 12, 21))), ("wikidata", wikidata.run),
              ("distributors", distributors.run), ("finals", finals.run)):
     try:
         f()
