@@ -425,6 +425,8 @@ SCHEMAS: dict[str, Schema] = {
             # The trade papers' weekly #1 before the weekend charts (Variety's National Boxoffice
             # Survey from 1946), one row per issue: the film the survey's headline puts first,
             # its title and company as the survey's text prints them, the issue and its page.
+            # A week whose own issue has no survey, but whose #1 a later issue's survey names ("champ
+            # last week"), cites that later issue and its page, with no headline, and notes that say so.
             # A week whose survey named no #1 has a row with no title, and notes that say so; a week
             # not read yet has no row, and the gap is flagged as a warning. Phase 3:
             # boffo_etl/weekly_ones.py publishes them for the site.

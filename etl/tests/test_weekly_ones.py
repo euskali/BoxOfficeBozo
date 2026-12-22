@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import polars as pl
 
@@ -65,3 +65,8 @@ def test_committed_weeks_are_wednesdays_one_row_each():
         else:
             assert r["source_url"].startswith("https://lantern.mediahist.org/catalog/variety")
     assert all(r["title"] or r["notes"] for r in rows)
+    for r in rows:  # a week known from a later issue's survey cites that issue, and the notes say so
+        day, month, year = r["source"].split(", ")[1].split()
+        cited = datetime.strptime(f"{day} {month[:3]} {year}", "%d %b %Y").date()
+        assert cited == r["issue_date"] or (0 < (cited - r["issue_date"]).days <= 21
+                                            and r["notes"] and "cited here" in r["notes"])

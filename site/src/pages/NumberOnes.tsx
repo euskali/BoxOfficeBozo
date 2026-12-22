@@ -120,7 +120,8 @@ export default function NumberOnes() {
           Before the weekend charts, Variety ran a National Boxoffice Survey every week: its correspondents in key
           cities across the country sent in the week&rsquo;s grosses, and the paper said which film was out in front. We read
           each week&rsquo;s #1 off a scan of the issue, as printed. The survey ranked films by their takings in those
-          cities only, so it is a guide, not a national total.
+          cities only, so it is a guide, not a national total. Some issues ran no survey: where a later one says who led
+          that week, we go by that, with a note.
         </p>
       </PageHead>
 
