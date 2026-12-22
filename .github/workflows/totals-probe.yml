@@ -10,6 +10,9 @@ env:
   UV_LOCKED: "1"
 jobs:
   probe:
+    strategy:
+      matrix:
+        part: [charts, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -22,6 +25,6 @@ jobs:
           path: data/raw
           key: raw-v1-probe-${{ github.run_id }}
           restore-keys: raw-v1-
-      - run: uv --directory etl run python ../scripts/totals_probe.py
+      - run: uv --directory etl run python ../scripts/totals_probe.py ${{ matrix.part }}
         env:
           PYTHONUNBUFFERED: "1"

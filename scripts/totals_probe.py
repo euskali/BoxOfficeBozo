@@ -1,5 +1,6 @@
 """Temporary: list suspect running totals beside the archived pages already in the raw cache. Offline."""
 import json
+import sys
 import time
 from collections import defaultdict
 from datetime import date, timedelta
@@ -49,77 +50,79 @@ for rid, rs in by.items():
             for r in rs[max(0, i - 2):i + 2]:
                 want[r["weekend_end"]].add(rid)
 
-# The old charts again, as archived.
-charts = pl.read_parquet(bd / theaters.CHARTS)
-stat = pl.read_parquet(bd / "stat695_snapshots.parquet")
-srel = pl.read_parquet(bd / "stat695_releases.parquet")
-rd = theaters.Reader(default_fetcher, time.monotonic() + 9999)
-for wk in theaters.weekends_to_read(stat, srel, charts):
-    ids = want.get(wk.weekend_end)
-    if not ids:
-        continue
-    seen = 0
-    for form in theaters.FORMS:
-        for y, w in wk.labels:
+if sys.argv[1] == "charts":
+    # The old charts again, as archived.
+    charts = pl.read_parquet(bd / theaters.CHARTS)
+    stat = pl.read_parquet(bd / "stat695_snapshots.parquet")
+    srel = pl.read_parquet(bd / "stat695_releases.parquet")
+    rd = theaters.Reader(default_fetcher, time.monotonic() + 9999)
+    for wk in theaters.weekends_to_read(stat, srel, charts):
+        ids = want.get(wk.weekend_end)
+        if not ids:
+            continue
+        seen = 0
+        for form in theaters.FORMS:
+            for y, w in wk.labels:
+                try:
+                    cands = theaters.candidates(rd.captures(form, y, w), wk.weekend_end)
+                except FetchError:
+                    continue
+                for c in cands[:2]:
+                    try:
+                        page = rd.page(c)
+                    except (FetchError, theaters.NotAChart):
+                        continue
+                    if page.end is None or theaters.sunday_of(page.end) != theaters.sunday_of(wk.weekend_end):
+                        continue
+                    m = theaters.match_rows(wk.rows, page.rows)
+                    for rid in sorted(ids & set(m)):
+                        s = next(r for r in wk.rows if r["release_id"] == rid)
+                        row = m[rid][0]
+                        seen += 1
+                        print("PROBE OLDCHART", rid, wk.weekend_end, "stat", s["weekend_gross"], s["total_gross"], "chart",
+                              row.weekend_gross, row.total_gross, "SAME" if row.total_gross == s["total_gross"] else "DIFF",
+                              archives.wayback_view_url(c))
+        if not seen:
+            print("PROBE OLDCHART none", wk.weekend_end, sorted(ids))
+
+if sys.argv[1] == "pages":
+    # Release pages (2017 on), every cached capture.
+    dr = daily.Reader(default_fetcher, time.monotonic() + 9999, date.today())
+    for rid in sorted(drops | {b["release_id"] for b in below}):
+        r = rels[rid]
+        rl = r["bom_release_id"] or ""
+        if not rl.startswith("rl"):
+            continue
+        rs = by[rid]
+        t = daily.Target(rid, r["title"], rl, "release_page", rs[0]["weekend_end"], rs[-1]["weekend_end"], 0)
+        try:
+            caps = dr.release_captures(t)
+        except FetchError as exc:
+            print("PROBE PAGE", rid, "no cdx", type(exc).__name__)
+            continue
+        n = 0
+        for c in sorted({c.ts14: c for c in caps}.values(), key=lambda c: c.timestamp, reverse=True)[:4]:
             try:
-                cands = theaters.candidates(rd.captures(form, y, w), wk.weekend_end)
+                html = dr.page(c)
+                rows = {x.day: x for x in daily.clean(daily.parse_release_daily(html))}
             except FetchError:
                 continue
-            for c in cands:
-                try:
-                    page = rd.page(c)
-                except (FetchError, theaters.NotAChart):
-                    continue
-                if page.end is None or theaters.sunday_of(page.end) != theaters.sunday_of(wk.weekend_end):
-                    continue
-                m = theaters.match_rows(wk.rows, page.rows)
-                for rid in sorted(ids & set(m)):
-                    s = next(r for r in wk.rows if r["release_id"] == rid)
-                    row = m[rid][0]
-                    seen += 1
-                    print("PROBE OLDCHART", rid, wk.weekend_end, "stat", s["weekend_gross"], s["total_gross"], "chart",
-                          row.weekend_gross, row.total_gross, "SAME" if row.total_gross == s["total_gross"] else "DIFF",
-                          archives.wayback_view_url(c))
-    if not seen:
-        print("PROBE OLDCHART none", wk.weekend_end, sorted(ids))
-
-# Release pages (2017 on), every cached capture.
-dr = daily.Reader(default_fetcher, time.monotonic() + 9999, date.today())
-for rid in sorted(drops | {b["release_id"] for b in below}):
-    r = rels[rid]
-    rl = r["bom_release_id"] or ""
-    if not rl.startswith("rl"):
-        continue
-    rs = by[rid]
-    t = daily.Target(rid, r["title"], rl, "release_page", rs[0]["weekend_end"], rs[-1]["weekend_end"], 0)
-    try:
-        caps = dr.release_captures(t)
-    except FetchError as exc:
-        print("PROBE PAGE", rid, "no cdx", type(exc).__name__)
-        continue
-    n = 0
-    for c in sorted({c.ts14: c for c in caps}.values(), key=lambda c: c.timestamp, reverse=True):
-        try:
-            html = dr.page(c)
-            rows = {x.day: x for x in daily.clean(daily.parse_release_daily(html))}
-        except FetchError:
-            continue
-        except daily.NotAChart as exc:
-            print("PROBE PAGE", rid, c.ts14, exc)
-            rows = {}
-        n += 1
-        print("PROBE PAGE", rid, r["title"], archives.wayback_view_url(c), len(rows), "days")
-        for i, s in enumerate(rs):
-            d = rows.get(s["weekend_end"])
-            prev = rs[i - 1]["total_gross"] if i else None
-            if d and (d.to_date != s["total_gross"] or (prev and s["total_gross"] < prev)):
-                print("PROBE   day", rid, s["weekend_end"], "chart", s["weekend_gross"], s["total_gross"], "est" if s["is_estimate"] else "act",
-                      "page", d.gross, d.to_date, s["capture_url"])
-        for s in rs:  # around each drop, the page's days
-            i = rs.index(s)
-            if i and s["total_gross"] < rs[i - 1]["total_gross"]:
-                lo, hi = s["weekend_end"] - timedelta(days=8), s["weekend_end"] + timedelta(days=7)
-                print("PROBE   run", rid, s["weekend_end"], " ".join(f"{d:%m-%d}:{x.gross}/{x.to_date}" for d, x in sorted(rows.items()) if lo <= d <= hi))
-    if not n:
-        print("PROBE PAGE", rid, "none cached of", len(caps))
+            except daily.NotAChart as exc:
+                print("PROBE PAGE", rid, c.ts14, exc)
+                rows = {}
+            n += 1
+            print("PROBE PAGE", rid, r["title"], archives.wayback_view_url(c), len(rows), "days")
+            for i, s in enumerate(rs):
+                d = rows.get(s["weekend_end"])
+                prev = rs[i - 1]["total_gross"] if i else None
+                if d and (d.to_date != s["total_gross"] or (prev and s["total_gross"] < prev)):
+                    print("PROBE   day", rid, s["weekend_end"], "chart", s["weekend_gross"], s["total_gross"], "est" if s["is_estimate"] else "act",
+                          "page", d.gross, d.to_date, s["capture_url"])
+            for s in rs:  # around each drop, the page's days
+                i = rs.index(s)
+                if i and s["total_gross"] < rs[i - 1]["total_gross"]:
+                    lo, hi = s["weekend_end"] - timedelta(days=8), s["weekend_end"] + timedelta(days=7)
+                    print("PROBE   run", rid, s["weekend_end"], " ".join(f"{d:%m-%d}:{x.gross}/{x.to_date}" for d, x in sorted(rows.items()) if lo <= d <= hi))
+        if not n:
+            print("PROBE PAGE", rid, "none cached of", len(caps))
 print("PROBE DONE")
