@@ -3,7 +3,7 @@
 BoxOfficeBozo is a free, non-commercial hobby project, open to the members of one Discord server. This notice says where the site's data comes from, what terms each source sets, and how to ask for something to be removed or corrected.
 
 ## Not affiliated
-BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, Variety or Penske Media, the Media History Digital Library or the University of Wisconsin–Madison, World Radio History, the American Film Institute, The New York Times, TMDB (The Movie Database) or TiVo, Fandom, the Blank Check with Griffin & David podcast, its hosts or its wiki, or any film studio or distributor.
+BoxOfficeBozo is an independent fan project. It is **not affiliated with, endorsed by, or sponsored by** IMDb.com, Inc., Box Office Mojo, IMDbPro, Amazon, The Numbers / Nash Information Services, the Internet Archive, Common Crawl, the Wikimedia Foundation, Wikidata or Wikipedia, the University of Freiburg or QLever, the U.S. Bureau of Labor Statistics, Cinema United (formerly NATO) or the Cinema Foundation, Fortune, Purdue University, Variety or Penske Media, the Media History Digital Library or the University of Wisconsin–Madison, World Radio History, the American Film Institute, Turner Classic Movies, The New York Times, TMDB (The Movie Database) or TiVo, Fandom, the Blank Check with Griffin & David podcast, its hosts or its wiki, or any film studio or distributor.
 
 Box Office Mojo and IMDb are trademarks of IMDb.com, Inc. Other trademarks belong to their owners. Film titles and people's names are used only to identify the films and people they refer to.
 
@@ -87,10 +87,10 @@ These are all the sources the data build uses. The site's About page and footer 
 - **How:** read in the Wayback Machine's copies of Variety's news articles, or on variety.com for one the Wayback Machine doesn't have. The data build fetches nothing from Variety.
 - **Our use:** we publish only which names count together, with the citation. We don't reproduce Variety's text.
 
-### Opening days of films with no weekend chart: the AFI Catalog and newspaper reviews
-- **What:** the US opening day of a film on Box Office Mojo's old yearly charts that never reached a weekend chart, where the chart gives no opening day and the film's own page gives only a year or a month (36 films, 1982–2014). Each is a row in `data/manual/uncharted_open_dates.csv` citing where the date is printed: the American Film Institute's AFI Catalog of Feature Films entry for the film (its Release Date and Premiere Information), or The New York Times' review of it on the day it opened ("opens today at..."), read in the Wayback Machine's copy of the page. The film's page shows the date with the citation.
-- **How:** read by hand in the Wayback Machine's copies. The data build fetches nothing from the AFI or the newspaper.
-- **Our use:** we publish only the date, with the citation. We don't reproduce the catalog entries or the reviews.
+### Opening days of films with no weekend chart: the AFI Catalog, Turner Classic Movies and newspaper reviews
+- **What:** the US opening day of a film on Box Office Mojo's old yearly charts that never reached a weekend chart, where the chart gives no opening day and the film's own page gives only a year or a month (36 films, 1982–2014). Each is a row in `data/manual/uncharted_open_dates.csv` citing where the date is printed: the American Film Institute's AFI Catalog of Feature Films entry for the film (its Release Date and Premiere Information), Turner Classic Movies' page for the film (its "Released in United States" notes), or The New York Times' review of it on the day it opened ("opens today at..."), read in the Wayback Machine's copy of the page. The film's page shows the date with the citation.
+- **How:** read by hand in the Wayback Machine's copies. The data build fetches nothing from the AFI, Turner Classic Movies or the newspaper.
+- **Our use:** we publish only the date, with the citation. We don't reproduce the catalog entries, the film pages or the reviews.
 
 ## Our own calculations
 Inflation-adjusted dollars, estimated admissions, all-time ranks "as of" a date, and career totals are BoxOfficeBozo's own calculations from the sources above. They're estimates, they may contain errors, and they are not official figures from any source. The site's About page explains the method.

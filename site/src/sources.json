@@ -177,7 +177,7 @@
       "terms": "published facts, each row cited",
       "gives": "US opening days of films Box Office Mojo charted with no opening day, read in the Wayback Machine's copies of its entries.",
       "footer_note": "opening days",
-      "notice": "Opening days of films with no weekend chart: the AFI Catalog and newspaper reviews",
+      "notice": "Opening days of films with no weekend chart: the AFI Catalog, Turner Classic Movies and newspaper reviews",
       "hosts": [],
       "cited_as": ["AFI Catalog of Feature Films"],
       "citation_hosts": ["web.archive.org"]
@@ -190,9 +190,22 @@
       "terms": "published facts, each row cited",
       "gives": "the New York opening days of a few such films, from its reviews on the day they opened, read in the Wayback Machine's copies.",
       "footer_note": "opening days",
-      "notice": "Opening days of films with no weekend chart: the AFI Catalog and newspaper reviews",
+      "notice": "Opening days of films with no weekend chart: the AFI Catalog, Turner Classic Movies and newspaper reviews",
       "hosts": [],
       "cited_as": ["The New York Times"],
+      "citation_hosts": ["web.archive.org"]
+    },
+    {
+      "id": "tcm",
+      "name": "Turner Classic Movies",
+      "label": "Turner Classic Movies",
+      "url": "https://www.tcm.com/",
+      "terms": "published facts, each row cited",
+      "gives": "US opening days of a few more such films, read in the Wayback Machine's copies of its film pages.",
+      "footer_note": "opening days",
+      "notice": "Opening days of films with no weekend chart: the AFI Catalog, Turner Classic Movies and newspaper reviews",
+      "hosts": [],
+      "cited_as": ["Turner Classic Movies"],
       "citation_hosts": ["web.archive.org"]
     }
   ]
