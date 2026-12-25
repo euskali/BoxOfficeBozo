@@ -19,7 +19,8 @@ weekend breakdown for fewer (Avatar's 20 times, The Dark Knight's 6, Spider-Man'
   yearly worldwide chart, which links the film's legacy id (``worldwide.parquet``'s ``mojo_key``).
 
 The new site (2019 on) has no such pages archived in numbers: its per-market release pages are
-rarely captured, so films that opened after the old site moved have no overseas timeline here.
+rarely captured, so films that opened after the old site moved have no overseas timeline here. Their
+lifetime grosses by country come from its title pages (``intl_titles.py``, which adds to the markets table).
 
 Two CDX queries per first character of the legacy id list every film's Foreign tab and weekend
 breakdown at once (``...movies/?id=s*`` and ``...movies/?country=00&id=s*``, filtered to
@@ -94,7 +95,7 @@ MARKETS_SCHEMA = {
     "total": pl.Int64,  # total gross reported for the market
     "as_of": pl.Date,  # when that total was last reported (NULL when "Final" or "N/A")
     "is_final": pl.Boolean,  # the page marked the total "Final"
-    "page": pl.String,  # "foreign_tab" or "weekend_page": the page the row was read from
+    "page": pl.String,  # "foreign_tab", "weekend_page" or "title_page" (intl_titles.py): the page the row was read from
     "capture_url": pl.String,  # the page as archived (Wayback view URL)
 }
 WEEKENDS_SCHEMA = {

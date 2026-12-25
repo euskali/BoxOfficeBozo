@@ -17,7 +17,7 @@ from . import cume, genres, match, paths, studios, trade_lists, weekly_ones
 from .fetch import FetchDisabledError
 from .manual import load_manual, validate_manual_dir
 from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, first_runs, international,
-                      stat695, theaters, tmdb, wikidata, worldwide)
+                      intl_titles, stat695, theaters, tmdb, wikidata, worldwide)
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -341,6 +341,14 @@ def main(argv: list[str] | None = None) -> int:
             tables += [_table_entry(p) for p in international.run(deadline=started + _build_minutes() * 60)]
         except FetchDisabledError as exc:
             print(f"step intl: skipped, {exc}")
+        # ...and lifetime overseas grosses by country from the new site's archived title pages, for the
+        # films with no Foreign tab (those since October 2019, mostly): the same table, written again.
+        print("step intl_titles: running")
+        try:
+            for p in intl_titles.run(deadline=started + _build_minutes() * 60):
+                _put_entry(tables, p)
+        except FetchDisabledError as exc:
+            print(f"step intl_titles: skipped, {exc}")
     for t in tables:
         print(f"published {t['file']}: {t['rows']} rows")
     write_manifest(tables)
