@@ -17,7 +17,7 @@ from . import cume, genres, match, paths, studios, trade_lists, weekly_ones
 from .fetch import FetchDisabledError
 from .manual import load_manual, validate_manual_dir
 from .sources import (blank_check, bom_weekend, cpi, credits, daily, distributors, finals, first_runs, international,
-                      intl_titles, stat695, theaters, tmdb, wikidata, worldwide)
+                      intl_titles, stat695, theaters, tmdb, totals_pages, wikidata, worldwide)
 
 REQUIRE_DATA_FLAG = "BOFFO_REQUIRE_DATA"
 # Fetching stops this long after the build starts (a data pass in build-data.yml times out at 330 min).
@@ -333,6 +333,13 @@ def main(argv: list[str] | None = None) -> int:
             tables += [_table_entry(p) for p in daily.run(deadline=started + _build_minutes() * 60)]
         except FetchDisabledError as exc:
             print(f"step daily: skipped, {exc}")
+        # Archived film pages for the releases whose total goes backward, fetched to be read from
+        # the cache (snapshot_corrections.csv cites them). Optional, and it changes no table.
+        print("step totals_pages: running")
+        try:
+            totals_pages.run(deadline=started + _build_minutes() * 60)
+        except FetchDisabledError as exc:
+            print(f"step totals_pages: skipped, {exc}")
         # Overseas grosses (markets and weekend-by-weekend runs) from the old site's archived Foreign
         # tabs, after the worldwide step (whose matches give the later films' legacy ids). A backfill
         # under its own time budget, a batch a build; optional: the site does without the tables.
