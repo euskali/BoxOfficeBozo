@@ -179,8 +179,14 @@ class Fetcher:
         digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
         return paths.data_raw() / "http" / host, digest
 
-    def _find_cached(self, key: str) -> Path | None:
+    def _find_cached(self, key: str, suffix: str | None = None) -> Path | None:
+        """The cached body of ``key``. With its ``suffix`` a hit costs one look instead of a listing of
+        the host's whole folder (tens of thousands of files, about 30 ms)."""
         directory, digest = self._stem(key)
+        if suffix:
+            exact = directory / (digest + "." + suffix.removeprefix("."))
+            if exact.is_file():
+                return exact
         if not directory.is_dir():
             return None
         for p in sorted(directory.glob(digest + "*")):
@@ -190,10 +196,15 @@ class Fetcher:
                 return p
         return None
 
-    def is_cached(self, url: str, *, byte_range: tuple[int, int] | None = None, post: bytes | None = None) -> bool:
-        """True if ``url`` (or that byte range of it, or that POST to it) is already in data/raw/."""
+    def is_cached(self, url: str, *, byte_range: tuple[int, int] | None = None, post: bytes | None = None,
+                  suffix: str | None = None) -> bool:
+        """True if ``url`` (or that byte range of it, or that POST to it) is already in data/raw/. With
+        ``suffix``, only as fetched with that suffix: one look, for a step that asks about thousands."""
         check_url_policy(url)
         key = _range_key(url, *byte_range) if byte_range else _post_key(url, post) if post is not None else url
+        if suffix:
+            directory, digest = self._stem(key)
+            return (directory / (digest + "." + suffix.removeprefix("."))).is_file()
         return self._find_cached(key) is not None
 
     # -- politeness ------------------------------------------------------
@@ -367,7 +378,7 @@ class Fetcher:
         if auth and urlsplit(url).scheme.lower() != "https":
             raise FetchError(f"{url} isn't https; a token goes only over https")
         key = url if post is None else _post_key(url, post)
-        cached = self._find_cached(key)
+        cached = self._find_cached(key, suffix)
         if cached is not None:
             return cached
         self._require_network(key)
