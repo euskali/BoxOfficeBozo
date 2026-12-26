@@ -194,7 +194,7 @@ def _read(fetcher: Fetcher, film: Film, cdx: str, deadline: float) -> None:
     """Read the film from one CDX answer; sets its status. Raises OutOfTime, FetchDisabledError, and
     FetchError when the answer couldn't be had."""
     def get(url: str, **kwargs) -> bytes:
-        if time.monotonic() > deadline and not fetcher.is_cached(url):
+        if time.monotonic() > deadline and not fetcher.is_cached(url, suffix=".json"):
             raise OutOfTime
         return fetcher.fetch(url, **kwargs).read_bytes()
 
@@ -230,7 +230,7 @@ def read_film(fetcher: Fetcher, film: Film, deadline: float, today: date) -> Non
     answer stands; the film's status says it's still to read only when there's none."""
     problem: str | None = None
     for i, cdx in enumerate(cdx_urls(film, today)):
-        if i and not fetcher.is_cached(cdx):
+        if i and not fetcher.is_cached(cdx, suffix=".json"):
             continue
         try:
             _read(fetcher, film, cdx, deadline)

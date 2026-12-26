@@ -404,3 +404,14 @@ def test_post_is_offline_unless_fetching_is_on(repo):
     with pytest.raises(FetchDisabledError):
         f.fetch("https://api.bls.gov/publicAPI/v1/timeseries/data/", post=b"{}")
     assert rec.requests == []
+
+
+def test_a_known_suffix_is_looked_up_directly(repo, fetch_on):
+    f, rec, _ = make(ok)
+    assert not f.is_cached(WAYBACK, suffix=".json")
+    path = f.fetch(WAYBACK, suffix=".json")
+    assert f.is_cached(WAYBACK, suffix=".json") and f.is_cached(WAYBACK, suffix="json") and f.is_cached(WAYBACK)
+    assert not f.is_cached(WAYBACK, suffix=".html")
+    # Cached under one suffix, it's never fetched again under another.
+    assert f.fetch(WAYBACK, suffix=".json") == f.fetch(WAYBACK, suffix=".html") == f.fetch(WAYBACK) == path
+    assert len(rec.requests) == 1
