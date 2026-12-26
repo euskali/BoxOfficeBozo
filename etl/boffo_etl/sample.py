@@ -305,6 +305,20 @@ def _tables(rng: random.Random) -> dict[str, pl.DataFrame]:
                            "weekend_end": opened + timedelta(weeks=k, days=2), "week": k + 1, "rank": k + 1,
                            "weekend_gross": gross, "territories": 30 - 3 * k, "to_date": to_date, "capture_url": url})
 
+    # The three biggest since 2020 have lifetime totals by market, as from a title page: the third with no
+    # opening days, as for a film released more than once.
+    for n, r in enumerate(sorted((r for r in releases if r["release_date"].year >= 2020),
+                                 key=lambda r: -dom[r["release_id"]])[:3]):
+        parts = [int(dom[r["release_id"]] * irng.uniform(0.05, 0.4)) for _ in range(6)]
+        for k, part in enumerate([sum(parts), *parts]):
+            dated = k > 0 and n < 2
+            markets.append({"release_id": r["release_id"], "country_code": "00" if k == 0 else None,
+                            "country": "Foreign total" if k == 0 else f"Sample Land {k}", "distributor": None,
+                            "release_date": r["release_date"] if dated else None,
+                            "opening": int(part * 0.3) if dated else None, "total": part,
+                            "as_of": r["release_date"] + timedelta(days=200), "is_final": False, "page": "title_page",
+                            "capture_url": "https://web.archive.org/web/2025/sample.invalid/" + r["release_id"]})
+
     # A made-up trade paper's all-time list of rentals: made-up old pictures, and two sample films.
     sample_ids = [t for t in titles if t["title_id"].startswith("sample_")][:2]
     trade = [{"publication": "Sample Weekly", "list_date": date(1981, 1, 7), "list_title": "All-Time Sample Grossers",

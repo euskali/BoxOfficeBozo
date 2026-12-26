@@ -11,6 +11,9 @@ const MARKET_COLUMNS = 6
 
 const FOREIGN_TOTAL = '00'
 
+/** intl_markets.page of rows from the new site's title page: lifetime totals, with no distributors. */
+const TITLE_PAGE = 'title_page'
+
 /** The links to the archived pages the rows came from, numbered. */
 function Captures({ rows }: { rows: Row[] }) {
   const captures = [...new Set(rows.map((r) => str(r.capture_url)).filter((u): u is string => u !== null))]
@@ -136,11 +139,15 @@ export function OverseasRun({ rows, highlight }: { rows: Row[]; highlight: Day |
 
 /**
  * A film's overseas markets (film_intl_markets.sql): each release's Foreign total, then its markets,
- * biggest first, under a row naming the release when there are two.
+ * biggest first, under a row naming the release when there are two. A film read from its title page has
+ * no distributors, and no opening days either when it was released more than once: those columns go.
  */
 export function OverseasMarkets({ rows }: { rows: Row[] }) {
   const groups = byRelease(rows)
   const multi = groups.length > 1
+  const lifetime = rows.every((r) => str(r.page) === TITLE_PAGE)
+  const dated = !lifetime || rows.some((r) => str(r.release_date) !== null || num(r.opening) !== null)
+  const columns = MARKET_COLUMNS - (lifetime ? 1 : 0) - (dated ? 0 : 2)
   return (
     <>
       <TableBox label="Overseas by market" maxHeight={480}>
@@ -149,11 +156,13 @@ export function OverseasMarkets({ rows }: { rows: Row[] }) {
           <thead>
             <tr>
               <th scope="col">Market</th>
-              <th scope="col">Distributor</th>
-              <th scope="col">Opened</th>
-              <th scope="col" className="num">
-                Opening
-              </th>
+              {!lifetime && <th scope="col">Distributor</th>}
+              {dated && <th scope="col">Opened</th>}
+              {dated && (
+                <th scope="col" className="num">
+                  Opening
+                </th>
+              )}
               <th scope="col" className="num">
                 Total
               </th>
@@ -162,16 +171,18 @@ export function OverseasMarkets({ rows }: { rows: Row[] }) {
           </thead>
           {groups.map((g) => (
             <tbody key={g.id}>
-              {multi && <ReleaseRow label={g.label} columns={MARKET_COLUMNS} />}
+              {multi && <ReleaseRow label={g.label} columns={columns} />}
               {g.rows.map((r) => {
                 const total = str(r.country_code) === FOREIGN_TOTAL
                 const asOf = str(r.as_of)
                 return (
                   <tr key={`${String(r.release_id)}:${String(r.country_code)}:${String(r.country)}`}>
                     <th scope="row">{total ? <b>All overseas</b> : String(r.country)}</th>
-                    <td>{str(r.distributor) ?? '–'}</td>
-                    <td className="whitespace-nowrap">{str(r.release_date) ? shortDay(str(r.release_date)!) : '–'}</td>
-                    <td className="num">{num(r.opening) === null ? '–' : money(num(r.opening)!)}</td>
+                    {!lifetime && <td>{str(r.distributor) ?? '–'}</td>}
+                    {dated && (
+                      <td className="whitespace-nowrap">{str(r.release_date) ? shortDay(str(r.release_date)!) : '–'}</td>
+                    )}
+                    {dated && <td className="num">{num(r.opening) === null ? '–' : money(num(r.opening)!)}</td>}
                     <td className="num">
                       {num(r.total) === null ? '–' : total ? <b>{money(num(r.total)!)}</b> : money(num(r.total)!)}
                     </td>
@@ -183,12 +194,21 @@ export function OverseasMarkets({ rows }: { rows: Row[] }) {
           ))}
         </table>
       </TableBox>
-      <p className="text-small">
-        Source: the film&rsquo;s Foreign tab on the old Box Office Mojo site, archived in the Wayback Machine
-        <Captures rows={rows} />. Each total is the last one Box Office Mojo had for the market, on the date given
-        (&ldquo;Final&rdquo; when it was marked final), so the markets can add up to more or less than the overseas
-        total.
-      </p>
+      {lifetime ? (
+        <p className="text-small">
+          Source: the film&rsquo;s page on Box Office Mojo, archived in the Wayback Machine
+          <Captures rows={rows} />. Each total is everything the film had made there by the day the page was archived,
+          every release together. Box Office Mojo doesn&rsquo;t track every country, so the markets can add up to more or
+          less than the overseas total.
+        </p>
+      ) : (
+        <p className="text-small">
+          Source: the film&rsquo;s Foreign tab on the old Box Office Mojo site, archived in the Wayback Machine
+          <Captures rows={rows} />. Each total is the last one Box Office Mojo had for the market, on the date given
+          (&ldquo;Final&rdquo; when it was marked final), so the markets can add up to more or less than the overseas
+          total.
+        </p>
+      )}
     </>
   )
 }

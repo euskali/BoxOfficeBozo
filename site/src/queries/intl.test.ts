@@ -70,4 +70,12 @@ describe("a film's overseas markets", () => {
     ])
     expect(run(filmIntlMarkets({ titleId: 'abroad_bravo' }))).toEqual([])
   })
+  it("lists a title page's total first, though its markets have no country code", () => {
+    const rows = run(filmIntlMarkets({ titleId: 'abroad_charlie' }))
+    expect(rows.map((r) => [r.country, r.opening, r.total, r.as_of, r.page])).toEqual([
+      ['Foreign total', null, 70e6, '2025-01-03', 'title_page'],
+      ['Spain', 10e6, 40e6, '2025-01-03', 'title_page'],
+      ['Peru', null, 30e6, '2025-01-03', 'title_page'],
+    ])
+  })
 })

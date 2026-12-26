@@ -1232,6 +1232,32 @@ def check_intl_report() -> list[Issue]:
     return issues
 
 
+INTL_TITLES_REPORT = "intl_titles_report.json"
+
+
+def check_intl_titles_report() -> list[Issue]:
+    """The overseas grosses from archived title pages: what was read, pages that couldn't be read, and
+    films whose markets add up to more than their International total (shown as given). Films not read
+    yet are a backfill, a batch a build: noted, not warned about."""
+    r = _report(INTL_TITLES_REPORT)
+    if r is None:
+        return []
+    print(f"intl_titles: {r['read']} of {r['films']} films with no Foreign tab have overseas markets from a title page "
+          f"({r['markets']} market rows) {r['statuses']}; {r['requests']} requests in {r['minutes']} min"
+          + (f"; {r['unfetched']} left for later builds, first {r['first_unfetched']}" if r["unfetched"] else ""))
+    print(f"intl_titles by year opened: {r['by_year']}")
+    issues: list[Issue] = []
+    if n := r["statuses"].get("no_page"):
+        issues.append(Issue("warning", INTL_TITLES_REPORT, 0, f"{n} films' archived title pages aren't readable, "
+                            + _examples(r["no_page_examples"], lambda m: f"{m['title']} ({m['title_id']})")))
+    if r["over_total"]:
+        issues.append(Issue("warning", INTL_TITLES_REPORT, 0, f"{len(r['over_total'])} films' overseas markets add up "
+                            "to over 5% more than the page's International total (shown as given), "
+                            + _examples(r["over_total"], lambda m: f"{m['title']} ({m['title_id']}): "
+                                                                   f"{m['markets']:,} against {m['foreign_total']:,}")))
+    return issues
+
+
 INTL_WEEKENDS_COLUMNS = ("release_id", "weekend_start", "weekend_end", "week", "rank", "weekend_gross",
                          "territories", "to_date", "capture_url")
 
@@ -1637,6 +1663,7 @@ CHECKS: list[Callable[[], list[Issue]]] = [
     check_daily_report,
     check_daily,
     check_intl_report,
+    check_intl_titles_report,
     check_intl,
     check_finals_report,
     check_first_runs_report,

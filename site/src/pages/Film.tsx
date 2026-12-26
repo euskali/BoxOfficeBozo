@@ -28,7 +28,7 @@ import ListRanks from '../components/ListRanks'
 
 const RankChart = lazy(() => import('../components/RankChart'))
 
-/** The day the old Box Office Mojo site moved: its archived pages are the only overseas source (Overseas). */
+/** The day the old Box Office Mojo site moved: only its archived pages have overseas weekends (Overseas). */
 const OLD_SITE_MOVED = '2019-10-10'
 
 /** The actors this film counts for (the actor rollup rule): its Wikipedia Starring list, or with none, its top billed. */
@@ -629,11 +629,11 @@ export default function Film() {
     (r) => (str(r.last_weekend) ?? '') >= FIRST_DAILY_DAY && (num(r.total_gross) ?? 0) >= 1_000_000,
   ).length
   const days = useQuery(f && dailyRuns ? filmDays({ titleId }) : null)
-  // Overseas grosses come from the old Box Office Mojo site's pages, which moved in October 2019:
-  // only releases that opened before then can have them (film_intl_weekends.sql).
+  // Overseas weekends come from the old Box Office Mojo site's pages, which moved in October 2019: only
+  // releases that opened before then can have them (film_intl_weekends.sql). Markets can be of any film.
   const abroad = releases.rows?.some((r) => (str(r.first_weekend) ?? '9999') < OLD_SITE_MOVED)
   const intlRun = useQuery(f && abroad ? filmIntlWeekends({ titleId }) : null)
-  const intlMarkets = useQuery(f && abroad ? filmIntlMarkets({ titleId }) : null)
+  const intlMarkets = useQuery(f ? filmIntlMarkets({ titleId }) : null)
   const recordsQ = useQuery(asOf && f && !early ? filmRecords({ titleId, asOf, measure }) : null)
   const error =
     filmQ.error ?? latestError ?? mine.error ?? slice.error ?? rentMine.error ?? rentSlice.error ?? rentSteps.error ??
@@ -938,7 +938,7 @@ export default function Film() {
             </>
           ) : null}
 
-          {abroad && (intlRun.rows?.length || intlMarkets.rows?.length) ? (
+          {intlRun.rows?.length || intlMarkets.rows?.length ? (
             <>
               <SectionBar>Overseas</SectionBar>
               {intlRun.rows && intlRun.rows.length > 0 && (

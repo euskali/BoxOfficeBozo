@@ -1390,3 +1390,6 @@ def test_film_intl_markets_lists_each_releases_total_then_its_markets(icon):
     ]
     assert rows[-1]["page"] == "weekend_page"
     assert queries.film_intl_markets(icon, "abroad_bravo") == []
+    # From a title page: markets with no country code still follow the total.
+    assert [(r["country"], r["total"]) for r in queries.film_intl_markets(icon, "abroad_charlie")] == [
+        ("Foreign total", 70_000_000), ("Spain", 40_000_000), ("Peru", 30_000_000)]

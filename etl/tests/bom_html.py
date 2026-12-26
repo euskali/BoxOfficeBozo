@@ -535,6 +535,41 @@ def title_page(title: str, year: int, releases: list[dict], *, earliest: str | N
             f'{summary}<h2>All Releases</h2><h3>By Release</h3>{table}<h3>By Region</h3></main></body></html>')
 
 
+def title_page_abroad(title: str, year: int, intl: int | None, regions: dict[str, list[dict]], *,
+                      lifetime: bool = False) -> str:
+    """The new site's title page with its overseas grosses: the summary box and a table a region.
+    Row keys: area, gross (None for "–"), and date ("Jul 21, 2023") and opening. ``lifetime`` is the
+    layout of a film released more than once: a By Release table, then each area's number of releases
+    and Lifetime Gross."""
+    def fig(v):
+        return "–" if v is None else f'<span class="money">${v:,}</span>'
+
+    def row(cells):
+        return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+    out = []
+    for region, areas in regions.items():
+        if lifetime:
+            head = [region, "# Releases", "Lifetime Gross", "Rank"]
+            rows = [row([a["area"], "2", fig(a["gross"]), "10"]) for a in areas]
+        else:
+            out.append(f"<h3>{region}</h3>")
+            head = ["Area", "Release Date", "Opening", "Gross"]
+            rows = [row([f'<a class="a-link-normal" href="/release/rl1/">{a["area"]}</a>', a.get("date", "–"),
+                         fig(a.get("opening")), fig(a["gross"])]) for a in areas]
+        out.append('<table class="a-bordered"><tr>' + "".join(f"<th>{h}</th>" for h in head) + "</tr>" + "".join(rows)
+                   + "</table>")
+    by_release = ("<h3>By Release</h3><table><tr><th>Release Group</th><th>Rollout</th><th>Markets</th><th>Domestic</th>"
+                  "<th>International</th><th>Worldwide</th></tr>" + row(["Original Release", "2014", "9 markets", "$1", "$999", "$1,000"])
+                  + "</table><h3>By Region</h3>") if lifetime else ""
+
+    def box(label, v):
+        return (f'<div class="a-section a-spacing-none"> <span class="a-size-small"> {label} (<span class="percent">50%</span>) '
+                f'</span> <br> <span class="a-size-medium a-text-bold"> {fig(v)} </span> </div>')
+    return (f"<!doctype html><html><head><title>{title} - Box Office Mojo</title></head><body><main>"
+            f'<h1>{title}<span> ({year})</span></h1><div class="mojo-performance-summary-table"><h2>All Releases</h2>'
+            f'{box("Domestic", 5_000_000)}{box("International", intl)}</div>{by_release}{"".join(out)}</main></body></html>')
+
+
 # --- the old site's Foreign tab and overseas weekend page (synthetic; the figures are invented) ---
 
 def _old_intl_head(key: str, title: str) -> str:
